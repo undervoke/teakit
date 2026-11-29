@@ -6,17 +6,57 @@ import (
 	"strings"
 )
 
-// rows is a question as it is drawn: the rows of its items, which are options
-// or a form's fields, and those above and below them. Item i's own rows are
+// paneRows lays out a pane's items and draws their window when they do not fit.
+type paneRows struct {
+	all    []string
+	window func(room int) []string
+}
+
+func (r paneRows) draw(room int) []string {
+	if room < len(r.all) {
+		return r.window(room)
+	}
+	return r.all
+}
+
+// frame fits chrome and items in the host's height.
+type frame struct {
+	above, below []string
+	items        paneRows
+	room         int
+}
+
+// fit sets the room for items, making space by cutting the top rows of
+// the text above first and then the bottom rows of the hint.
+func (f frame) fit(head []string, height int) frame {
+	f.above = slices.Concat(head, f.above)
+	room := height - len(f.above) - len(f.below)
+	if height <= 0 || room >= len(f.items.all) {
+		return f
+	}
+	least := min(len(f.items.all), 5) // three rows between the two counts
+	cutAbove := min(max(least-room, 0), len(f.above))
+	f.above = f.above[cutAbove:]
+	room += cutAbove
+	cutBelow := min(max(least-room, 0), len(f.below))
+	f.below = f.below[:len(f.below)-cutBelow]
+	f.room = room + cutBelow
+	return f
+}
+
+func (f frame) lines() []string {
+	return slices.Concat(f.above, f.items.draw(f.room), f.below)
+}
+
+func (f frame) view() string { return strings.Join(f.lines(), "\n") }
+
+// rows holds the numbered options or form fields. Item i's own rows are
 // items[from[i]:to[i]].
 type rows struct {
-	above, items, below []string
-	from, to            []int
-	cursor              int // the item the cursor is on
-	row                 int // the row of items the cursor is on
-	// part returns the rows of items to show when they do not all fit; nil for
-	// those around the cursor.
-	part func(room int) []string
+	items    []string
+	from, to []int
+	cursor   int // the item the cursor is on
+	row      int // the row of items the cursor is on
 }
 
 // add appends the next item.
@@ -24,36 +64,6 @@ func (r *rows) add(item []string) {
 	r.from = append(r.from, len(r.items))
 	r.items = append(r.items, item...)
 	r.to = append(r.to, len(r.items))
-}
-
-// view draws the question under head, in at most height rows once the height
-// is known. On a short terminal the items scroll.
-func (r rows) view(head []string, height int) string {
-	cutAbove, cutBelow, room := r.fit(len(head), height)
-	above, items, below := slices.Concat(head, r.above)[cutAbove:], r.items, r.below[:len(r.below)-cutBelow]
-	if room < len(items) {
-		part := r.window
-		if r.part != nil {
-			part = r.part
-		}
-		items = part(room)
-	}
-	return strings.Join(slices.Concat(above, items, below), "\n")
-}
-
-// fit returns how many rows the items show in, under head rows of other text.
-// When those would be fewer than three, the text above is cut by its top rows
-// first, then the hint by its bottom ones.
-func (r rows) fit(head, height int) (cutAbove, cutBelow, room int) {
-	room = height - head - len(r.above) - len(r.below)
-	if height <= 0 || room >= len(r.items) {
-		return 0, 0, len(r.items)
-	}
-	least := min(len(r.items), 5) // three rows between the two counts
-	cutAbove = min(max(least-room, 0), head+len(r.above))
-	room += cutAbove
-	cutBelow = min(max(least-room, 0), len(r.below))
-	return cutAbove, cutBelow, room + cutBelow
 }
 
 // window returns room of the items' rows, those around the cursor's item, or

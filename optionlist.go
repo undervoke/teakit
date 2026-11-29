@@ -8,28 +8,17 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// optionList is a Select or a MultiSelect as it is drawn.
+// optionList draws the items of a numbered question.
 type optionList struct {
-	title   string
-	body    func(width int) string
 	options []string
 	heads   map[int]string
 	checked []bool // nil when the options cannot be checked
 	input   *Input // drawn in the last option's place
 	cursor  int
-	invalid string // why the answer was rejected
-	hint    string
 }
 
-func (l optionList) draw(width int) rows {
+func (l optionList) items(width int) paneRows {
 	r := rows{cursor: l.cursor}
-	r.above = strings.Split(Header.Render(Wrap(l.title, width)), "\n")
-	if l.body != nil {
-		r.above = append(r.above, strings.Split(l.body(width), "\n")...)
-	}
-	if len(l.options) > 0 {
-		r.above = append(r.above, "")
-	}
 	for i := range l.options {
 		head, ok := l.heads[i]
 		if ok && i > 0 {
@@ -43,13 +32,7 @@ func (l optionList) draw(width int) rows {
 		}
 		r.add(strings.Split(l.option(i, width), "\n"))
 	}
-	r.below = []string{""}
-	if l.invalid != "" {
-		r.below = append(r.below, strings.Split(Error.Render(Wrap(l.invalid, width)), "\n")...)
-		r.below = append(r.below, "")
-	}
-	r.below = append(r.below, strings.Split(Muted.Render(Wrap(l.hint, width)), "\n")...)
-	return r
+	return paneRows{r.items, r.window}
 }
 
 // option draws option i.

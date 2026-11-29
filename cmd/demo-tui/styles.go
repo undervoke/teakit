@@ -41,5 +41,5 @@ func demoStyles(ctx context.Context) (string, error) {
 		Options: []string{"Back"},
 		Hint:    "enter back",
 	}
-	return "back", (&teakit.Step{Select: s}).Run(ctx)
+	return "back", (&teakit.Step{Screen: s}).Run(ctx)
 }

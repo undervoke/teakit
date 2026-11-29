@@ -63,7 +63,7 @@ func demoForm(ctx context.Context) (string, error) {
 		Hint:     "↑/↓ move · enter open or submit · shift+tab back · esc leave",
 		OpenHint: "enter lock · esc undo",
 	}
-	if err := (&teakit.Step{Form: f, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: f, Back: true}).Run(ctx); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("%q on %s with %s%s, then %q", name.Value, image.Options[image.Choice], disk.Value, disk.Unit, fallback.Value), nil

@@ -1,10 +1,12 @@
 package teakit
 
+import tea "charm.land/bubbletea/v2"
+
 // MultiSelect is a question with numbered options, one per line, that takes
 // any number of them. Space checks or unchecks the option at the cursor, a
-// number only moves there, and enter answers. Run it with Step; after the
-// step, Checked is the answer. Options that do not fit the terminal scroll
-// with the cursor.
+// number only moves there, and enter answers. Use it as a Step's Screen;
+// after the step, Checked is the answer. Options that do not fit the terminal
+// scroll with the cursor.
 type MultiSelect struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -22,20 +24,26 @@ type MultiSelect struct {
 	invalid string // why Accept rejected the answer
 }
 
-func (m *MultiSelect) start() { m.invalid = "" }
+func (m *MultiSelect) start()               { m.invalid = "" }
+func (m *MultiSelect) resize(int)           {}
+func (m *MultiSelect) edit(tea.Msg) tea.Cmd { return nil }
+func (m *MultiSelect) typing() bool         { return false }
+func (m *MultiSelect) loses() bool          { return false }
 
-// press moves the cursor or checks an option, and reports whether the
-// question was answered.
-func (m *MultiSelect) press(key string) bool {
+func (m *MultiSelect) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, tea.Cmd) {
+	key := msg.String()
+	if out := paneEdge(key, back); out != kept {
+		return out, nil
+	}
 	m.invalid = ""
 	moveKey(key, &m.Cursor, &m.typed, len(m.Options))
 	switch {
-	case key == "enter":
-		return m.accepted()
+	case key == "enter" && m.accepted():
+		return answered, nil
 	case key == "space" && len(m.Options) > 0:
 		m.Checked[m.Cursor] = !m.Checked[m.Cursor]
 	}
-	return false
+	return kept, nil
 }
 
 // accepted runs Accept on the answer and keeps why it was rejected.
@@ -50,6 +58,11 @@ func (m *MultiSelect) accepted() bool {
 	return true
 }
 
-func (m *MultiSelect) list() optionList {
-	return optionList{title: m.Title, body: m.Body, options: m.Options, checked: m.Checked, cursor: m.Cursor, hint: m.Hint, invalid: m.invalid}
+func (m *MultiSelect) chrome() chrome {
+	return chrome{title: m.Title, body: m.Body, hint: m.Hint, message: m.invalid, keepEmpty: true}
+}
+
+func (m *MultiSelect) items(width int) paneRows {
+	l := optionList{options: m.Options, checked: m.Checked, cursor: m.Cursor}
+	return l.items(width)
 }

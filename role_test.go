@@ -9,7 +9,7 @@ import (
 // joining and rendering, which drop a style at a fold and after a nested one.
 func TestRoleWithinTitle(t *testing.T) {
 	s := &Select{Title: Warning.Render("unsaved changes") + " here"}
-	rows := s.list().draw(len("changes here")).above
+	rows := s.chrome().draw(len("changes here"), s.items).above
 	warning, _, _ := strings.Cut(Warning.Render("x"), "x")
 	header, _, _ := strings.Cut(Header.Render("x"), "x")
 	for i, want := range []string{warning + "unsaved", warning + "changes", header + " here"} {

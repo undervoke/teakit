@@ -33,15 +33,15 @@ if m.asking {
 
 ## Adopt the step runner
 
-For a wizard that runs each screen as its own program, `teakit.Step` runs one screen and erases it when the user leaves. `Run` returns `nil` when an option was picked, the form ended, or the user went on from a diff, `teakit.ErrBack` when the user went back, and `teakit.ErrLeave` when they left the flow.
+For a wizard that runs each screen as its own program, call `(&teakit.Step{Screen: component}).Run(ctx)`. `Run` erases the screen when the user leaves it and returns `nil` when an option was picked, the form ended, or the user went on from a diff, `teakit.ErrBack` when the user went back, and `teakit.ErrLeave` when they left the flow.
 
 | Screen | Integration |
 |---|---|
-| A question that takes one option | Run `&teakit.Step{Select: q, ...}`; after `nil`, `q.Cursor` is the option picked. For a value the options do not offer, set `q.Input = &teakit.Input{...}` with the unit, placeholder, and check, and read `q.Input.Value`, which never includes the unit. |
-| A question that takes any number of options | Run `&teakit.Step{MultiSelect: q, ...}`; `q.Checked`, one entry per option, changes in place, so it also keeps the choices of a user who goes back. |
-| A form | Run `&teakit.Step{Form: f, ...}` with `InputField`s, each holding the same `teakit.Input` a select takes, and `SelectField`s in `f.Fields`; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
-| Changes to review | Run `&teakit.Step{Diff: d, ...}` after the screens that choose what changes, with the lines of every file, which the tool computes, in `d.Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
-| The leave question alone | Run a `Step` with no question, form or diff, e.g. for an Exit row; `nil` means the user stayed. |
+| A question that takes one option | Use a `*teakit.Select`. After `nil`, its `Cursor` is the option picked. For a value the options do not offer, set its `Input` to a `*teakit.Input` with the unit, placeholder, and check, and read `Input.Value`, which never includes the unit. |
+| A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the choices of a user who goes back. |
+| A form | Use a `*teakit.Form` with `InputField`s, each holding the same `teakit.Input` a select takes, and `SelectField`s in `Fields`; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
+| Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
+| The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
 | A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrLeave` on Ctrl+C. |
 
 Each tool sets `Back` when a previous screen exists, `Unsaved` when leaving a screen other than a form loses something (for example, a changed draft or setup answers past the first step), and `Leave` with the question's wording and hint. Hints such as "shift+tab to go back" are the tool's wording too.

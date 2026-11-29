@@ -15,9 +15,9 @@ import (
 // for an InputField and a number for a SelectField. In an open field, enter or
 // tab locks an accepted answer and opens the next field, and esc undoes what
 // was changed and shuts it. Submitting checks every answer. A form of one
-// field keeps it open and has no Submit row: enter locks and submits it. Run
-// it with Step; after the step, each field holds its answer. Fields that do
-// not fit the terminal scroll with the cursor.
+// field keeps it open and has no Submit row: enter locks and submits it. Use
+// a form as a Step's Screen; after the step, each field holds its answer.
+// Fields that do not fit the terminal scroll with the cursor.
 type Form struct {
 	// Title is shown above the fields; empty for none.
 	Title string
@@ -69,6 +69,10 @@ func (f *Form) single() bool { return len(f.Fields) == 1 }
 // editing reports whether esc undoes the open field's change.
 func (f *Form) editing() bool { return f.open && !f.single() }
 
+func (f *Form) typing() bool { return f.single() }
+
+func (f *Form) loses() bool { return true }
+
 func (f *Form) start() {
 	f.at, f.open = 0, false
 	for _, field := range f.Fields {
@@ -98,6 +102,29 @@ func (f *Form) move(to int) {
 		f.Fields[f.at].shut()
 	}
 	f.at = min(max(to, 0), len(f.Fields))
+}
+
+func (f *Form) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		if !f.editing() {
+			return outEsc, nil
+		}
+	case "shift+tab":
+		if back && f.at == 0 {
+			return outBack, nil
+		}
+	}
+	submitted, cmd := f.update(msg)
+	if submitted {
+		return answered, nil
+	}
+	return kept, cmd
+}
+
+func (f *Form) edit(msg tea.Msg) tea.Cmd {
+	_, cmd := f.update(msg)
+	return cmd
 }
 
 // update handles a message and reports whether the form was submitted.
@@ -167,17 +194,16 @@ func (f *Form) submit() bool {
 	return true
 }
 
-func (f *Form) draw(width int) rows {
+func (f *Form) chrome() chrome {
+	hint := f.Hint
+	if f.open && f.OpenHint != "" {
+		hint = f.OpenHint
+	}
+	return chrome{title: f.Title, body: f.Body, hint: hint}
+}
+
+func (f *Form) items(width int) paneRows {
 	var r rows
-	if f.Title != "" {
-		r.above = strings.Split(Header.Render(Wrap(f.Title, width)), "\n")
-	}
-	if f.Body != nil {
-		r.above = append(r.above, strings.Split(f.Body(width), "\n")...)
-	}
-	if len(r.above) > 0 {
-		r.above = append(r.above, "")
-	}
 	add := func(i int, item []string, cursor int) {
 		if i > 0 {
 			r.items = append(r.items, "")
@@ -205,14 +231,7 @@ func (f *Form) draw(width int) rows {
 		}
 		add(n, []string{submit}, 0)
 	}
-	hint := f.Hint
-	if f.open && f.OpenHint != "" {
-		hint = f.OpenHint
-	}
-	if hint != "" {
-		r.below = append([]string{""}, strings.Split(Muted.Render(Wrap(hint, width)), "\n")...)
-	}
-	return r
+	return paneRows{r.items, r.window}
 }
 
 // indented wraps text that does not fit in what is left of width after prefix,

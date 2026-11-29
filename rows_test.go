@@ -49,7 +49,7 @@ func TestScrolledScreenShowsCursor(t *testing.T) {
 		}
 	}
 	for height := 1; height <= 35; height++ {
-		press(t, &Step{Select: q}, height, tea.KeyDown, func() string { return fmt.Sprintf("❯ %2d. ", q.Cursor+1) }, func(view string) {
+		press(t, &Step{Screen: q}, height, tea.KeyDown, func() string { return fmt.Sprintf("❯ %2d. ", q.Cursor+1) }, func(view string) {
 			counted := len(optionRow.FindAllString(view, -1))
 			for _, hidden := range hiddenRow.FindAllStringSubmatch(view, -1) {
 				n, _ := strconv.Atoi(hidden[1])
@@ -63,7 +63,7 @@ func TestScrolledScreenShowsCursor(t *testing.T) {
 		// Tab moves over the fields; enter opens and locks each.
 		for _, key := range []rune{tea.KeyTab, tea.KeyEnter} {
 			form.start()
-			press(t, &Step{Form: form}, height, key, func() string { return "❯ " }, func(string) {})
+			press(t, &Step{Screen: form}, height, key, func() string { return "❯ " }, func(string) {})
 		}
 	}
 }
@@ -85,7 +85,7 @@ func TestDiffScrollShowsEveryLine(t *testing.T) {
 	}
 	for height := 1; height <= lines+20; height++ {
 		for _, key := range []rune{tea.KeyDown, tea.KeyPgDown} {
-			m := NewStepModel(&Step{Diff: d, Head: func(int) string { return "head" }})
+			m := NewStepModel(&Step{Screen: d, Head: func(int) string { return "head" }})
 			m.Update(tea.WindowSizeMsg{Width: 40, Height: height})
 			seen := map[string]bool{}
 			for range len(d.rows) {
@@ -109,7 +109,7 @@ func TestDiffScrollShowsEveryLine(t *testing.T) {
 // holding Enter on the screen before goes on from a diff the user has not
 // seen. Delete it with Diff.
 func TestHeldEnterKeepsDiff(t *testing.T) {
-	m := NewStepModel(&Step{Diff: &Diff{Files: diffTestFiles()}})
+	m := NewStepModel(&Step{Screen: &Diff{Files: diffTestFiles()}})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, IsRepeat: true})
 	if m.Done() {
 		t.Fatal("went on")

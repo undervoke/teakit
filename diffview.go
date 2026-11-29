@@ -3,13 +3,14 @@ package teakit
 import (
 	"fmt"
 	"slices"
-	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // Diff is a screen that shows changes, one file after another. Up and down
 // scroll it, left and right go to the file before or after, and enter goes on.
-// The head of the file at the top stays there while its lines scroll. Run it
-// with Step.
+// The head of the file at the top stays there while its lines scroll. Use it
+// as a Step's Screen.
 type Diff struct {
 	// Title is shown above the changes; empty for none.
 	Title string
@@ -28,8 +29,25 @@ func (d *Diff) start() { d.top, d.past = 0, false }
 
 func (d *Diff) resize(width int) { d.rows, d.heads = diffRows(d.Files, width) }
 
-// press scrolls the changes, which show in room rows.
-func (d *Diff) press(key string, room int) {
+func (d *Diff) edit(tea.Msg) tea.Cmd { return nil }
+func (d *Diff) typing() bool         { return false }
+func (d *Diff) loses() bool          { return false }
+
+func (d *Diff) press(msg tea.KeyPressMsg, back bool, room func() int) (outcome, tea.Cmd) {
+	key := msg.String()
+	if out := paneEdge(key, back); out != kept {
+		return out, nil
+	}
+	// An enter held on the screen before must not go on from a diff unseen.
+	if key == "enter" && !msg.IsRepeat {
+		return answered, nil
+	}
+	d.scroll(key, room())
+	return kept, nil
+}
+
+// scroll moves through the changes, which show in room rows.
+func (d *Diff) scroll(key string, room int) {
 	last := len(d.rows) - room
 	if last <= 0 {
 		return
@@ -107,22 +125,12 @@ func (d *Diff) window(room int) []string {
 	return append(shown, make([]string, room-len(shown))...)
 }
 
-func (d *Diff) draw(width int) rows {
-	r := rows{items: d.rows, part: d.window}
-	if d.Title != "" {
-		r.above = strings.Split(Header.Render(Wrap(d.Title, width)), "\n")
-		if len(d.Files) > 1 {
-			r.above = beside(r.above, diffCounts(d.Files...), width)
-		}
+func (d *Diff) chrome() chrome {
+	c := chrome{title: d.Title, body: d.Body, hint: d.Hint}
+	if d.Title != "" && len(d.Files) > 1 {
+		c.side = diffCounts(d.Files...)
 	}
-	if d.Body != nil {
-		r.above = append(r.above, strings.Split(d.Body(width), "\n")...)
-	}
-	if len(r.above) > 0 && len(r.items) > 0 {
-		r.above = append(r.above, "")
-	}
-	if d.Hint != "" {
-		r.below = append([]string{""}, strings.Split(Muted.Render(Wrap(d.Hint, width)), "\n")...)
-	}
-	return r
+	return c
 }
+
+func (d *Diff) items(int) paneRows { return paneRows{d.rows, d.window} }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Decision is the answer to the leave question. Pending means unanswered.
@@ -188,6 +189,27 @@ func (s *leaveScreen) View() string {
 
 func (s *leaveScreen) view() (string, bool) {
 	return leaveView(s.inner.cfg, s.inner.Cursor(), screenWidth(s.width), s.height)
+}
+
+// leaveView draws both answers or a notice that the terminal is too short
+// to answer. It drops the text above the options before the hint below.
+func leaveView(cfg LeaveConfig, cursor, width, height int) (string, bool) {
+	cfg = NewLeave(cfg).cfg
+	l := optionList{options: []string{cfg.StayLabel, cfg.LeaveLabel}, cursor: cursor}
+	c := chrome{title: Warning.Render(cfg.Title), hint: leaveHint(cfg), keepEmpty: true}
+	if cfg.Body != "" {
+		c.body = func(width int) string { return Wrap(cfg.Body, width) }
+	}
+	f := c.draw(width, l.items)
+	lines := f.lines()
+	if height <= 0 || len(lines) <= height {
+		return strings.Join(lines, "\n"), true
+	}
+	if len(f.items.all) > height {
+		return ansi.Truncate("Ctrl+C exits. Enlarge to answer.", width, "…"), false
+	}
+	start := min(len(lines)-height, len(f.above))
+	return strings.Join(lines[start:start+height], "\n"), true
 }
 
 func (s *leaveScreen) Done() bool { return s.inner.Decision() != Pending }

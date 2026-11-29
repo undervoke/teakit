@@ -3,12 +3,10 @@ package teakit
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 var (
@@ -18,20 +16,17 @@ var (
 	ErrLeave = errors.New("leave")
 )
 
-// Step is one screen of a flow: a Select, a MultiSelect, a Form, a Diff, or
-// with none of them, the leave question alone. Run shows it as its own
-// program, which leaving it by any key erases, or under AltScreen as the
-// flow's current screen.
+// Step is one screen of a flow. Run shows it as its own program, which
+// leaving it by any key erases, or under AltScreen as the flow's current
+// screen.
 //
 // Shift+tab goes back, in a form only from its first field. Esc leaves, asking
 // the leave question first in a form and wherever Unsaved is set. Where text
 // is always being typed, in a select's input and a form of one field, esc
 // goes back instead while there is a previous screen. Ctrl+C leaves at once.
 type Step struct {
-	Select      *Select
-	MultiSelect *MultiSelect
-	Form        *Form
-	Diff        *Diff
+	// Screen is what the step shows; nil for the leave question alone.
+	Screen Screen
 	// Back is set when a previous screen exists.
 	Back bool
 	// Unsaved is set when leaving loses something, so esc asks first outside
@@ -43,34 +38,14 @@ type Step struct {
 	Head func(width int) string
 }
 
-// choice is a question with options: a Select or a MultiSelect.
-type choice interface {
-	// start readies the question for a new showing.
-	start()
-	// press handles a key and reports whether it answered the question.
-	press(key string) bool
-	list() optionList
-}
-
 // leave returns the leave question's wording. A form's question has a title
 // even when the tool gives none, since a form always asks it.
 func (s *Step) leave() LeaveConfig {
 	cfg := s.Leave
-	if s.Form != nil && cfg.Title == "" {
+	if cfg.Title == "" && s.Screen != nil && s.Screen.loses() {
 		cfg.Title = "Leave without submitting?"
 	}
 	return cfg
-}
-
-// choice returns the step's Select or MultiSelect, or nil.
-func (s *Step) choice() choice {
-	switch {
-	case s.Select != nil:
-		return s.Select
-	case s.MultiSelect != nil:
-		return s.MultiSelect
-	}
-	return nil
 }
 
 // Run shows s until the user leaves it. It returns nil when the question was
@@ -107,15 +82,9 @@ type StepModel struct {
 // NewStepModel returns s for a new showing.
 func NewStepModel(s *Step) *StepModel {
 	m := &StepModel{s: s}
-	c := s.choice()
-	switch {
-	case c != nil:
-		c.start()
-	case s.Form != nil:
-		s.Form.start()
-	case s.Diff != nil:
-		s.Diff.start()
-	default:
+	if s.Screen != nil {
+		s.Screen.start()
+	} else {
 		m.ask()
 	}
 	m.resize(0, 0)
@@ -130,12 +99,9 @@ func (m *StepModel) SetSize(width, height int) {
 }
 
 func (m *StepModel) resize(width, height int) {
-	m.width, m.height = width, height
-	switch {
-	case m.s.Form != nil:
-		m.s.Form.resize(screenWidth(width))
-	case m.s.Diff != nil:
-		m.s.Diff.resize(screenWidth(width))
+	m.width, m.height = screenWidth(width), height
+	if m.s.Screen != nil {
+		m.s.Screen.resize(m.width)
 	}
 }
 
@@ -164,7 +130,6 @@ func (m *StepModel) Update(msg tea.Msg) tea.Cmd {
 	if m.done {
 		return nil
 	}
-	s := m.s
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if !m.sized {
@@ -180,12 +145,8 @@ func (m *StepModel) Update(msg tea.Msg) tea.Cmd {
 	}
 	// What is left is for the text being typed, such as what ctrl+v reads
 	// from the clipboard.
-	switch {
-	case s.Select != nil && s.Select.typing():
-		return s.Select.Input.edit(msg)
-	case s.Form != nil:
-		_, cmd := s.Form.update(msg)
-		return cmd
+	if m.s.Screen != nil {
+		return m.s.Screen.edit(msg)
 	}
 	return nil
 }
@@ -195,17 +156,16 @@ func (m *StepModel) head() []string {
 	if m.s.Head == nil {
 		return nil
 	}
-	return append(strings.Split(m.s.Head(screenWidth(m.width)), "\n"), "")
+	return append(strings.Split(m.s.Head(m.width), "\n"), "")
 }
 
 func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
-	s, c, key := m.s, m.s.choice(), msg.String()
-	typing := s.Select != nil && s.Select.typing()
-	switch {
-	case key == "ctrl+c":
+	if msg.String() == "ctrl+c" {
 		return m.end(ErrLeave)
-	case m.quit != nil:
-		if _, shown := leaveView(s.leave(), m.quit.Cursor(), screenWidth(m.width), m.height); !shown {
+	}
+	s, p := m.s, m.s.Screen
+	if m.quit != nil {
+		if _, shown := leaveView(s.leave(), m.quit.Cursor(), m.width, m.height); !shown {
 			return nil
 		}
 		next, _ := m.quit.Update(msg)
@@ -213,84 +173,47 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 		switch next.Decision() {
 		case Stay:
 			m.quit = nil
-			if c == nil && s.Form == nil && s.Diff == nil {
+			if p == nil {
 				return m.end(nil)
 			}
 		case Leave, Interrupt:
 			return m.end(ErrLeave)
 		}
-	case key == "shift+tab" && s.Back && (s.Form == nil || s.Form.at == 0),
-		key == "esc" && s.Back && (typing || s.Form != nil && s.Form.single()):
-		return m.end(ErrBack)
-	case key == "esc" && s.Form != nil && s.Form.editing():
-		s.Form.update(msg)
-	case key == "esc" && (s.Unsaved || s.Form != nil):
-		m.ask()
-	case key == "esc":
-		return m.end(ErrLeave)
-	case typing:
-		accepted, cmd := s.Select.typeKey(msg)
-		if accepted {
-			return m.end(nil)
-		}
-		return cmd
-	case c != nil:
-		if c.press(key) {
-			return m.end(nil)
-		}
-	case s.Form != nil:
-		submitted, cmd := s.Form.update(msg)
-		if submitted {
-			return m.end(nil)
-		}
-		return cmd
-	case s.Diff != nil:
-		// An enter held on the screen before must not go on from a diff unseen.
-		if key == "enter" && !msg.IsRepeat {
-			return m.end(nil)
-		}
-		_, _, room := s.Diff.draw(screenWidth(m.width)).fit(len(m.head()), m.height)
-		s.Diff.press(key, room)
+		return nil
 	}
-	return nil
+	out, cmd := p.press(msg, s.Back, func() int { return m.frame().room })
+	switch out {
+	case answered:
+		return m.end(nil)
+	case outBack:
+		return m.end(ErrBack)
+	case outEsc:
+		switch {
+		case s.Back && p.typing():
+			return m.end(ErrBack)
+		case s.Unsaved || p.loses():
+			m.ask()
+			return nil
+		default:
+			return m.end(ErrLeave)
+		}
+	}
+	return cmd
+}
+
+func (m *StepModel) frame() frame {
+	p := m.s.Screen
+	f := p.chrome().draw(m.width, p.items)
+	return f.fit(m.head(), m.height)
 }
 
 // View draws the step.
 func (m *StepModel) View() string {
-	width := screenWidth(m.width)
-	s := m.s
 	if m.quit != nil {
-		view, _ := leaveView(s.leave(), m.quit.Cursor(), width, m.height)
+		view, _ := leaveView(m.s.leave(), m.quit.Cursor(), m.width, m.height)
 		return view
 	}
-	var r rows
-	switch {
-	case s.Form != nil:
-		r = s.Form.draw(width)
-	case s.Diff != nil:
-		r = s.Diff.draw(width)
-	default:
-		r = s.choice().list().draw(width)
-	}
-	return r.view(m.head(), m.height)
-}
-
-// leaveView draws the leave question like the screens around it, in at
-// most height rows once the height is known. A short terminal loses the
-// text above the options first, then the hint below them. When even the
-// options do not fit, it asks to enlarge the terminal instead and reports
-// that the question is not shown, so it must not be answered.
-func leaveView(cfg LeaveConfig, cursor, width, height int) (string, bool) {
-	r := leaveList(cfg, cursor).draw(width)
-	lines := slices.Concat(r.above, r.items, r.below)
-	if height <= 0 || len(lines) <= height {
-		return strings.Join(lines, "\n"), true
-	}
-	if len(r.items) > height {
-		return ansi.Truncate("Ctrl+C exits. Enlarge to answer.", width, "…"), false
-	}
-	start := min(len(lines)-height, len(r.above))
-	return strings.Join(lines[start:start+height], "\n"), true
+	return m.frame().view()
 }
 
 // screenWidth keeps the text column readable on a wide terminal; before the
@@ -300,21 +223,6 @@ func screenWidth(terminal int) int {
 		return 80
 	}
 	return min(terminal, 100)
-}
-
-// leaveList draws the leave question like the screens around it.
-func leaveList(cfg LeaveConfig, cursor int) optionList {
-	cfg = NewLeave(cfg).cfg
-	l := optionList{
-		title:   Warning.Render(cfg.Title),
-		options: []string{cfg.StayLabel, cfg.LeaveLabel},
-		cursor:  cursor,
-		hint:    leaveHint(cfg),
-	}
-	if cfg.Body != "" {
-		l.body = func(width int) string { return Wrap(cfg.Body, width) }
-	}
-	return l
 }
 
 // WaitConfig is what Wait shows beside its spinner.
@@ -416,13 +324,6 @@ func (m *waitModel[T]) Update(msg tea.Msg) tea.Cmd {
 }
 
 func (m *waitModel[T]) View() string {
-	width := screenWidth(m.width)
-	view := Header.Render(indented(m.spin.View()+" ", m.cfg.Title, width))
-	if m.cfg.Body != nil {
-		view += "\n" + m.cfg.Body(width)
-	}
-	if m.cfg.Hint != "" {
-		view += "\n\n" + Muted.Render(Wrap(m.cfg.Hint, width))
-	}
-	return view
+	c := chrome{title: m.cfg.Title, prefix: m.spin.View() + " ", body: m.cfg.Body, hint: m.cfg.Hint}
+	return c.draw(screenWidth(m.width), nil).view()
 }

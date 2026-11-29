@@ -10,7 +10,7 @@ import (
 )
 
 // Select is a question with numbered options, one per line, that takes one of
-// them. Run it with Step; after the step, Cursor is the option picked.
+// them. Use it as a Step's Screen; after the step, Cursor is the option picked.
 // Options that do not fit the terminal scroll with the cursor.
 type Select struct {
 	Title string
@@ -46,6 +46,10 @@ func (s *Select) start() {
 	s.focusInput()
 }
 
+func (s *Select) resize(int) {}
+
+func (s *Select) loses() bool { return false }
+
 // focusInput gives the input the keys while the cursor is on it.
 func (s *Select) focusInput() {
 	switch {
@@ -63,7 +67,7 @@ func (s *Select) focusInput() {
 func (s *Select) typeKey(m tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch m.String() {
 	case "up", "down":
-		s.press(m.String())
+		s.choose(m.String())
 		return false, nil
 	case "enter":
 		return s.Input.check(), nil
@@ -71,10 +75,35 @@ func (s *Select) typeKey(m tea.KeyPressMsg) (bool, tea.Cmd) {
 	return false, s.Input.edit(m)
 }
 
-// press moves the cursor or picks an option, and reports whether one was
+func (s *Select) edit(msg tea.Msg) tea.Cmd {
+	if s.typing() {
+		return s.Input.edit(msg)
+	}
+	return nil
+}
+
+func (s *Select) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, tea.Cmd) {
+	key := msg.String()
+	if out := paneEdge(key, back); out != kept {
+		return out, nil
+	}
+	if s.typing() {
+		accepted, cmd := s.typeKey(msg)
+		if accepted {
+			return answered, nil
+		}
+		return kept, cmd
+	}
+	if s.choose(key) {
+		return answered, nil
+	}
+	return kept, nil
+}
+
+// choose moves the cursor or picks an option, and reports whether one was
 // picked. A number picks its option at once, unless moveKey waits for its
 // second digit or it is the input's, which moves there for typing.
-func (s *Select) press(key string) bool {
+func (s *Select) choose(key string) bool {
 	numbered := moveKey(key, &s.Cursor, &s.typed, len(s.Options))
 	s.focusInput()
 	if key == "enter" {
@@ -116,12 +145,17 @@ func moveKey(key string, cursor *int, typed *string, n int) bool {
 	return false
 }
 
-func (s *Select) list() optionList {
-	l := optionList{title: s.Title, body: s.Body, options: s.Options, heads: s.Heads, cursor: s.Cursor, hint: s.Hint, input: s.Input}
+func (s *Select) chrome() chrome {
+	hint := s.Hint
 	if s.typing() && s.InputHint != "" {
-		l.hint = s.InputHint
+		hint = s.InputHint
 	}
-	return l
+	return chrome{title: s.Title, body: s.Body, hint: hint, keepEmpty: true}
+}
+
+func (s *Select) items(width int) paneRows {
+	l := optionList{options: s.Options, heads: s.Heads, cursor: s.Cursor, input: s.Input}
+	return l.items(width)
 }
 
 // Wrap folds text to width at spaces, continuing each folded line at its own

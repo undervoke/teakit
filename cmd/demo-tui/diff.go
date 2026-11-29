@@ -29,7 +29,7 @@ func demoDiff(ctx context.Context) (string, error) {
 		pick.Checked = append(pick.Checked, true)
 	}
 	for {
-		if err := (&teakit.Step{MultiSelect: pick, Back: true}).Run(ctx); err != nil {
+		if err := (&teakit.Step{Screen: pick, Back: true}).Run(ctx); err != nil {
 			return "", err
 		}
 		var files []teakit.DiffFile
@@ -43,7 +43,7 @@ func demoDiff(ctx context.Context) (string, error) {
 			Files: files,
 			Hint:  "↑/↓ scroll · ←/→ file · enter apply · shift+tab back · esc leave",
 		}
-		err := (&teakit.Step{Diff: review, Back: true}).Run(ctx)
+		err := (&teakit.Step{Screen: review, Back: true}).Run(ctx)
 		if !errors.Is(err, teakit.ErrBack) {
 			return fmt.Sprintf("changed files: %d", len(files)), err
 		}

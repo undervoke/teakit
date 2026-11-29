@@ -112,7 +112,7 @@ func newList(leave string) *teakit.Select {
 // pick calls picked for each option the user picks until they leave the list.
 func pick(ctx context.Context, list *teakit.Select, picked func() error) error {
 	for {
-		err := (&teakit.Step{Select: list}).Run(ctx)
+		err := (&teakit.Step{Screen: list}).Run(ctx)
 		if errors.Is(err, teakit.ErrLeave) {
 			return nil
 		}
