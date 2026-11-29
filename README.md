@@ -23,6 +23,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | The leave question's answers, highlighted option, and default view | When to ask (always, or only with unsaved changes), the question's wording, and its layout, styles, and key hints in the tool |
 | A diff's layout, file after file, as a screen to read (`Diff`) and as text to print | The diff's content, how the user chooses what goes into it, and what going on from it does |
 | Questions with numbered options that take one option (`Select`) or any number of them (`MultiSelect`), forms (`Form`) of text and single-choice fields, all of which scroll on a short terminal; cancellable waits; and text wrapping | What its screens show, and which answers it accepts |
+| Nested group order, pinned headers, and separators for choices and form fields | Group labels and membership, item input order, jump depth, and separator wording |
 | An input, in a select or a form: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
 | The roles a text can have (`Header`, `Subhead`, `Focus`, `Chosen`, `Muted`, `Success`, `Warning`, `Error`), each one's look, and the role of each part of its screens | Which of its own words have a role |
 | When a form checks its fields: each when the user locks it, and all of them on submit | The check, which may read the other fields |
@@ -39,12 +40,13 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | Up/Down, k/j in a diff | Scroll it one row |
 | PgUp/PgDn, Home/End, g/G in a diff | Scroll it a page; to its top or bottom |
 | Left/Right in a diff | Go to the file before or after |
+| Left/Right in a select, multi-select, or form | Jump to the first item in the previous or next group at the chosen depth. An open select field jumps between its own root groups. In a select's input or an open text field, move within the text |
 | Enter | Choose the highlighted option, or answer a multi-select with the checked ones |
 | Enter in a form | Open the field at the cursor; lock an open field's answer and open the next field; submit from the Submit row. A form of one field stays open, and Enter locks and submits it |
 | Enter in a diff | Go on to what the tool does next, such as applying it. A held key does not |
 | Typing, or a number, in a form | Open the text field, or the select field, at the cursor; the number also locks its option |
 | Space | Check or uncheck the option at the cursor of a multi-select |
-| A number | Choose that option; with more than nine options, a digit waits for a second digit or Enter. The number of a select's input, and any number in a multi-select, moves there instead |
+| A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. The number of a select's input, and any number in a multi-select, moves there instead |
 | Esc on a choice screen or in a diff | Leave, asking first when the tool says leaving needs confirmation |
 | Esc in a form | Undo the open field's change and close it; with none open, ask the leave question |
 | Esc in a select's input or a form of one field | Return to the previous screen; with none, the same as on a choice screen or in a form |

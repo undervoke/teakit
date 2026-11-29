@@ -16,7 +16,7 @@ var multiSelectSource string
 func demoMultiSelect(ctx context.Context) (string, error) {
 	m := &teakit.MultiSelect{
 		Title:   "Which repositories?",
-		Options: []string{"example/web", "example/api", "example/docs", "example/site"},
+		Options: []teakit.Option{{Label: "example/web"}, {Label: "example/api"}, {Label: "example/docs"}, {Label: "example/site"}},
 		Checked: []bool{true, false, false, false},
 		Accept: func(checked []bool) error {
 			if !slices.Contains(checked, true) {
@@ -32,7 +32,7 @@ func demoMultiSelect(ctx context.Context) (string, error) {
 	var picked []string
 	for i, option := range m.Options {
 		if m.Checked[i] {
-			picked = append(picked, option)
+			picked = append(picked, option.Label)
 		}
 	}
 	return strings.Join(picked, ", "), nil

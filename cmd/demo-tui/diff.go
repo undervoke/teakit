@@ -25,7 +25,7 @@ func demoDiff(ctx context.Context) (string, error) {
 		Hint: "space check · enter review · shift+tab back · esc leave",
 	}
 	for _, e := range diffExamples {
-		pick.Options = append(pick.Options, e.name)
+		pick.Options = append(pick.Options, teakit.Option{Label: e.name})
 		pick.Checked = append(pick.Checked, true)
 	}
 	for {

@@ -2,7 +2,6 @@ package teakit
 
 import (
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -116,9 +115,9 @@ func (d *Diff) window(room int) []string {
 	if pinned > room-2 {
 		pinned = 0
 	}
-	end := min(top+room, len(d.rows))
-	shown := slices.Concat(d.rows[head.to-pinned:head.to], d.rows[top+pinned:end])
-	if rest := len(d.rows) - end; rest > 0 && room >= 3 {
+	w := planWindow(len(d.rows), top+pinned, room, pinned, []span{{head.to - pinned, head.to}})
+	shown := w.draw(d.rows)
+	if rest := len(d.rows) - w.to; rest > 0 && room >= 3 {
 		shown[room-1] = Muted.Render(fmt.Sprintf("  ↓ %d more lines", rest+1))
 	}
 	// Past the last page, the rows do not fill the room.

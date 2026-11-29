@@ -32,6 +32,7 @@ type target struct {
 var targets = []target{
 	{"Select", "pick one", demoSelect, selectSource},
 	{"MultiSelect", "pick any number", demoMultiSelect, multiSelectSource},
+	{"Groups", "jump through nested options", demoGroups, groupsSource},
 	{"Form", "fill in several fields", demoForm, formSource},
 	{"Wait", "show work in progress", demoWait, waitSource},
 	{"Leave", "ask before leaving", demoLeave, leaveSource},
@@ -79,7 +80,7 @@ func run(ctx context.Context, args []string) error {
 // browse runs the demos the user picks until they leave the list.
 func browse(ctx context.Context) error {
 	list := newList("esc quit")
-	list.Options = append(list.Options, row(altScreen, "try these on the alternate screen"))
+	list.Options = append(list.Options, teakit.Option{Label: row(altScreen, "try these on the alternate screen")})
 	return pick(ctx, list, func() error {
 		if list.Cursor == len(targets) {
 			return teakit.AltScreen(ctx, os.Stdout, browseAlt)
@@ -104,7 +105,7 @@ func browseAlt(ctx context.Context) error {
 func newList(leave string) *teakit.Select {
 	list := &teakit.Select{Title: "teakit components", Hint: "↑/↓ move · enter try · " + leave}
 	for _, t := range targets {
-		list.Options = append(list.Options, row(t.name, t.about))
+		list.Options = append(list.Options, teakit.Option{Label: row(t.name, t.about)})
 	}
 	return list
 }

@@ -39,7 +39,7 @@ For a wizard that runs each screen as its own program, call `(&teakit.Step{Scree
 |---|---|
 | A question that takes one option | Use a `*teakit.Select`. After `nil`, its `Cursor` is the option picked. For a value the options do not offer, set its `Input` to a `*teakit.Input` with the unit, placeholder, and check, and read `Input.Value`, which never includes the unit. |
 | A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the choices of a user who goes back. |
-| A form | Use a `*teakit.Form` with `InputField`s, each holding the same `teakit.Input` a select takes, and `SelectField`s in `Fields`; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
+| A form | Use a `*teakit.Form` with `FormField` entries holding `*InputField`s or `*SelectField`s; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
 | The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
 | A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrLeave` on Ctrl+C. |
@@ -51,6 +51,14 @@ To hide the shell's earlier text while the wizard runs, wrap the flow in `teakit
 Ctrl+C pressed between screens, while the flow works, cancels the flow's context with `teakit.ErrLeave` as its `context.Cause`, so that work should stop on it. The next screen then answers as if Ctrl+C was pressed on it: `ErrLeave` from `Step.Run` and `Wait`, and `teakit.Interrupt` from `AskLeave`. A termination signal gives the same answers, with or without `AltScreen`.
 
 A full-screen model embeds a step as `teakit.NewStepModel(step)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not go on from a diff. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
+
+### Group a list
+
+Set `Options` to `[]teakit.Option{{Label: "…"}}` in a select, multi-select, or select field. An `Option` or `FormField` can point to a `*teakit.Group`; use `parent.Child(label)` for a nested group. A nil group places the item at the root. An unnamed group still separates its run from its neighbors and is a jump target, but adds no header or indent.
+
+Groups and direct items appear in first-appearance order among siblings, with `Tail` groups last. Navigation and numbers follow that order. Read `Cursor`, `Checked`, and `Choice` in input order. `JumpDepth` counts structural levels, including unnamed groups; omit it to jump between root groups. An item above that depth jumps to the nearest group in the requested direction.
+
+Set an item's `Before` or the list's `After` to separator labels. An empty label draws a line. `Before` follows the item when it moves and comes before any headers it introduces, taking the place of the automatic gap. The select input stays last after all groups and before `After`; a form's Submit also follows all groups, before `After`.
 
 ## Style text by its role
 

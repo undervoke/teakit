@@ -10,20 +10,24 @@ import (
 )
 
 // Select is a question with numbered options, one per line, that takes one of
-// them. Use it as a Step's Screen; after the step, Cursor is the option picked.
-// Options that do not fit the terminal scroll with the cursor.
+// them. Use it as a Step's Screen; Cursor is the index in Options, even when
+// groups change their display order. Left and right jump between groups unless
+// the cursor is on the input. Options that do not fit the terminal scroll
+// with the cursor.
 type Select struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body    func(width int) string
-	Options []string
-	// Heads puts a blank line, and the heading unless it is empty, above the
-	// option at each index.
-	Heads  map[int]string
-	Cursor int
-	Hint   string
+	Options []Option
+	// After draws separators after the last option.
+	After []string
+	// JumpDepth is the depth Left/Right jump between; 0 means root groups.
+	JumpDepth int
+	Cursor    int
+	Hint      string
 	// Input, when set, takes the last option's place for a value the other
-	// options do not offer; InputHint replaces Hint while the cursor is on it.
+	// options do not offer. It stays at the root after all groups. InputHint
+	// replaces Hint while the cursor is on it.
 	Input     *Input
 	InputHint string
 
@@ -104,7 +108,7 @@ func (s *Select) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, t
 // picked. A number picks its option at once, unless moveKey waits for its
 // second digit or it is the input's, which moves there for typing.
 func (s *Select) choose(key string) bool {
-	numbered := moveKey(key, &s.Cursor, &s.typed, len(s.Options))
+	numbered := optionsTree(s.Options, s.Input != nil).navigate(key, &s.Cursor, &s.typed, s.JumpDepth)
 	s.focusInput()
 	if key == "enter" {
 		return len(s.Options) > 0
@@ -154,7 +158,7 @@ func (s *Select) chrome() chrome {
 }
 
 func (s *Select) items(width int) paneRows {
-	l := optionList{options: s.Options, heads: s.Heads, cursor: s.Cursor, input: s.Input}
+	l := optionList{options: s.Options, after: s.After, cursor: s.Cursor, input: s.Input}
 	return l.items(width)
 }
 

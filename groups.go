@@ -1,0 +1,232 @@
+package teakit
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Group holds items and child groups. A nil group places an item at the root;
+// an empty Label adds neither a header nor indentation.
+type Group struct {
+	Label string
+	// Tail places the group after the ordinary groups and items at its level.
+	Tail bool
+
+	parent *Group
+}
+
+// Child makes a group inside g.
+func (g *Group) Child(label string) *Group { return &Group{Label: label, parent: g} }
+
+const groupIndent = "  "
+
+// Option is a numbered choice. Before draws separators before this option
+// and any headers it introduces; an empty string draws a line.
+type Option struct {
+	Label  string
+	Group  *Group
+	Before []string
+}
+
+// groupTree keeps display positions separate from input indices.
+type groupTree struct {
+	order []int
+	paths [][]*Group // by input index, from the root down
+}
+
+func buildTree(n int, group func(int) *Group) groupTree {
+	t := groupTree{order: make([]int, 0, n), paths: make([][]*Group, n)}
+	type entry struct {
+		group *Group
+		item  int
+	}
+	children := make(map[*Group][]entry)
+	paths := map[*Group][]*Group{nil: nil}
+	var link func(*Group) []*Group
+	link = func(g *Group) []*Group {
+		if path, found := paths[g]; found {
+			return path
+		}
+		path := append(slices.Clone(link(g.parent)), g)
+		paths[g] = path
+		children[g.parent] = append(children[g.parent], entry{group: g})
+		return path
+	}
+	for i := range n {
+		g := group(i)
+		t.paths[i] = link(g)
+		children[g] = append(children[g], entry{item: i})
+	}
+	var walk func(*Group)
+	walk = func(g *Group) {
+		for _, e := range children[g] {
+			switch {
+			case e.group == nil:
+				t.order = append(t.order, e.item)
+			case !e.group.Tail:
+				walk(e.group)
+			}
+		}
+		for _, e := range children[g] {
+			if e.group != nil && e.group.Tail {
+				walk(e.group)
+			}
+		}
+	}
+	walk(nil)
+	return t
+}
+
+// addLast puts a pane's own final item outside the group tree.
+func (t *groupTree) addLast() {
+	t.order = append(t.order, len(t.paths))
+	t.paths = append(t.paths, nil)
+}
+
+func optionsTree(options []Option, input bool) groupTree {
+	n := len(options)
+	if input && n > 0 {
+		n--
+	}
+	t := buildTree(n, func(i int) *Group { return options[i].Group })
+	if n < len(options) {
+		t.addLast()
+	}
+	return t
+}
+
+func (t groupTree) pick(key string, cursor *int, typed *string) bool {
+	pos := slices.Index(t.order, *cursor)
+	if pos < 0 {
+		pos = *cursor
+	}
+	numbered := moveKey(key, &pos, typed, len(t.order))
+	if pos >= 0 && pos < len(t.order) {
+		*cursor = t.order[pos]
+	}
+	return numbered
+}
+
+func (t groupTree) navigate(key string, cursor *int, typed *string, depth int) bool {
+	if dir := groupDirection(key); dir != 0 {
+		*typed = ""
+		*cursor = t.jump(*cursor, dir, depth)
+		return false
+	}
+	return t.pick(key, cursor, typed)
+}
+
+func groupDirection(key string) int {
+	switch key {
+	case "left":
+		return -1
+	case "right":
+		return 1
+	}
+	return 0
+}
+
+func (t groupTree) jump(item, dir, depth int) int {
+	pos := slices.Index(t.order, item)
+	if pos < 0 {
+		return item
+	}
+	depth = max(depth, 1)
+	ref := func(pos int) *Group {
+		path := t.paths[t.order[pos]]
+		if len(path) < depth {
+			return nil
+		}
+		return path[depth-1]
+	}
+	current := ref(pos)
+	for i := pos + dir; i >= 0 && i < len(t.order); i += dir {
+		if g := ref(i); g != nil && g != current {
+			for i > 0 && ref(i-1) == g {
+				i--
+			}
+			return t.order[i]
+		}
+	}
+	return item
+}
+
+type listView struct {
+	groupTree
+	cursor  int
+	before  func(i int) []string
+	after   []string
+	checked []bool
+	gaps    bool // a form separates every pair of fields
+}
+
+// rows draws the tree's headers and separators around its focusable items.
+func (l listView) rows(width int, draw func(i, pos, width int) ([]string, int)) rows {
+	type tally struct{ checked, total int }
+	totals := make(map[*Group]tally)
+	if l.checked != nil {
+		for i, path := range l.paths {
+			for _, g := range path {
+				v := totals[g]
+				v.total++
+				if l.checked[i] {
+					v.checked++
+				}
+				totals[g] = v
+			}
+		}
+	}
+	var r rows
+	var previous []*Group
+	for pos, i := range l.order {
+		path := l.paths[i]
+		common := 0
+		for common < min(len(previous), len(path)) && previous[common] == path[common] {
+			common++
+		}
+		var context *Group
+		if common > 0 {
+			context = path[common-1]
+		}
+		before := l.before(i)
+		r.separator(context, before, width)
+		apart := common == 0 && (len(path) > 0 || len(previous) > 0)
+		if pos > 0 && len(before) == 0 && (l.gaps || apart) {
+			r.addLines(context, "")
+		}
+		pad := ""
+		for depth, g := range path {
+			if g.Label == "" {
+				continue
+			}
+			if depth >= common {
+				title := g.Label
+				if l.checked != nil {
+					v := totals[g]
+					title += "  " + Muted.Render(fmt.Sprintf("%d/%d", v.checked, v.total))
+				}
+				r.header(g, strings.Split(Subhead.Render(indented(pad, title, width)), "\n"))
+			}
+			pad += groupIndent
+		}
+		item, at := draw(i, pos, max(width-len(pad), 1))
+		if i == l.cursor {
+			r.cursor, r.row = pos, len(r.items)+at
+		}
+		if len(path) > 0 {
+			context = path[len(path)-1]
+		}
+		if pad != "" {
+			for j, line := range item {
+				if line != "" {
+					item[j] = pad + line
+				}
+			}
+		}
+		r.add(context, item)
+		previous = path
+	}
+	r.separator(nil, l.after, width)
+	return r
+}

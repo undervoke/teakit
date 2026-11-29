@@ -10,34 +10,28 @@ import (
 
 // optionList draws the items of a numbered question.
 type optionList struct {
-	options []string
-	heads   map[int]string
+	options []Option
+	after   []string
 	checked []bool // nil when the options cannot be checked
 	input   *Input // drawn in the last option's place
 	cursor  int
 }
 
 func (l optionList) items(width int) paneRows {
-	r := rows{cursor: l.cursor}
-	for i := range l.options {
-		head, ok := l.heads[i]
-		if ok && i > 0 {
-			r.items = append(r.items, "")
-		}
-		if head != "" {
-			r.items = append(r.items, strings.Split(Subhead.Render(head), "\n")...)
-		}
-		if i == l.cursor {
-			r.row = len(r.items)
-		}
-		r.add(strings.Split(l.option(i, width), "\n"))
+	v := listView{
+		groupTree: optionsTree(l.options, l.input != nil),
+		cursor:    l.cursor, checked: l.checked, after: l.after,
+		before: func(i int) []string { return l.options[i].Before },
 	}
+	r := v.rows(width, func(i, pos, width int) ([]string, int) {
+		return strings.Split(l.option(i, pos, width), "\n"), 0
+	})
 	return paneRows{r.items, r.window}
 }
 
-// option draws option i.
-func (l optionList) option(i, width int) string {
-	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(len(l.options))), i+1)
+// option draws option i at display position pos.
+func (l optionList) option(i, pos, width int) string {
+	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(len(l.options))), pos+1)
 	switch {
 	case l.checked == nil:
 	case l.checked[i]:
@@ -59,7 +53,7 @@ func (l optionList) option(i, width int) string {
 		return input
 	}
 	if focused {
-		return Focus.Render(indented("❯ "+number, l.options[i], width))
+		return Focus.Render(indented("❯ "+number, l.options[i].Label, width))
 	}
-	return indented("  "+number, l.options[i], width)
+	return indented("  "+number, l.options[i].Label, width)
 }

@@ -15,7 +15,7 @@ var selectSource string
 func demoSelect(ctx context.Context) (string, error) {
 	s := &teakit.Select{
 		Title:   "How much memory?",
-		Options: []string{"8GiB", "16GiB", ""}, // the input takes the last one's place
+		Options: []teakit.Option{{Label: "8GiB"}, {Label: "16GiB"}, {}}, // the input takes the last one's place
 		Hint:    "↑/↓ move · enter choose · shift+tab back · esc leave",
 		Input: &teakit.Input{
 			Placeholder: "another size",
@@ -35,5 +35,5 @@ func demoSelect(ctx context.Context) (string, error) {
 	if s.Cursor == len(s.Options)-1 {
 		return s.Input.Value + s.Input.Unit, nil
 	}
-	return s.Options[s.Cursor], nil
+	return s.Options[s.Cursor].Label, nil
 }

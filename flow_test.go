@@ -59,7 +59,7 @@ func TestStaleCommandCannotAnswerNextScreen(t *testing.T) {
 		show(ctx, &testScreen{init: enter}, nil)
 		ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 		defer cancel()
-		got = (&Step{Screen: &Select{Title: "Pick", Options: []string{"a", "b"}}, Head: head}).Run(ctx)
+		got = (&Step{Screen: &Select{Title: "Pick", Options: []Option{{Label: "a"}, {Label: "b"}}}, Head: head}).Run(ctx)
 		return nil
 	}, tea.WithInput(in))
 	if got != context.DeadlineExceeded {

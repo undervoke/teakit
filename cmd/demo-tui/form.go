@@ -28,7 +28,7 @@ func demoForm(ctx context.Context) (string, error) {
 	}
 	image := &teakit.SelectField{
 		Title:   "Image",
-		Options: []string{"base", "xcode", "xcode with simulators"},
+		Options: []teakit.Option{{Label: "base"}, {Label: "xcode"}, {Label: "xcode with simulators"}},
 		Choice:  -1, // none yet
 	}
 	disk := &teakit.InputField{
@@ -59,12 +59,12 @@ func demoForm(ctx context.Context) (string, error) {
 	}
 	f := &teakit.Form{
 		Title:    "Add a runner",
-		Fields:   []teakit.Field{name, image, disk, fallback},
+		Fields:   []teakit.FormField{{Field: name}, {Field: image}, {Field: disk}, {Field: fallback}},
 		Hint:     "↑/↓ move · enter open or submit · shift+tab back · esc leave",
 		OpenHint: "enter lock · esc undo",
 	}
 	if err := (&teakit.Step{Screen: f, Back: true}).Run(ctx); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%q on %s with %s%s, then %q", name.Value, image.Options[image.Choice], disk.Value, disk.Unit, fallback.Value), nil
+	return fmt.Sprintf("%q on %s with %s%s, then %q", name.Value, image.Options[image.Choice].Label, disk.Value, disk.Unit, fallback.Value), nil
 }

@@ -12,29 +12,35 @@ import (
 )
 
 var (
-	optionRow = regexp.MustCompile(`(?m)^[❯ ] +\d+\. `)
+	optionRow = regexp.MustCompile(`(?m)^ *❯? +\d+\. `)
 	hiddenRow = regexp.MustCompile(`(?m)^  [↑↓] (\d+) more`)
 )
 
 // TestScrolledScreenShowsCursor catches scrolling that is off by a row, so
 // that keys act on an option or a field that is not on screen, the frame is
 // taller than the terminal and loses rows, or the counts of hidden options
-// are wrong. Delete it with rows.window.
+// are wrong. This includes pinned headings taking space from a visible
+// cursor row. Delete the test with rows.window.
 func TestScrolledScreenShowsCursor(t *testing.T) {
 	const items = 20
 	long := strings.Repeat("long ", 25) // more rows than the shortest screens have
-	q := &Select{Title: "Pick", Hint: "hint", Heads: map[int]string{0: "First", 7: "Second"}}
+	q := &Select{Title: "Pick", Hint: "hint"}
+	first, second := &Group{Label: "First"}, &Group{Label: "Second"}
 	form := &Form{Title: "Fill in", Hint: "hint"}
 	for i := range items {
-		q.Options = append(q.Options, fmt.Sprint("option ", i+1))
+		g := first
+		if i >= 7 {
+			g = second
+		}
+		q.Options = append(q.Options, Option{Label: fmt.Sprint("option ", i+1), Group: g})
 		if i%2 == 0 {
-			form.Fields = append(form.Fields, &InputField{Title: "Type"})
+			form.Fields = append(form.Fields, FormField{Field: &InputField{Title: "Type"}})
 		} else {
-			form.Fields = append(form.Fields, &SelectField{Title: "Choose", Options: []string{"a", "b", "c", "d"}, Choice: 3})
+			form.Fields = append(form.Fields, FormField{Field: &SelectField{Title: "Choose", Options: []Option{{Label: "a"}, {Label: "b"}, {Label: "c"}, {Label: "d"}}, Choice: 3}})
 		}
 	}
-	q.Options[10] = long
-	form.Fields[11].(*SelectField).Help = long
+	q.Options[10].Label = long
+	form.Fields[11].Field.(*SelectField).Help = long
 	press := func(t *testing.T, s *Step, height int, key rune, cursor func() string, check func(view string)) {
 		s.Head = func(int) string { return "head" }
 		m := &StepModel{s: s}

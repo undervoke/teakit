@@ -53,9 +53,6 @@ func RenderDiff(files []DiffFile, width int) string {
 	return strings.Join(rows, "\n")
 }
 
-// span is the rows from one up to another.
-type span struct{ from, to int }
-
 // diffRows draws files one after another, and returns where each one's head is.
 func diffRows(files []DiffFile, width int) (rows []string, heads []span) {
 	for i, f := range files {

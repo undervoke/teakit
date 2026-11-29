@@ -195,7 +195,7 @@ func (s *leaveScreen) view() (string, bool) {
 // to answer. It drops the text above the options before the hint below.
 func leaveView(cfg LeaveConfig, cursor, width, height int) (string, bool) {
 	cfg = NewLeave(cfg).cfg
-	l := optionList{options: []string{cfg.StayLabel, cfg.LeaveLabel}, cursor: cursor}
+	l := optionList{options: []Option{{Label: cfg.StayLabel}, {Label: cfg.LeaveLabel}}, cursor: cursor}
 	c := chrome{title: Warning.Render(cfg.Title), hint: leaveHint(cfg), keepEmpty: true}
 	if cfg.Body != "" {
 		c.body = func(width int) string { return Wrap(cfg.Body, width) }
