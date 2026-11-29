@@ -6,7 +6,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Screen is what a Step shows: a *Select, *MultiSelect, *Form, or *Diff.
+// Screen is what a Step shows: a *Select, *MultiSelect, *Choices, *Form, or
+// *Diff.
 type Screen interface {
 	pane
 }
@@ -58,6 +59,7 @@ type chrome struct {
 	prefix, side string // before the title and beside its last line
 	body         func(width int) string
 	message      message
+	note         func(width int) string // shown, Muted, without a message
 	hint         string
 	keepEmpty    bool // option lists reserve a title and hint row
 }
@@ -83,9 +85,13 @@ func (c chrome) draw(width int, items func(int) paneRows) frame {
 			f.above = append(f.above, "")
 		}
 	}
-	if c.message.text != "" {
+	msg := c.message
+	if msg.text == "" && c.note != nil {
+		msg = message{Muted, c.note(width)}
+	}
+	if msg.text != "" {
 		f.below = append(f.below, "")
-		f.below = append(f.below, strings.Split(c.message.role.Render(Wrap(c.message.text, width)), "\n")...)
+		f.below = append(f.below, strings.Split(msg.role.Render(Wrap(msg.text, width)), "\n")...)
 	}
 	if c.keepEmpty || c.hint != "" {
 		f.below = append(f.below, "")

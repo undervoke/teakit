@@ -39,6 +39,7 @@ For a wizard that runs each screen as its own program, call `(&teakit.Step{Scree
 |---|---|
 | A question that takes one option | Use a `*teakit.Select`. After `nil`, its `Cursor` is the option picked. For a value the options do not offer, set its `Input` to a `*teakit.Input` with the unit, placeholder, and check, and read `Input.Value`, which never includes the unit. |
 | A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the choices of a user who goes back. |
+| Rows that each hold one value | Use a `*teakit.Choices` with `ChoiceRow` entries. Its `Picked` slice, one entry per row, changes in place, so it also keeps the picks of a user who goes back. After `nil`, act on `Result()`, the values in effect. |
 | A form | Use a `*teakit.Form` with `FormField` entries holding `*InputField`s or `*SelectField`s; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
 | The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
@@ -67,6 +68,16 @@ Set an item's `Before` or the list's `After` to separator labels. An empty label
 In a multi-select, put earlier input indices in `Requires`, regardless of display order. Opening or submitting does not repair the supplied `Checked` baseline. Checking an option adds its prerequisite chain. Unchecking a prerequisite normally unchecks its dependents; set `LockDependencies` to refuse while a selected row directly requires it. Automatic checks are retained until explicitly unchecked or removed by a cascade. `Origins` records which checks are direct or automatic; an initially checked row with neither flag starts as direct.
 
 `a` checks every option that is not read-only if the closure succeeds, and `n` clears direct choices, keeping automatic choices and their prerequisites. Clear is refused if it would remove a prerequisite from a read-only checked row. To compute the full closure without opening a screen, call `teakit.CloseChecks(options, checked, origins)` with one flag and origin per option in input order. Set `Direct` for the intended choices, including any checked read-only rows, and `Auto` for retained automatic choices. A failure changes neither slice. See the [dependencies demo](../cmd/demo-tui/dependencies.go).
+
+### Hold one value per row
+
+A `ChoiceRow` embeds an `Option`, so it is grouped, noted, made read-only, and excluded like one. `Values` are what Space and Right move through, and `Current` is the value the row starts from, its first value when empty. `Picked` holds what the user picked; `Result()` returns the values in effect, which prerequisites may hold back. Pass `Picked` back to reopen the screen where the user left it. Esc asks the leave question while a value differs from its `Current`.
+
+`Requires` names earlier rows that must be on, that is, not at one of their `Off` values. While one is off, a row can only stay at its `Current` value or turn off, and it names what it requires. Turning a prerequisite off moves the rows that need it to their `Current` value if that is off, or else to their first `Off` value; a prerequisite that was off from the start leaves them at `Current`. `WhileOff` offers one more value while a prerequisite is being turned off; list the ordinary value first in `Values`. A read-only row keeps its value, and an excluded prerequisite is ignored.
+
+`Edit` takes a new value on Space without using the terminal; Left and Right then move through `Values`, the texts the row started from, and those taken. `Format` shows a value and may read other rows. To style a label, render it with a role, such as `teakit.Warning.Render(label)`. `Cells` fill the columns between the label and the value, under the `Columns` headers where a row shown has cells or `Edit`; on a narrow terminal labels are shortened first, then cells give way from the last one. `OnChange` runs after each change, and once before the first draw, and may set other rows' `Picked` or labels.
+
+Set `Confirm` to ask before answering. It receives `Result()` and returns a `Confirmation` with the title, a note per row, and the hint, or an error that refuses the values. A row with a note is listed even when it keeps its value. See the [choices demo](../cmd/demo-tui/choices.go).
 
 ## Style text by its role
 

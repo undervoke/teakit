@@ -19,20 +19,23 @@ var (
 // TestScrolledScreenShowsCursor catches scrolling that is off by a row, so
 // that keys act on an option or a field that is not on screen, the frame is
 // taller than the terminal and loses rows, or the counts of hidden options
-// are wrong. This includes pinned headings taking space from a visible
-// cursor row. Delete the test with rows.window.
+// are wrong. This includes pinned headings, and the column headers of a value
+// list, taking space from a visible cursor row. Delete the test with
+// rows.window.
 func TestScrolledScreenShowsCursor(t *testing.T) {
 	const items = 20
 	long := strings.Repeat("long ", 25) // more rows than the shortest screens have
 	q := &Select{Title: "Pick", Hint: "hint"}
 	first, second := &Group{Label: "First"}, &Group{Label: "Second"}
 	form := &Form{Title: "Fill in", Hint: "hint"}
+	values := &Choices{Title: "Set", Hint: "hint", Columns: []string{"Name", "Default", "Value"}}
 	for i := range items {
 		g := first
 		if i >= 7 {
 			g = second
 		}
 		q.Options = append(q.Options, Option{Label: fmt.Sprint("option ", i+1), Group: g})
+		values.Rows = append(values.Rows, ChoiceRow{Option: Option{Label: fmt.Sprint("row ", i+1), Group: g}, Cells: []string{"on"}, Values: []string{"on", "off"}})
 		if i%2 == 0 {
 			form.Fields = append(form.Fields, FormField{Field: &InputField{Title: "Type"}})
 		} else {
@@ -66,6 +69,8 @@ func TestScrolledScreenShowsCursor(t *testing.T) {
 				t.Fatalf("%d of %d options shown or counted for height %d in:\n%s", counted, items, height, view)
 			}
 		})
+		values.start()
+		press(t, &Step{Screen: values}, height, tea.KeyDown, func() string { return "❯ " }, func(string) {})
 		// Tab moves over the fields; enter opens and locks each.
 		for _, key := range []rune{tea.KeyTab, tea.KeyEnter} {
 			form.start()

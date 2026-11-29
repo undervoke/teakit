@@ -34,7 +34,8 @@ type Option struct {
 	ReadOnly string
 	// Excluded omits the option from display without shifting input indices.
 	Excluded bool
-	// Requires holds indices of earlier options needed by this checkbox.
+	// Requires holds indices of earlier options that a checkbox needs checked,
+	// or that a ChoiceRow needs on.
 	Requires []int
 }
 
