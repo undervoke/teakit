@@ -60,6 +60,14 @@ Groups and direct items appear in first-appearance order among siblings, with `T
 
 Set an item's `Before` or the list's `After` to separator labels. An empty label draws a line. `Before` follows the item when it moves and comes before any headers it introduces, taking the place of the automatic gap. The select input stays last after all groups and before `After`; a form's Submit also follows all groups, before `After`.
 
+### Annotate options and check prerequisites
+
+`Note` follows an option's label. `ReadOnly` gives a reason: the row can be focused but not picked anew in a select or select field, and a checkbox keeps its supplied state. `Excluded` hides the row and its separators without shifting indices. Tools that use exclusion skip those slots when reading the answer; an excluded row cannot satisfy a prerequisite.
+
+In a multi-select, put earlier input indices in `Requires`, regardless of display order. Opening or submitting does not repair the supplied `Checked` baseline. Checking an option adds its prerequisite chain. Unchecking a prerequisite normally unchecks its dependents; set `LockDependencies` to refuse while a selected row directly requires it. Automatic checks are retained until explicitly unchecked or removed by a cascade. `Origins` records which checks are direct or automatic; an initially checked row with neither flag starts as direct.
+
+`a` checks every option that is not read-only if the closure succeeds, and `n` clears direct choices, keeping automatic choices and their prerequisites. Clear is refused if it would remove a prerequisite from a read-only checked row. To compute the full closure without opening a screen, call `teakit.CloseChecks(options, checked, origins)` with one flag and origin per option in input order. Set `Direct` for the intended choices, including any checked read-only rows, and `Auto` for retained automatic choices. A failure changes neither slice. See the [dependencies demo](../cmd/demo-tui/dependencies.go).
+
 ## Style text by its role
 
 teakit styles the parts it draws, so a screen's title, headings, and hints need no style of their own. Give your own text a role instead of a color, so it looks the same in every tool: `teakit.Muted.Render("not installed")`. `go run github.com/undervoke/teakit/cmd/demo-tui@latest styles` shows them all.

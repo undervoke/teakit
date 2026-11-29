@@ -27,6 +27,15 @@ type Option struct {
 	Label  string
 	Group  *Group
 	Before []string
+	// Note follows the label, in the Muted role.
+	Note string
+	// ReadOnly is why this option cannot be changed or picked anew. It can
+	// still be focused, and a select field can keep an existing choice.
+	ReadOnly string
+	// Excluded omits the option from display without shifting input indices.
+	Excluded bool
+	// Requires holds indices of earlier options needed by this checkbox.
+	Requires []int
 }
 
 // groupTree keeps display positions separate from input indices.
@@ -35,7 +44,7 @@ type groupTree struct {
 	paths [][]*Group // by input index, from the root down
 }
 
-func buildTree(n int, group func(int) *Group) groupTree {
+func buildTree(n int, group func(int) *Group, include func(int) bool) groupTree {
 	t := groupTree{order: make([]int, 0, n), paths: make([][]*Group, n)}
 	type entry struct {
 		group *Group
@@ -54,6 +63,9 @@ func buildTree(n int, group func(int) *Group) groupTree {
 		return path
 	}
 	for i := range n {
+		if include != nil && !include(i) {
+			continue
+		}
 		g := group(i)
 		t.paths[i] = link(g)
 		children[g] = append(children[g], entry{item: i})
@@ -89,11 +101,22 @@ func optionsTree(options []Option, input bool) groupTree {
 	if input && n > 0 {
 		n--
 	}
-	t := buildTree(n, func(i int) *Group { return options[i].Group })
+	t := buildTree(n, func(i int) *Group { return options[i].Group }, func(i int) bool { return !options[i].Excluded })
 	if n < len(options) {
-		t.addLast()
+		if options[n].Excluded {
+			t.paths = append(t.paths, nil)
+		} else {
+			t.addLast()
+		}
 	}
 	return t
+}
+
+func (t groupTree) visibleFocus(index int) int {
+	if len(t.order) > 0 && len(t.order) < len(t.paths) && !slices.Contains(t.order, index) {
+		return t.order[0]
+	}
+	return index
 }
 
 func (t groupTree) pick(key string, cursor *int, typed *string) bool {

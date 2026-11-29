@@ -12,8 +12,8 @@ import (
 // Select is a question with numbered options, one per line, that takes one of
 // them. Use it as a Step's Screen; Cursor is the index in Options, even when
 // groups change their display order. Left and right jump between groups unless
-// the cursor is on the input. Options that do not fit the terminal scroll
-// with the cursor.
+// the cursor is on the input. Read-only options can be focused but not
+// picked. Options that do not fit the terminal scroll with the cursor.
 type Select struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -31,7 +31,8 @@ type Select struct {
 	Input     *Input
 	InputHint string
 
-	typed string // the first digit of a two-digit option number
+	typed   string // the first digit of a two-digit option number
+	refusal string
 }
 
 // Move returns the index delta steps from cursor among n options, wrapping
@@ -41,9 +42,14 @@ func Move(cursor, delta, n int) int {
 }
 
 // typing reports whether the cursor is on the input.
-func (s *Select) typing() bool { return s.Input != nil && s.Cursor == len(s.Options)-1 }
+func (s *Select) typing() bool {
+	n := len(s.Options)
+	return s.Input != nil && n > 0 && s.Cursor == n-1 && !s.Options[n-1].Excluded && s.Options[n-1].ReadOnly == ""
+}
 
 func (s *Select) start() {
+	s.refusal = ""
+	s.Cursor = optionsTree(s.Options, s.Input != nil).visibleFocus(s.Cursor)
 	if s.Input != nil {
 		s.Input.start()
 	}
@@ -91,6 +97,7 @@ func (s *Select) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, t
 	if out := paneEdge(key, back); out != kept {
 		return out, nil
 	}
+	s.refusal = ""
 	if s.typing() {
 		accepted, cmd := s.typeKey(msg)
 		if accepted {
@@ -108,12 +115,17 @@ func (s *Select) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, t
 // picked. A number picks its option at once, unless moveKey waits for its
 // second digit or it is the input's, which moves there for typing.
 func (s *Select) choose(key string) bool {
-	numbered := optionsTree(s.Options, s.Input != nil).navigate(key, &s.Cursor, &s.typed, s.JumpDepth)
+	tree := optionsTree(s.Options, s.Input != nil)
+	s.Cursor = tree.visibleFocus(s.Cursor)
+	numbered := tree.navigate(key, &s.Cursor, &s.typed, s.JumpDepth)
 	s.focusInput()
-	if key == "enter" {
-		return len(s.Options) > 0
+	if len(tree.order) == 0 || key != "enter" && (!numbered || s.typing()) {
+		return false
 	}
-	return numbered && !s.typing()
+	if i := s.Cursor; i >= 0 && i < len(s.Options) {
+		s.refusal = s.Options[i].ReadOnly
+	}
+	return s.refusal == ""
 }
 
 // moveKey moves cursor among n options for an arrow key or a number, and
@@ -154,7 +166,7 @@ func (s *Select) chrome() chrome {
 	if s.typing() && s.InputHint != "" {
 		hint = s.InputHint
 	}
-	return chrome{title: s.Title, body: s.Body, hint: hint, keepEmpty: true}
+	return chrome{title: s.Title, body: s.Body, hint: hint, message: message{Error, s.refusal}, keepEmpty: true}
 }
 
 func (s *Select) items(width int) paneRows {

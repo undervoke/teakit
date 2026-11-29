@@ -47,13 +47,19 @@ func paneEdge(key string, back bool) outcome {
 	return kept
 }
 
+type message struct {
+	role Role
+	text string
+}
+
 // chrome is the text around the items, with the pane's current hint.
 type chrome struct {
-	title         string
-	prefix, side  string // before the title and beside its last line
-	body          func(width int) string
-	message, hint string
-	keepEmpty     bool // option lists reserve a title and hint row
+	title        string
+	prefix, side string // before the title and beside its last line
+	body         func(width int) string
+	message      message
+	hint         string
+	keepEmpty    bool // option lists reserve a title and hint row
 }
 
 func (c chrome) draw(width int, items func(int) paneRows) frame {
@@ -77,9 +83,9 @@ func (c chrome) draw(width int, items func(int) paneRows) frame {
 			f.above = append(f.above, "")
 		}
 	}
-	if c.message != "" {
+	if c.message.text != "" {
 		f.below = append(f.below, "")
-		f.below = append(f.below, strings.Split(Error.Render(Wrap(c.message, width)), "\n")...)
+		f.below = append(f.below, strings.Split(c.message.role.Render(Wrap(c.message.text, width)), "\n")...)
 	}
 	if c.keepEmpty || c.hint != "" {
 		f.below = append(f.below, "")

@@ -125,7 +125,7 @@ func (f *Form) move(to int) {
 }
 
 func (f *Form) tree() groupTree {
-	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group })
+	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, nil)
 	if !f.single() {
 		t.addLast()
 	}
@@ -402,6 +402,7 @@ func (f *InputField) answer() string {
 // number also locks its option; with more than nine options, a digit waits for
 // a second digit or enter. Left and right jump between root groups. Choice
 // is the index in Options, even when groups change their display order.
+// A read-only option can keep an existing answer but cannot replace it.
 type SelectField struct {
 	Title   string
 	Help    string
@@ -415,16 +416,19 @@ type SelectField struct {
 	at      int    // the option at the cursor while the field is open
 	digit   string // the first digit of a two-digit option number
 	invalid string
+	refusal string
 }
 
-func (f *SelectField) start() { f.invalid = "" }
+func (f *SelectField) start() { f.invalid, f.refusal = "", "" }
 func (f *SelectField) open() {
 	f.at, f.digit = max(f.Choice, 0), ""
-	if f.Choice < 0 && len(f.Options) > 0 {
-		f.at = optionsTree(f.Options, false).order[0]
+	tree := optionsTree(f.Options, false)
+	if f.Choice < 0 && len(tree.order) > 0 {
+		f.at = tree.order[0]
 	}
+	f.at = tree.visibleFocus(f.at)
 }
-func (f *SelectField) shut()      {}
+func (f *SelectField) shut()      { f.refusal = "" }
 func (f *SelectField) undo()      {}
 func (f *SelectField) resize(int) {}
 
@@ -435,19 +439,35 @@ func (f *SelectField) opens(msg tea.Msg) bool {
 
 func (f *SelectField) update(msg tea.Msg) (bool, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
-	return ok && optionsTree(f.Options, false).navigate(m.String(), &f.at, &f.digit, 1), nil
+	if !ok {
+		return false, nil
+	}
+	f.refusal = ""
+	return optionsTree(f.Options, false).navigate(m.String(), &f.at, &f.digit, 1), nil
 }
 
 func (f *SelectField) lock() bool {
-	f.Choice, f.invalid = f.at, ""
+	if i := f.at; i >= 0 && i < len(f.Options) {
+		o := f.Options[i]
+		if o.Excluded {
+			f.refusal = "Choose one."
+			return false
+		}
+		if o.ReadOnly != "" && i != f.Choice {
+			f.refusal = o.ReadOnly
+			return false
+		}
+	}
+	f.Choice, f.invalid, f.refusal = f.at, "", ""
 	return true
 }
 
 func (f *SelectField) accepted() bool {
-	if f.Choice < 0 {
+	if i := f.Choice; i < 0 || i < len(f.Options) && f.Options[i].Excluded {
 		f.invalid = "Choose one."
+		return false
 	}
-	return f.Choice >= 0
+	return true
 }
 
 func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
@@ -460,7 +480,7 @@ func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
 		groupTree: optionsTree(f.Options, false), cursor: at, after: f.After,
 		before: func(i int) []string { return f.Options[i].Before },
 	}
-	digits := len(strconv.Itoa(len(f.Options)))
+	digits := len(strconv.Itoa(len(v.order)))
 	r := v.rows(width, func(i, pos, width int) ([]string, int) {
 		marker := "    "
 		switch {
@@ -469,16 +489,22 @@ func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
 		case state != fieldOpen && i == f.Choice:
 			marker = "  > "
 		}
-		drawn := indented(fmt.Sprintf("%s%*d. ", marker, digits, pos+1), f.Options[i].Label, width)
-		if i == f.Choice {
+		o := f.Options[i]
+		drawn := indented(fmt.Sprintf("%s%*d. ", marker, digits, pos+1), o.annotated(o.Label, ""), width)
+		if i != at && o.ReadOnly != "" {
+			drawn = Muted.Render(drawn)
+		} else if i == f.Choice {
 			drawn = Chosen.Render(drawn)
 		}
 		return strings.Split(drawn, "\n"), 0
 	})
 	cursor := 0
-	if at >= 0 && at < len(f.Options) {
+	if at >= 0 && at < len(f.Options) && !f.Options[at].Excluded {
 		cursor = len(lines) + r.row
 	}
 	lines = append(lines, r.items...)
+	if f.refusal != "" {
+		return append(lines, drawUnder(Error, f.refusal, width)...), cursor
+	}
 	return append(lines, drawUnder(Error, f.invalid, width)...), cursor
 }
