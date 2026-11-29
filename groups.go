@@ -113,6 +113,17 @@ func optionsTree(options []Option, input bool) groupTree {
 	return t
 }
 
+// end returns the first item shown, or the last, or cursor when none is.
+func (t groupTree) end(last bool, cursor int) int {
+	switch {
+	case len(t.order) == 0:
+		return cursor
+	case last:
+		return t.order[len(t.order)-1]
+	}
+	return t.order[0]
+}
+
 func (t groupTree) visibleFocus(index int) int {
 	if len(t.order) > 0 && len(t.order) < len(t.paths) && !slices.Contains(t.order, index) {
 		return t.order[0]

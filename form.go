@@ -83,7 +83,14 @@ func (f *Form) single() bool { return len(f.Fields) == 1 }
 // editing reports whether esc undoes the open field's change.
 func (f *Form) editing() bool { return f.open && !f.single() }
 
-func (f *Form) typing() bool { return f.single() }
+func (f *Form) typing() bool   { return f.single() }
+func (f *Form) entering() bool { return f.open }
+
+func (f *Form) land(last bool) {
+	if !f.single() {
+		f.move(f.tree().end(last, f.at))
+	}
+}
 
 func (f *Form) loses() bool { return true }
 
@@ -138,16 +145,28 @@ func (f *Form) moveBy(delta int) {
 	f.move(order[min(max(pos+delta, 0), len(order)-1)])
 }
 
-func (f *Form) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
+func (f *Form) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
+	key := msg.String()
+	choosing := false
+	if f.open && f.at < len(f.Fields) {
+		_, choosing = f.Fields[f.at].Field.(*SelectField)
+	}
+	switch {
+	case key == "esc":
 		if !f.editing() {
 			return outEsc, nil
 		}
-	case "shift+tab":
-		if back && f.at == f.tree().order[0] {
+	case key == "shift+tab":
+		if e.back && f.at == f.tree().order[0] {
 			return outBack, nil
 		}
+	case key == "up" && e.up && !f.open && f.at == f.tree().order[0]:
+		return outUp, nil
+	case (key == "left" || key == "right") && e.left && (!f.open || choosing):
+		if key == "left" {
+			return outLeft, nil
+		}
+		return kept, nil
 	}
 	submitted, cmd := f.update(msg)
 	if submitted {
@@ -238,7 +257,7 @@ func (f *Form) chrome() chrome {
 	return chrome{title: f.Title, body: f.Body, hint: hint}
 }
 
-func (f *Form) items(width int) paneRows {
+func (f *Form) items(width int, focus bool) paneRows {
 	v := listView{
 		groupTree: f.tree(), cursor: f.at, after: f.After, gaps: true,
 		before: func(i int) []string {
@@ -250,16 +269,16 @@ func (f *Form) items(width int) paneRows {
 	}
 	r := v.rows(width, func(i, _, width int) ([]string, int) {
 		if i == len(f.Fields) {
-			if f.at == i {
+			if f.at == i && focus {
 				return []string{Focus.Render("❯ Submit")}, 0
 			}
 			return []string{"  Submit"}, 0
 		}
 		state := fieldAway
 		switch {
-		case i == f.at && f.open:
+		case i == f.at && focus && f.open:
 			state = fieldOpen
-		case i == f.at:
+		case i == f.at && focus:
 			state = fieldHere
 		}
 		return f.Fields[i].Field.draw(width, state)

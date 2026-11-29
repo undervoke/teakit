@@ -58,7 +58,8 @@ func (s *Select) start() {
 
 func (s *Select) resize(int) {}
 
-func (s *Select) loses() bool { return false }
+func (s *Select) loses() bool    { return false }
+func (s *Select) entering() bool { return s.typing() }
 
 // focusInput gives the input the keys while the cursor is on it.
 func (s *Select) focusInput() {
@@ -92,9 +93,9 @@ func (s *Select) edit(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (s *Select) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, tea.Cmd) {
+func (s *Select) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	key := msg.String()
-	if out := paneEdge(key, back); out != kept {
+	if out := paneEdge(key, e); out != kept {
 		return out, nil
 	}
 	s.refusal = ""
@@ -169,8 +170,8 @@ func (s *Select) chrome() chrome {
 	return chrome{title: s.Title, body: s.Body, hint: hint, message: message{Error, s.refusal}, keepEmpty: true}
 }
 
-func (s *Select) items(width int) paneRows {
-	l := optionList{options: s.Options, after: s.After, cursor: s.Cursor, input: s.Input}
+func (s *Select) items(width int, focus bool) paneRows {
+	l := optionList{options: s.Options, after: s.After, cursor: s.Cursor, input: s.Input, blurred: !focus}
 	return l.items(width)
 }
 

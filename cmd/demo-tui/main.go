@@ -34,6 +34,7 @@ var targets = []target{
 	{"MultiSelect", "pick any number", demoMultiSelect, multiSelectSource},
 	{"Dependencies", "check prerequisites and try cascade or lock", demoDependencies, dependenciesSource},
 	{"Choices", "set a value per row and confirm the changes", demoChoices, choicesSource},
+	{"Containers", "move through tabs, sub-tabs, and a column of tabs", demoContainers, containersSource},
 	{"Groups", "jump through nested options", demoGroups, groupsSource},
 	{"Form", "fill in several fields", demoForm, formSource},
 	{"Wait", "show work in progress", demoWait, waitSource},

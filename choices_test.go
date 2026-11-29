@@ -29,7 +29,7 @@ func TestChoicesKeepRowsUntouched(t *testing.T) {
 func TestHeldEnterKeepsConfirmation(t *testing.T) {
 	c := &Choices{
 		Rows:    []ChoiceRow{{Option: Option{Label: "Editor"}, Values: []string{"installed", "remove"}}},
-		Confirm: func([]string) (Confirmation, error) { return Confirmation{Title: "Apply?"}, nil },
+		Confirm: func() (Confirmation, error) { return Confirmation{Title: "Apply?"}, nil },
 	}
 	m := NewStepModel(&Step{Screen: c})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})

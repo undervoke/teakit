@@ -15,6 +15,7 @@ type optionList struct {
 	checked []bool // nil when the options cannot be checked
 	input   *Input // drawn in the last option's place
 	cursor  int
+	blurred bool // the cursor is drawn like the other options
 	why     func(i int) string
 }
 
@@ -45,7 +46,7 @@ func (l optionList) option(i, pos, total, width int) string {
 	if l.why != nil {
 		why = l.why(i)
 	}
-	focused := i == l.cursor
+	focused := i == l.cursor && !l.blurred
 	if l.input != nil && i == len(l.options)-1 {
 		prefix := "  " + number
 		if focused {

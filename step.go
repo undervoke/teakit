@@ -181,15 +181,15 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	out, cmd := p.press(msg, s.Back, func() int { return m.frame().room })
+	out, cmd := p.press(msg, edges{back: s.Back}, func() int { return m.frame().room })
 	switch out {
 	case answered:
 		return m.end(nil)
 	case outBack:
 		return m.end(ErrBack)
-	case outEsc:
+	case outEsc, outCancel:
 		switch {
-		case s.Back && p.typing():
+		case out == outEsc && s.Back && p.typing():
 			return m.end(ErrBack)
 		case s.Unsaved || p.loses():
 			m.ask()
@@ -203,7 +203,7 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *StepModel) frame() frame {
 	p := m.s.Screen
-	f := p.chrome().draw(m.width, p.items)
+	f := p.chrome().draw(m.width, func(width int) paneRows { return p.items(width, true) })
 	return f.fit(m.head(), m.height)
 }
 

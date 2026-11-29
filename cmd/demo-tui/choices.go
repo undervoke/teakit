@@ -25,18 +25,19 @@ func demoChoices(ctx context.Context) (string, error) {
 			{Option: teakit.Option{Label: "Sleep rules", Group: power}, Values: []string{"custom", "laptop", "server"}, Current: "custom"},
 			{Option: teakit.Option{Label: "Firewall", Group: network, ReadOnly: "managed by your organization"}, Values: []string{"on"}, Current: "on"},
 		},
-		Confirm: func(result []string) (teakit.Confirmation, error) {
-			notes := make([]string, len(result))
-			if result[4] != "custom" {
-				notes[4] = "runs pmset with the " + result[4] + " profile"
-			}
-			return teakit.Confirmation{
-				Title: "Apply these settings?",
-				Notes: notes,
-				Hint:  "←/→ choose · enter run · ↑/↓ scroll · esc back",
-			}, nil
-		},
 		Hint: "↑/↓ move · ←/→ value · space next · enter review · shift+tab back · esc leave",
+	}
+	c.Confirm = func() (teakit.Confirmation, error) {
+		return teakit.Confirmation{
+			Title: "Apply these settings?",
+			Note: func(_ *teakit.Choices, row int) string {
+				if sleep := c.Result()[4]; row == 4 && sleep != "custom" {
+					return "runs pmset with the " + sleep + " profile"
+				}
+				return ""
+			},
+			Hint: "←/→ choose · enter run · ↑/↓ scroll · esc back",
+		}, nil
 	}
 	if err := (&teakit.Step{Screen: c, Back: true}).Run(ctx); err != nil {
 		return "", err

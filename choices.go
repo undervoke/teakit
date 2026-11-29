@@ -32,10 +32,10 @@ type Choices struct {
 	// -1 before the first draw. It may change Picked and the rows' labels;
 	// the rows then settle again, without running it again.
 	OnChange func(row int)
-	// Confirm, when set, runs on enter with the values in effect. Its error
-	// refuses them, shown until the next key; otherwise its Confirmation
-	// lists the rows that change and asks before answering.
-	Confirm func(result []string) (Confirmation, error)
+	// Confirm, when set, runs on enter. Its error refuses the values, shown
+	// until the next key; otherwise its Confirmation lists the rows that
+	// change and asks before answering.
+	Confirm func() (Confirmation, error)
 	Cursor  int
 	Hint    string
 
@@ -79,23 +79,6 @@ type ChoiceRow struct {
 	Format func(value string) string
 }
 
-// Confirmation lists the rows that change before Choices answers. Left and
-// right choose between Submit and Back, and enter or space runs the chosen
-// one. Up and down scroll the list; esc and shift+tab go back to the rows.
-type Confirmation struct {
-	Title string
-	// Notes has text below a row, by input index. A row with a note is listed
-	// even when it keeps its value.
-	Notes []string
-	Hint  string
-}
-
-type review struct {
-	Confirmation
-	top  int  // the line at the top, when they do not all fit
-	back bool // Back is chosen instead of Submit
-}
-
 func (r ChoiceRow) current() string {
 	if r.Current == "" && len(r.Values) > 0 {
 		return r.Values[0]
@@ -123,6 +106,8 @@ func (c *Choices) start() {
 func (c *Choices) resize(width int)           { c.width = width }
 func (c *Choices) edit(tea.Msg) tea.Cmd       { return nil }
 func (c *Choices) typing() bool               { return false }
+func (c *Choices) entering() bool             { return false }
+func (c *Choices) land(last bool)             { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Choices) loses() bool                { return c.changes() > 0 }
 func (c *Choices) options() []Option          { return optionsOf(c.Rows) }
 func (c *Choices) tree() groupTree            { return optionsTree(c.options(), false) }
@@ -264,12 +249,19 @@ func (c *Choices) stuck(i int) bool {
 	return !ok
 }
 
-func (c *Choices) press(msg tea.KeyPressMsg, back bool, room func() int) (outcome, tea.Cmd) {
+func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
-	if c.review != nil {
-		return c.confirm(msg, room), nil
+	if v := c.review; v != nil {
+		submit, closed := v.press(msg, c.width, room)
+		if closed {
+			c.review = nil
+		}
+		if submit {
+			return answered, nil
+		}
+		return kept, nil
 	}
-	if out := paneEdge(key, back); out != kept {
+	if out := paneEdge(key, e); out != kept {
 		return out, nil
 	}
 	c.message = message{}
@@ -277,6 +269,9 @@ func (c *Choices) press(msg tea.KeyPressMsg, back bool, room func() int) (outcom
 		return c.submit(), nil
 	}
 	order := c.tree().order
+	if out := listEdge(key, e, slices.Index(order, c.Cursor), len(order)); out != kept {
+		return out, nil
+	}
 	if len(order) == 0 {
 		return kept, nil
 	}
@@ -372,12 +367,12 @@ func (c *Choices) submit() outcome {
 	if c.Confirm == nil {
 		return answered
 	}
-	conf, err := c.Confirm(c.Result())
+	conf, err := c.Confirm()
 	if err != nil {
 		c.message = message{Error, err.Error()}
 		return kept
 	}
-	c.review = &review{Confirmation: conf}
+	c.review = &review{Confirmation: conf, pages: []reviewPage{{c: c}}}
 	return kept
 }
 
@@ -388,12 +383,13 @@ func (c *Choices) chrome() chrome {
 	return chrome{title: c.Title, body: c.Body, hint: c.Hint, message: c.message, note: c.clippedNote, keepEmpty: true}
 }
 
-func (c *Choices) items(width int) paneRows {
-	if c.review != nil {
-		return c.reviewRows(width)
+func (c *Choices) items(width int, focus bool) paneRows {
+	if v := c.review; v != nil {
+		return v.rows(width)
 	}
 	t := c.tree()
 	l := c.layout(width, t)
+	l.focus = focus
 	v := listView{
 		groupTree: t, cursor: c.Cursor, after: c.After,
 		before: func(i int) []string { return c.Rows[i].Before },
@@ -424,6 +420,7 @@ type choiceLayout struct {
 	cells  []int // the width of each cell; 0 leaves it out
 	label  int   // the widest label, with its lead and indentation
 	headed bool
+	focus  bool // the row at the cursor shows it
 }
 
 // layout measures the rows shown. Labels are shortened so that the cells and
@@ -514,7 +511,7 @@ func (l choiceLayout) head(heads []string) string {
 // line draws row i, indented by pad, in room cells, and returns its notes.
 func (c *Choices) line(i int, l choiceLayout, pad, room int) (string, string) {
 	r := c.Rows[i]
-	focused := i == c.Cursor
+	focused := i == c.Cursor && l.focus
 	lead := "  "
 	if focused {
 		lead = "❯ "
@@ -567,7 +564,9 @@ func (c *Choices) clippedNote(width int) string {
 		return ""
 	}
 	pad := indentOf(t.paths[c.Cursor])
-	row, notes := c.line(c.Cursor, c.layout(width, t), pad, 1<<16)
+	l := c.layout(width, t)
+	l.focus = true
+	row, notes := c.line(c.Cursor, l, pad, 1<<16)
 	if ansi.StringWidth(row) <= width-pad {
 		return ""
 	}

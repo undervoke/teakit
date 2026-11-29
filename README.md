@@ -25,6 +25,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | Questions with numbered options that take one option (`Select`) or any number of them (`MultiSelect`), forms (`Form`) of text and single-choice fields, all of which scroll on a short terminal; cancellable waits; and text wrapping | What its screens show, and which answers it accepts |
 | Nested group order, pinned headers, and separators for choices and form fields | Group labels and membership, item input order, jump depth, and separator wording |
 | Option notes, read-only rows, and checkbox prerequisite closure | Notes, reasons, prerequisites, and whether removal cascades or is locked |
+| Containers that show those screens one at a time: tabs (`Tabs`), sub-tabs, and columns of tabs (`LeftTabs`) nested in any order, frames that give way to rows of tabs on a small terminal, counts in tab labels, a submit tab, and one submission and confirmation over every page | The pages, their labels and sections, which container holds which, the submit label, and the confirmation |
 | Rows that each hold one of their values (`Choices`): rows turned off with their prerequisites, changed values in color, columns, and a confirmation that lists each change before and after | The values, which of them leave a row off, edit and format functions, cells and column headers, what a change sets in other rows, and the confirmation's wording, notes, and refusal |
 | An input, in a select or a form: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
 | The roles a text can have (`Header`, `Subhead`, `Focus`, `Chosen`, `Muted`, `Success`, `Warning`, `Error`), each one's look, and the role of each part of its screens | Which of its own words have a role |
@@ -61,6 +62,15 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | Esc during a wait | Cancel the wait; the tool decides what follows |
 | Tab | In a form, move to the next field; from an open field, the same as Enter |
 | Shift+Tab | Return to the previous screen; in a form, move to the previous field until the first |
+| Left/Right, h/l on tabs | Switch to the tab before or after, wrapping around |
+| Down, Space, or Enter on tabs; Right, Space, or Enter in a column of tabs | Go into the active tab's page, or its sub-tabs |
+| Up/Down, k/j in a column of tabs | Move between its tabs, wrapping around. A column inside a container goes out past its first tab, and wraps around to the outermost tabs past its last |
+| Up on tabs; Esc on tabs or in a column of tabs | Go out to the container around. On the outermost tabs, Up wraps around to the last row and Esc leaves as on a choice screen |
+| Up on the first item of a page in tabs; Down on its last | Go to the tabs above; wrap around to the outermost tabs |
+| Left, h in a page beside a column of tabs | Go to the column. Right does not jump between groups there |
+| Esc in a container's page | Go out to its tabs, where a form would otherwise ask the leave question |
+| [ / ] | Step to the page before or after, through tabs at any depth; a column inside a container counts as one |
+| Space or Enter on Submit or Cancel of a submit tab, or on the submit item of a column | Submit every page, after the confirmation if the tool asks for one; Cancel leaves as Esc does on the outermost tabs |
 | Ctrl+C | Leave at once from any screen, including during a wait and, on the alternate screen, between screens |
 
 The leave question starts on the option to stay, so Enter keeps the user where they were.

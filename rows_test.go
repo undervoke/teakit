@@ -19,9 +19,9 @@ var (
 // TestScrolledScreenShowsCursor catches scrolling that is off by a row, so
 // that keys act on an option or a field that is not on screen, the frame is
 // taller than the terminal and loses rows, or the counts of hidden options
-// are wrong. This includes pinned headings, and the column headers of a value
-// list, taking space from a visible cursor row. Delete the test with
-// rows.window.
+// are wrong. This includes pinned headings, the column headers of a value
+// list, and the frames and rows of tabs around a page taking space from a
+// visible cursor row. Delete the test with rows.window.
 func TestScrolledScreenShowsCursor(t *testing.T) {
 	const items = 20
 	long := strings.Repeat("long ", 25) // more rows than the shortest screens have
@@ -71,6 +71,11 @@ func TestScrolledScreenShowsCursor(t *testing.T) {
 		})
 		values.start()
 		press(t, &Step{Screen: values}, height, tea.KeyDown, func() string { return "❯ " }, func(string) {})
+		tabs := &Tabs{Title: "Set", Hint: "hint", Tabs: []Tab{{Label: "Rows", Page: &LeftTabs{Sections: []Section{
+			{Label: "Part", Tabs: []Tab{{Label: "Values", Page: values}}},
+		}}}}}
+		tabs.start()
+		press(t, &Step{Screen: tabs}, height, tea.KeyDown, func() string { return "❯ " }, func(string) {})
 		// Tab moves over the fields; enter opens and locks each.
 		for _, key := range []rune{tea.KeyTab, tea.KeyEnter} {
 			form.start()

@@ -30,12 +30,23 @@ func (d *Diff) resize(width int) { d.rows, d.heads = diffRows(d.Files, width) }
 
 func (d *Diff) edit(tea.Msg) tea.Cmd { return nil }
 func (d *Diff) typing() bool         { return false }
+func (d *Diff) entering() bool       { return false }
 func (d *Diff) loses() bool          { return false }
 
-func (d *Diff) press(msg tea.KeyPressMsg, back bool, room func() int) (outcome, tea.Cmd) {
+func (d *Diff) land(last bool) {
+	d.top, d.past = 0, false
+	if last {
+		d.top = len(d.rows)
+	}
+}
+
+func (d *Diff) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
-	if out := paneEdge(key, back); out != kept {
+	if out := paneEdge(key, e); out != kept {
 		return out, nil
+	}
+	if (key == "up" || key == "k") && e.up && d.at(room()) <= 0 {
+		return outUp, nil
 	}
 	// An enter held on the screen before must not go on from a diff unseen.
 	if key == "enter" && !msg.IsRepeat {
@@ -132,4 +143,4 @@ func (d *Diff) chrome() chrome {
 	return c
 }
 
-func (d *Diff) items(int) paneRows { return paneRows{d.rows, d.window} }
+func (d *Diff) items(int, bool) paneRows { return paneRows{d.rows, d.window} }

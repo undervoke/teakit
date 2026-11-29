@@ -1,6 +1,7 @@
 package teakit
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -63,17 +64,25 @@ func (m *MultiSelect) start() {
 func (m *MultiSelect) resize(int)           {}
 func (m *MultiSelect) edit(tea.Msg) tea.Cmd { return nil }
 func (m *MultiSelect) typing() bool         { return false }
+func (m *MultiSelect) entering() bool       { return false }
 func (m *MultiSelect) loses() bool          { return false }
 
-func (m *MultiSelect) press(msg tea.KeyPressMsg, back bool, _ func() int) (outcome, tea.Cmd) {
+func (m *MultiSelect) land(last bool) { m.Cursor = optionsTree(m.Options, false).end(last, m.Cursor) }
+
+func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	key := msg.String()
-	if out := paneEdge(key, back); out != kept {
+	if out := paneEdge(key, e); out != kept {
 		return out, nil
 	}
 	m.message = message{}
 	tree := optionsTree(m.Options, false)
 	m.Cursor = tree.visibleFocus(m.Cursor)
-	tree.navigate(key, &m.Cursor, &m.typed, m.JumpDepth)
+	if out := listEdge(key, e, slices.Index(tree.order, m.Cursor), len(tree.order)); out != kept {
+		return out, nil
+	}
+	if !e.left || groupDirection(key) == 0 {
+		tree.navigate(key, &m.Cursor, &m.typed, m.JumpDepth)
+	}
 	switch {
 	case key == "enter" && m.accepted():
 		return answered, nil
@@ -178,8 +187,8 @@ func (m *MultiSelect) chrome() chrome {
 	return chrome{title: m.Title, body: m.Body, hint: m.Hint, message: m.message, keepEmpty: true}
 }
 
-func (m *MultiSelect) items(width int) paneRows {
-	l := optionList{options: m.Options, after: m.After, checked: m.Checked, cursor: m.Cursor}
+func (m *MultiSelect) items(width int, focus bool) paneRows {
+	l := optionList{options: m.Options, after: m.After, checked: m.Checked, cursor: m.Cursor, blurred: !focus}
 	if checkOrder(m.Options) == nil {
 		l.why = m.why
 	}

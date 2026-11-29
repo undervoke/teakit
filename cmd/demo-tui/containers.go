@@ -1,0 +1,72 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"fmt"
+	"strings"
+
+	"github.com/undervoke/teakit"
+)
+
+//go:embed containers.go
+var containersSource string
+
+// setting is a value row that starts at its first value.
+func setting(label string, values ...string) teakit.ChoiceRow {
+	return teakit.ChoiceRow{Option: teakit.Option{Label: label}, Values: values, Current: values[0]}
+}
+
+func demoContainers(ctx context.Context) (string, error) {
+	general := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Theme", "system", "light", "dark")}}
+	files := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
+	display := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Line numbers", "on", "off"), setting("Word wrap", "off", "on")}}
+	shell := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Login shell", "default", "bash", "zsh")}}
+	sessions := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Restore sessions", "on", "off")}}
+	sync := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Sync settings", "manual", "automatic")}}
+	extensions := &teakit.MultiSelect{
+		Options: []teakit.Option{{Label: "Spell check"}, {Label: "Git blame"}, {Label: "Vim keys"}},
+		Checked: []bool{true, false, false},
+	}
+	pages := []*teakit.Choices{general, files, display, shell, sessions, sync}
+	t := &teakit.Tabs{
+		Title: "Workspace settings",
+		Tabs: []teakit.Tab{
+			{Label: "General", Page: general},
+			{Label: "Profiles", Page: &teakit.LeftTabs{Sections: []teakit.Section{
+				{Label: "Desktop tools", Tabs: []teakit.Tab{
+					{Label: "Editor", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Files", Page: files}, {Label: "Display", Page: display}}}},
+					{Label: "Terminal", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Shell", Page: shell}, {Label: "Sessions", Page: sessions}}}},
+				}},
+				{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync}}},
+			}}},
+			{Label: "Extensions", Page: extensions},
+		},
+		Submit: "Apply",
+		Confirm: func() (teakit.Confirmation, error) {
+			return teakit.Confirmation{Title: "Save workspace settings?", Hint: "←/→ choose · enter run · esc back"}, nil
+		},
+		Hint: "←/→ tab · ↓ in · ↑ out · [ ] page · esc leave",
+	}
+	for _, page := range pages {
+		page.Hint = "↑/↓ move · ←/→ value · space next · [ ] page · esc tabs"
+	}
+	extensions.Hint = "↑/↓ move · space check · [ ] page · esc tabs"
+	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
+		return "", err
+	}
+	var changes []string
+	for _, page := range pages {
+		for i, value := range page.Result() {
+			if row := page.Rows[i]; value != row.Current {
+				changes = append(changes, fmt.Sprintf("%s: %s → %s", row.Label, row.Current, value))
+			}
+		}
+	}
+	for i, option := range extensions.Options {
+		if extensions.Checked[i] {
+			changes = append(changes, option.Label)
+		}
+	}
+	return strings.Join(changes, ", "), nil
+}

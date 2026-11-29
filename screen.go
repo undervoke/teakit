@@ -6,26 +6,46 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Screen is what a Step shows: a *Select, *MultiSelect, *Choices, *Form, or
-// *Diff.
+// Screen is what a Step shows: a *Select, or a Page.
 type Screen interface {
 	pane
+}
+
+// Page is what a tab of a container shows: a *MultiSelect, *Choices, *Form,
+// *Diff, or another container, a *Tabs or *LeftTabs. A Select answers on
+// enter and ends the screen, so it is a Screen of its own and no Page.
+type Page interface {
+	pane
+	// land moves the cursor to the first item, or to the last, as the focus
+	// wraps around into the page.
+	land(last bool)
 }
 
 type pane interface {
 	start()
 	resize(width int)
 	chrome() chrome
-	// items lays out the pane at width, before its room is allotted.
-	items(width int) paneRows
-	// press handles a key or passes it out. room supplies the allotted rows
-	// only for keys that need them.
-	press(msg tea.KeyPressMsg, back bool, room func() int) (outcome, tea.Cmd)
+	// items lays out the pane at width, before its room is allotted. Without
+	// focus, the item at the cursor is drawn like the others.
+	items(width int, focus bool) paneRows
+	// press handles a key or passes it out through e. room supplies the
+	// allotted rows only for keys that need them.
+	press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd)
 	edit(tea.Msg) tea.Cmd
 	// typing reports that Esc goes back when a previous screen exists.
 	typing() bool
+	// entering reports that printable keys go into text.
+	entering() bool
 	// loses reports that leaving needs confirmation, even without Unsaved.
 	loses() bool
+}
+
+// edges are the ways out of a pane, besides Esc, that what holds it offers.
+type edges struct {
+	back bool // shift+tab returns to the previous screen
+	up   bool // up on the first item goes to the tabs above
+	down bool // down on the last item goes to the outermost tabs
+	left bool // left goes to the column of tabs on the left; nothing jumps
 }
 
 type outcome int
@@ -35,15 +55,32 @@ const (
 	answered
 	outEsc
 	outBack
+	outUp
+	outDown
+	outLeft
+	outCancel // leave, as from the Cancel of a submit tab
 )
 
 // paneEdge is where keys leave a pane with no fields to move between or undo.
-func paneEdge(key string, back bool) outcome {
+func paneEdge(key string, e edges) outcome {
 	switch {
 	case key == "esc":
 		return outEsc
-	case key == "shift+tab" && back:
+	case key == "shift+tab" && e.back:
 		return outBack
+	case (key == "left" || key == "h") && e.left:
+		return outLeft
+	}
+	return kept
+}
+
+// listEdge is where up and down leave a list with the cursor at pos of n.
+func listEdge(key string, e edges, pos, n int) outcome {
+	switch {
+	case (key == "up" || key == "k") && e.up && pos <= 0:
+		return outUp
+	case (key == "down" || key == "j") && e.down && pos >= n-1:
+		return outDown
 	}
 	return kept
 }

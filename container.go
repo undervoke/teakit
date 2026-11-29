@@ -1,0 +1,650 @@
+package teakit
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Tab is a labeled page of a container.
+type Tab struct {
+	Label string
+	Page  Page
+}
+
+// Section heads tabs in the column of LeftTabs.
+type Section struct {
+	Label string
+	Tabs  []Tab
+}
+
+// Tabs shows one page at a time in a frame below a row of tabs, each labeled
+// with what its pages count: the values changed, or the options checked and
+// in all. On the tabs, left and right switch between them, down, space, and
+// enter go into the page, and up and esc go out to the container around. In a
+// page, up on the first item goes to the tabs, and esc goes out; down on the
+// last item wraps around to the outermost tabs. [ and ] step through every
+// page from anywhere, opening tabs at any depth. One submission covers every
+// page: one that answers submits them all, as does Submit. Use it as a Step's
+// Screen, or as the page of another container's tab, where it shows as
+// sub-tabs in light lines. Frames give way to rows of tabs on a terminal too
+// small for them.
+type Tabs struct {
+	// Title is shown above the tabs; empty for none.
+	Title string
+	// Body is the explanation under the title; nil for none.
+	Body func(width int) string
+	Tabs []Tab
+	// Submit, when set, labels a last tab whose Submit submits every page and
+	// whose Cancel leaves.
+	Submit string
+	// Confirm, when set, runs on submission. Its error refuses the values,
+	// shown until the next key; otherwise its Confirmation lists the rows of
+	// every Choices page that change, under the labels of their tabs.
+	Confirm func() (Confirmation, error)
+	// Active is the tab shown, set in place; len(Tabs) is the submit tab.
+	Active int
+	// Hint is shown while the tabs have the focus, and in a page without one.
+	Hint string
+
+	deck
+}
+
+// LeftTabs shows its tabs in a column of sections, left of a panel with the
+// active page. In the column, up and down move between the tabs, right,
+// space, and enter go into the page, and esc goes out to the container
+// around, as up does from the first tab of a column inside one. In a page,
+// left goes to the column, and right takes nothing from a page that jumps
+// between groups. Otherwise it is like Tabs, whose page it can be. The column
+// gives way to a row of tabs on a terminal too small for it.
+type LeftTabs struct {
+	// Title is shown above the column; empty for none.
+	Title string
+	// Body is the explanation under the title; nil for none.
+	Body     func(width int) string
+	Sections []Section
+	// Frame frames the column and the panel together, with Title on the top
+	// border, where the LeftTabs is a Step's Screen.
+	Frame bool
+	// Submit, when set, labels a last item of the column that submits every
+	// page.
+	Submit string
+	// Confirm is as in Tabs.
+	Confirm func() (Confirmation, error)
+	// Active is the tab shown, set in place, counted through the sections in
+	// order; the count of all tabs is the Submit item.
+	Active int
+	// Hint is shown while the column has the focus, and in a page without
+	// one.
+	Hint string
+
+	deck
+}
+
+// deck is the state of a container while it is shown.
+type deck struct {
+	bar     bool // the tabs have the focus, not the page
+	pick    int  // Cancel (1) instead of Submit (0) on the submit tab's page
+	width   int
+	message message
+	review  *review
+}
+
+// shelf is what a Tabs and a LeftTabs have in common.
+type shelf struct {
+	*deck
+	title   string
+	body    func(width int) string
+	hint    string
+	tabs    []Tab
+	section []int // in a column, the section of each tab
+	heads   []string
+	left    bool
+	frame   bool
+	submit  string
+	confirm func() (Confirmation, error)
+	active  *int
+}
+
+type container interface {
+	Page
+	shelf() shelf
+}
+
+func (t *Tabs) shelf() shelf {
+	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: t.Tabs,
+		submit: t.Submit, confirm: t.Confirm, active: &t.Active}
+}
+
+func (l *LeftTabs) shelf() shelf {
+	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
+		submit: l.Submit, confirm: l.Confirm, active: &l.Active}
+	for k, section := range l.Sections {
+		s.heads = append(s.heads, section.Label)
+		for _, tab := range section.Tabs {
+			s.tabs = append(s.tabs, tab)
+			s.section = append(s.section, k)
+		}
+	}
+	return s
+}
+
+func (t *Tabs) start()                           { t.shelf().start() }
+func (t *Tabs) resize(width int)                 { t.shelf().resize(width, true) }
+func (t *Tabs) chrome() chrome                   { return t.shelf().chrome() }
+func (t *Tabs) items(width int, _ bool) paneRows { return t.shelf().items(width) }
+func (t *Tabs) edit(msg tea.Msg) tea.Cmd         { return t.shelf().edit(msg) }
+func (t *Tabs) typing() bool                     { return false }
+func (t *Tabs) entering() bool                   { return t.shelf().entering() }
+func (t *Tabs) loses() bool                      { return t.shelf().loses() }
+func (t *Tabs) land(last bool)                   { t.shelf().land(last) }
+func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+	return t.shelf().press(msg, e, room, true)
+}
+
+func (l *LeftTabs) start()                           { l.shelf().start() }
+func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, true) }
+func (l *LeftTabs) chrome() chrome                   { return l.shelf().chrome() }
+func (l *LeftTabs) items(width int, _ bool) paneRows { return l.shelf().items(width) }
+func (l *LeftTabs) edit(msg tea.Msg) tea.Cmd         { return l.shelf().edit(msg) }
+func (l *LeftTabs) typing() bool                     { return false }
+func (l *LeftTabs) entering() bool                   { return l.shelf().entering() }
+func (l *LeftTabs) loses() bool                      { return l.shelf().loses() }
+func (l *LeftTabs) land(last bool)                   { l.shelf().land(last) }
+func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+	return l.shelf().press(msg, e, room, true)
+}
+
+// entries counts the tabs and the submit entry.
+func (s shelf) entries() int {
+	if s.submit != "" {
+		return len(s.tabs) + 1
+	}
+	return len(s.tabs)
+}
+
+// entry returns the page of entry i: nil for the submit entry.
+func (s shelf) entry(i int) Page {
+	if i >= 0 && i < len(s.tabs) {
+		return s.tabs[i].Page
+	}
+	return nil
+}
+
+func (s shelf) page() Page { return s.entry(*s.active) }
+
+// inner returns the container that the active page is, if it is one.
+func (s shelf) inner() (shelf, bool) {
+	if c, ok := s.page().(container); ok {
+		return c.shelf(), true
+	}
+	return shelf{}, false
+}
+
+// path returns the containers from s to the innermost on the active path.
+func (s shelf) path() []shelf {
+	path := []shelf{s}
+	for {
+		next, ok := path[len(path)-1].inner()
+		if !ok {
+			return path
+		}
+		path = append(path, next)
+	}
+}
+
+func (s shelf) start() {
+	s.bar, s.pick, s.message, s.review = false, 0, message{}, nil
+	if *s.active < 0 || *s.active >= s.entries() {
+		*s.active = 0
+	}
+	for _, tab := range s.tabs {
+		tab.Page.start()
+	}
+	// The submit item of a column has no page to go into.
+	s.bar = s.left && s.page() == nil
+}
+
+// resize gives each page the width it shows at while the frames fit.
+func (s shelf) resize(width int, root bool) {
+	s.width = width
+	inner := width
+	switch {
+	case !s.left:
+		if width-4 >= 12 {
+			inner = width - 4
+		}
+	default:
+		panel := width
+		if root && s.frame {
+			panel -= 4
+		}
+		if panel >= 40 {
+			inner = panel - min(level{shelf: s}.columnWidth(), panel/3) - 4
+		}
+	}
+	for _, tab := range s.tabs {
+		if c, ok := tab.Page.(container); ok {
+			c.shelf().resize(inner, false)
+		} else {
+			tab.Page.resize(inner)
+		}
+	}
+}
+
+func (s shelf) items(width int) paneRows {
+	if v := s.review; v != nil {
+		return v.rows(width)
+	}
+	return paneRows{
+		all:    s.layout(width, -1).draw(),
+		window: func(room int) []string { return s.layout(width, room).draw() },
+	}
+}
+
+// reviewPages lists the Choices pages in order, each under a group that
+// stands for its tab, inside those of its sections and outer tabs.
+func (s shelf) reviewPages(parent *Group) []reviewPage {
+	var pages []reviewPage
+	var section *Group
+	for i, tab := range s.tabs {
+		g := parent
+		if s.left {
+			if i == 0 || s.section[i] != s.section[i-1] {
+				section = &Group{Label: s.heads[s.section[i]], parent: parent}
+			}
+			g = section
+		}
+		g = &Group{Label: tab.Label, parent: g}
+		switch p := tab.Page.(type) {
+		case *Choices:
+			pages = append(pages, reviewPage{g, p})
+		case container:
+			pages = append(pages, p.shelf().reviewPages(g)...)
+		}
+	}
+	return pages
+}
+
+func (s shelf) loses() bool {
+	return slices.ContainsFunc(s.tabs, func(tab Tab) bool { return tab.Page.loses() })
+}
+
+func (s shelf) entering() bool {
+	if s.bar || s.page() == nil {
+		return false
+	}
+	return s.page().entering()
+}
+
+func (s shelf) edit(msg tea.Msg) tea.Cmd {
+	if s.bar || s.page() == nil {
+		return nil
+	}
+	return s.page().edit(msg)
+}
+
+// land puts the focus into the page as it wraps around into it.
+func (s shelf) land(last bool) {
+	s.bar = false
+	switch p := s.page(); {
+	case p != nil:
+		p.land(last)
+	case s.left:
+		s.bar = true
+	case last:
+		s.pick = 1
+	default:
+		s.pick = 0
+	}
+}
+
+func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (outcome, tea.Cmd) {
+	key := msg.String()
+	if root {
+		if v := s.review; v != nil {
+			submit, closed := v.press(msg, s.width, room)
+			if closed {
+				s.review = nil
+			}
+			if submit {
+				return answered, nil
+			}
+			return kept, nil
+		}
+		s.message = message{}
+		pageRoom := room
+		room = func() int { return s.layout(s.width, pageRoom()).page.room }
+		if (key == "[" || key == "]") && !s.entering() {
+			s.step(map[string]int{"[": -1, "]": 1}[key])
+			return kept, nil
+		}
+	}
+	if s.bar {
+		return s.pressBar(key, e, root)
+	}
+	p := s.page()
+	if p == nil {
+		return s.pressSubmit(key, e, root)
+	}
+	in := edges{back: e.back, up: !s.left, down: !s.left, left: s.left}
+	var out outcome
+	var cmd tea.Cmd
+	if c, ok := p.(container); ok {
+		out, cmd = c.shelf().press(msg, in, room, false)
+	} else {
+		out, cmd = p.press(msg, in, room)
+	}
+	switch out {
+	case outEsc, outUp, outLeft:
+		if in, ok := s.inner(); ok {
+			in.bar = false
+		}
+		s.bar = true
+		return kept, cmd
+	case outDown:
+		p.land(false)
+		return s.toTop(root), cmd
+	case answered:
+		return s.finish(root), cmd
+	}
+	return out, cmd
+}
+
+// toTop gives the outermost tabs the focus.
+func (s shelf) toTop(root bool) outcome {
+	if root {
+		s.bar = true
+		return kept
+	}
+	return outDown
+}
+
+// finish submits every page, or passes the submission out.
+func (s shelf) finish(root bool) outcome {
+	if !root {
+		return answered
+	}
+	if s.confirm == nil {
+		return answered
+	}
+	conf, err := s.confirm()
+	if err != nil {
+		s.message = message{Error, err.Error()}
+		return kept
+	}
+	s.review = &review{Confirmation: conf, pages: s.reviewPages(nil)}
+	return kept
+}
+
+func (s shelf) pressBar(key string, e edges, root bool) (outcome, tea.Cmd) {
+	n := s.entries()
+	switch {
+	case key == "esc":
+		return outEsc, nil
+	case key == "shift+tab" && e.back:
+		return outBack, nil
+	case n == 0:
+		return kept, nil
+	}
+	if s.left {
+		switch key {
+		case "up", "k":
+			if *s.active == 0 && !root {
+				return outUp, nil
+			}
+			*s.active = (*s.active + n - 1) % n
+		case "down", "j":
+			if *s.active == n-1 && !root {
+				*s.active = 0
+				return outDown, nil
+			}
+			*s.active = (*s.active + 1) % n
+		case "right", "l", "space", "enter":
+			if s.page() == nil {
+				return s.finish(root), nil
+			}
+			s.goIn()
+		}
+		return kept, nil
+	}
+	switch key {
+	case "left", "h":
+		*s.active = (*s.active + n - 1) % n
+	case "right", "l":
+		*s.active = (*s.active + 1) % n
+	case "down", "j", "space", "enter":
+		s.goIn()
+	case "up", "k":
+		if !root {
+			return outUp, nil
+		}
+		s.wrapUp()
+	}
+	return kept, nil
+}
+
+// goIn moves the focus from the tabs into the active entry.
+func (s shelf) goIn() {
+	s.bar, s.pick = false, 0
+	if in, ok := s.inner(); ok {
+		in.bar = true
+	}
+}
+
+// wrapUp moves the focus from the outermost tabs around to the last row, or
+// to the last tab of the innermost column.
+func (s shelf) wrapUp() {
+	path := s.path()
+	for _, level := range path {
+		level.bar = false
+	}
+	last := path[len(path)-1]
+	if last.left {
+		*last.active = last.entries() - 1
+		last.land(true)
+		last.bar = true
+		return
+	}
+	last.land(true)
+}
+
+// pressSubmit handles a key on the rows of the submit tab.
+func (s shelf) pressSubmit(key string, e edges, root bool) (outcome, tea.Cmd) {
+	switch key {
+	case "esc":
+		s.bar = true
+	case "shift+tab":
+		if e.back {
+			return outBack, nil
+		}
+	case "up", "k":
+		if s.pick == 0 {
+			s.bar = true
+		}
+		s.pick = 0
+	case "down", "j":
+		if s.pick == 1 {
+			s.pick = 0
+			return s.toTop(root), nil
+		}
+		s.pick = 1
+	case "space", "enter":
+		if s.pick == 1 {
+			return outCancel, nil
+		}
+		return s.finish(root), nil
+	}
+	return kept, nil
+}
+
+// step opens the page before or after the active one in a list of every
+// page, where a column inside a container counts as one.
+func (s shelf) step(dir int) {
+	units := s.units(nil)
+	if len(units) == 0 {
+		return
+	}
+	path := s.path()
+	focus := -1
+	var at []int
+	for k, level := range path {
+		at = append(at, *level.active)
+		if level.bar {
+			focus = k
+		}
+		level.bar = false
+	}
+	pos := slices.IndexFunc(units, func(u []int) bool {
+		return len(u) <= len(at) && slices.Equal(u, at[:len(u)])
+	})
+	next := units[(pos+dir+len(units))%len(units)]
+	level := s
+	for _, i := range next {
+		*level.active = i
+		if inner, ok := level.inner(); ok {
+			level = inner
+		}
+	}
+	if path = s.path(); focus >= 0 {
+		path[min(focus, len(path)-1)].bar = true
+	}
+	if last := path[len(path)-1]; last.left && last.page() == nil {
+		last.bar = true
+	}
+}
+
+// units lists the entries [ and ] step through, as paths of tab indices.
+func (s shelf) units(prefix []int) [][]int {
+	var units [][]int
+	for i := range s.entries() {
+		path := append(slices.Clone(prefix), i)
+		p := s.entry(i)
+		c, nested := p.(container)
+		switch {
+		case p == nil && s.left:
+		case nested && !c.shelf().left:
+			units = append(units, c.shelf().units(path)...)
+		default:
+			units = append(units, path)
+		}
+	}
+	return units
+}
+
+// focused returns the chrome of what has the focus, with the hint of the
+// nearest container when it has none.
+func (s shelf) focused() chrome {
+	path := s.path()
+	hint := ""
+	for _, level := range path {
+		if level.hint != "" {
+			hint = level.hint
+		}
+		if level.bar {
+			return chrome{hint: hint}
+		}
+	}
+	last := path[len(path)-1]
+	p := last.page()
+	if p == nil {
+		return chrome{hint: hint}
+	}
+	c := p.chrome()
+	if c.hint == "" {
+		c.hint = hint
+	}
+	return c
+}
+
+func (s shelf) chrome() chrome {
+	if v := s.review; v != nil {
+		return chrome{title: v.Title, hint: v.Hint, keepEmpty: true}
+	}
+	f := s.focused()
+	c := chrome{title: s.title, body: s.body, message: f.message, hint: f.hint, keepEmpty: true}
+	if note := f.note; note != nil {
+		// The page measures its rows at the width it is drawn at.
+		c.note = func(width int) string { return note(s.layout(width, -1).inner) }
+	}
+	if s.message.text != "" {
+		c.message = s.message
+	}
+	if s.left && s.frame {
+		// The title is on the frame's top border, or above the rows of tabs
+		// that the frame gave way to.
+		c.title, c.keepEmpty = "", false
+	}
+	return c
+}
+
+// tally counts what a tab's label shows: the values changed below it, or the
+// options checked and in all.
+type tally struct{ changed, checked, total int }
+
+func (t *tally) add(o tally) {
+	t.changed += o.changed
+	t.checked += o.checked
+	t.total += o.total
+}
+
+func (t tally) String() string {
+	var parts []string
+	if t.changed > 0 {
+		parts = append(parts, fmt.Sprint(t.changed))
+	}
+	if t.total > 0 {
+		parts = append(parts, fmt.Sprintf("%d/%d", t.checked, t.total))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
+}
+
+// count tallies page p, and widest the largest tally it can reach, which a
+// column keeps room for.
+func count(p Page, widest bool) tally {
+	var t tally
+	switch p := p.(type) {
+	case *Choices:
+		for i, r := range p.Rows {
+			if !r.Excluded && (widest || p.changed(i)) {
+				t.changed++
+			}
+		}
+	case *MultiSelect:
+		for i, o := range p.Options {
+			if !o.Excluded {
+				t.total++
+				if widest || p.Checked[i] {
+					t.checked++
+				}
+			}
+		}
+	case container:
+		for _, tab := range p.shelf().tabs {
+			t.add(count(tab.Page, widest))
+		}
+	}
+	return t
+}
+
+// label returns entry i's label with its tally. The submit entry counts
+// every page.
+func (s shelf) label(i int, widest bool) string {
+	var t tally
+	if p := s.entry(i); p != nil {
+		t = count(p, widest)
+	} else {
+		for _, tab := range s.tabs {
+			t.add(count(tab.Page, widest))
+		}
+	}
+	if i < len(s.tabs) {
+		return s.tabs[i].Label + t.String()
+	}
+	return s.submit + t.String()
+}

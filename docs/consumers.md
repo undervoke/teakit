@@ -40,6 +40,7 @@ For a wizard that runs each screen as its own program, call `(&teakit.Step{Scree
 | A question that takes one option | Use a `*teakit.Select`. After `nil`, its `Cursor` is the option picked. For a value the options do not offer, set its `Input` to a `*teakit.Input` with the unit, placeholder, and check, and read `Input.Value`, which never includes the unit. |
 | A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the choices of a user who goes back. |
 | Rows that each hold one value | Use a `*teakit.Choices` with `ChoiceRow` entries. Its `Picked` slice, one entry per row, changes in place, so it also keeps the picks of a user who goes back. After `nil`, act on `Result()`, the values in effect. |
+| Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place; one submission covers them all. |
 | A form | Use a `*teakit.Form` with `FormField` entries holding `*InputField`s or `*SelectField`s; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
 | The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
@@ -77,7 +78,13 @@ A `ChoiceRow` embeds an `Option`, so it is grouped, noted, made read-only, and e
 
 `Edit` takes a new value on Space without using the terminal; Left and Right then move through `Values`, the texts the row started from, and those taken. `Format` shows a value and may read other rows. To style a label, render it with a role, such as `teakit.Warning.Render(label)`. `Cells` fill the columns between the label and the value, under the `Columns` headers where a row shown has cells or `Edit`; on a narrow terminal labels are shortened first, then cells give way from the last one. `OnChange` runs after each change, and once before the first draw, and may set other rows' `Picked` or labels.
 
-Set `Confirm` to ask before answering. It receives `Result()` and returns a `Confirmation` with the title, a note per row, and the hint, or an error that refuses the values. A row with a note is listed even when it keeps its value. See the [choices demo](../cmd/demo-tui/choices.go).
+Set `Confirm` to ask before answering. It returns a `Confirmation` with the title, a function for the note below a row, and the hint, or an error that refuses the values. A row with a note is listed even when it keeps its value. See the [choices demo](../cmd/demo-tui/choices.go).
+
+### Put screens in tabs
+
+A container's `Tabs` hold pages: a `*MultiSelect`, `*Choices`, `*Form`, `*Diff`, or another `*Tabs` or `*LeftTabs`. A `*Tabs` inside another shows as sub-tabs; a `*LeftTabs` lists its tabs under the labels of its `Sections`. A `Select` is no page, because it answers on Enter; use a select field or a value row instead. Every page starts when the container does and keeps its answers, its cursor, and its scroll position while the screen is up.
+
+A page that answers, such as a multi-select on Enter or a form from its Submit row, submits every page. Set `Submit` for a last tab, or the last item of a column, that submits them or, as Cancel, leaves. `Confirm` on the container runs on each submission, and its `Confirmation` lists the rows of every `Choices` page that change, under the labels of their tabs and sections; `Confirmation.Note` receives the page and the row. Put `Title`, `Body`, `Submit`, and `Confirm` on the container the `Step` shows. A page's title and body show inside its frame, and its message and hint below the screen while it has the focus; a page without a hint shows its nearest container's. Read `Active` to learn which tab was shown last. Prerequisites stay within a page. See the [containers demo](../cmd/demo-tui/containers.go).
 
 ## Style text by its role
 
