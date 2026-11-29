@@ -27,6 +27,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | Option notes, read-only rows, and checkbox prerequisite closure | Notes, reasons, prerequisites, and whether removal cascades or is locked |
 | Containers that show those screens one at a time: tabs (`Tabs`), sub-tabs, and columns of tabs (`LeftTabs`) nested in any order, frames that give way to rows of tabs on a small terminal, counts in tab labels, a submit tab, and one submission and confirmation over every page | The pages, their labels and sections, which container holds which, the submit label, and the confirmation |
 | Rows that each hold one of their values (`Choices`): rows turned off with their prerequisites, changed values in color, columns, and a confirmation that lists each change before and after | The values, which of them leave a row off, edit and format functions, cells and column headers, what a change sets in other rows, and the confirmation's wording, notes, and refusal |
+| Key combinations as macOS knows them (`Key`, `ParseKey`, `DecodeKey`, `FormatKey`), entered for a value row (`ChoiceRow.Key`) or alone (`KeyBinding`): pressed in a window on macOS, which receives Globe, Command, and system hotkeys, or typed below the list elsewhere, over SSH, or on Tab there; modifiers that keep a key from typing a character; and rows that hold the same key, marked and refused on submission | Each row's default key and scope, the check that refuses a key or warns about it, and the wording around it |
 | An input, in a select or a form: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
 | The roles a text can have (`Header`, `Subhead`, `Focus`, `Chosen`, `Muted`, `Success`, `Warning`, `Error`), each one's look, and the role of each part of its screens | Which of its own words have a role |
 | When a form checks its fields: each when the user locks it, and all of them on submit | The check, which may read the other fields |
@@ -45,12 +46,13 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | Left/Right in a diff | Go to the file before or after |
 | Left/Right in a select, multi-select, or form | Jump to the first item in the previous or next group at the chosen depth. An open select field jumps between its own root groups. In a select's input or an open text field, move within the text |
 | Left/Right, h/l in a value list | Take the previous or next value the row allows |
-| Enter | Choose the highlighted option, or answer a multi-select with the checked ones and a value list with its values, after its confirmation if the tool asks for one |
+| Enter | Choose the highlighted option, or answer a multi-select with the checked ones and a value list with its values, unless two rows hold the same key, after its confirmation if the tool asks for one |
 | Enter in a form | Open the field at the cursor; lock an open field's answer and open the next field; submit from the Submit row. A form of one field stays open, and Enter locks and submits it |
 | Enter in a diff | Go on to what the tool does next, such as applying it. A held key does not |
 | Typing, or a number, in a form | Open the text field, or the select field, at the cursor; the number also locks its option |
 | Space | Check or uncheck the option at the cursor of a multi-select. Checking adds prerequisites; unchecking a required option cascades or is refused in lock mode |
-| Space in a value list | Take the next value the row allows, or edit a row with an edit function |
+| Space in a value list | Take the next value the row allows, edit a row with an edit function, or enter a key for a key row |
+| While a key is typed | Enter takes it, Esc stops typing, and Backspace deletes; letters and [ ] are text. While the window is up, keys in the terminal do nothing but Esc, which gives up on it |
 | a / n in a multi-select | Check every option that is not read-only / clear direct choices, keeping automatic ones |
 | A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. The number of a select's input, and any number in a multi-select, moves there instead |
 | Esc on a choice screen or in a diff | Leave, asking first when the tool says leaving needs confirmation |

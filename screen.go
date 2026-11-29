@@ -6,7 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Screen is what a Step shows: a *Select, or a Page.
+// Screen is what a Step shows: a *Select, a *KeyBinding, or a Page.
 type Screen interface {
 	pane
 }
@@ -95,6 +95,7 @@ type chrome struct {
 	title        string
 	prefix, side string // before the title and beside its last line
 	body         func(width int) string
+	field        string // a line being typed, above the message
 	message      message
 	note         func(width int) string // shown, Muted, without a message
 	hint         string
@@ -126,8 +127,13 @@ func (c chrome) draw(width int, items func(int) paneRows) frame {
 	if msg.text == "" && c.note != nil {
 		msg = message{Muted, c.note(width)}
 	}
-	if msg.text != "" {
+	if c.field != "" || msg.text != "" {
 		f.below = append(f.below, "")
+	}
+	if c.field != "" {
+		f.below = append(f.below, clip(c.field, width))
+	}
+	if msg.text != "" {
 		f.below = append(f.below, strings.Split(msg.role.Render(Wrap(msg.text, width)), "\n")...)
 	}
 	if c.keepEmpty || c.hint != "" {

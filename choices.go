@@ -36,8 +36,14 @@ type Choices struct {
 	// until the next key; otherwise its Confirmation lists the rows that
 	// change and asks before answering.
 	Confirm func() (Confirmation, error)
-	Cursor  int
-	Hint    string
+	// CheckKey, when set, runs on each key entered for a row, with the row.
+	// Its error refuses the key, and entry goes on with the error shown; a
+	// warning it returns with the key stays below the list until the next key.
+	CheckKey func(key Key, row int) (warning string, err error)
+	Cursor   int
+	Hint     string
+	// KeyHint replaces Hint while a key is typed.
+	KeyHint string
 
 	kept      [][]string // what an edit row moves through besides Values
 	value     []string   // the values in effect
@@ -46,6 +52,11 @@ type Choices struct {
 	width     int
 	message   message
 	review    *review // the confirmation while it is up
+	entry     *keyEntry
+	noWindow  bool       // a window did not open, so keys are typed
+	keys      *keyBoard  // the pages whose rows compete for keys; nil for this one alone
+	clash     [][]keyRow // the rows that hold the same key as each row
+	keyTitle  string     // the window's title in place of the row's label
 }
 
 // ChoiceRow is a row of Choices. A prerequisite in Requires is on while its
@@ -74,9 +85,22 @@ type ChoiceRow struct {
 	// the row started from, and those taken. It runs while the screen is up,
 	// so it must not use the terminal.
 	Edit func(value string) (string, bool)
-	// Format shows a value; nil shows it as it is. It runs on every change, so
-	// it may show what other rows hold.
+	// Format shows a value; nil shows it as it is, or a key row's key with the
+	// symbols of macOS. It runs on every change, so it may show what other rows
+	// hold.
 	Format func(value string) string
+	// Key makes the row hold a key combination, written as ParseKey writes it.
+	// Space enters another: on macOS in a window, which receives what a
+	// terminal cannot, and otherwise, or on Tab there, typed below the list.
+	// Its Values that are Off stand for no key, and the others for DefaultKey.
+	Key bool
+	// DefaultKey is the key of the row while it stands at one of its Values
+	// that is not Off. A row with one competes for its key as a key row does:
+	// two rows that hold the same key are marked, and refused on submission,
+	// unless both stand at their default.
+	DefaultKey string
+	// KeyScope sets the rows that compete: only those of the same scope.
+	KeyScope string
 }
 
 func (r ChoiceRow) current() string {
@@ -87,13 +111,13 @@ func (r ChoiceRow) current() string {
 }
 
 func (c *Choices) start() {
-	c.message, c.review = message{}, nil
+	c.message, c.review, c.entry, c.keys = message{}, nil, nil, nil
 	for i := len(c.Picked); i < len(c.Rows); i++ {
 		c.Picked = append(c.Picked, c.Rows[i].current())
 	}
 	c.kept = make([][]string, len(c.Rows))
 	for i, r := range c.Rows {
-		if r.Edit != nil {
+		if r.edits() {
 			c.keep(i, r.current())
 			c.keep(i, c.Picked[i])
 		}
@@ -104,9 +128,8 @@ func (c *Choices) start() {
 }
 
 func (c *Choices) resize(width int)           { c.width = width }
-func (c *Choices) edit(tea.Msg) tea.Cmd       { return nil }
 func (c *Choices) typing() bool               { return false }
-func (c *Choices) entering() bool             { return false }
+func (c *Choices) entering() bool             { return c.entry != nil }
 func (c *Choices) land(last bool)             { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Choices) loses() bool                { return c.changes() > 0 }
 func (c *Choices) options() []Option          { return optionsOf(c.Rows) }
@@ -122,6 +145,14 @@ func optionsOf(rows []ChoiceRow) []Option {
 		options[i] = r.Option
 	}
 	return options
+}
+
+// edit takes what the window that receives a key says.
+func (c *Choices) edit(msg tea.Msg) tea.Cmd {
+	if m, ok := msg.(windowLine); ok && c.entry != nil && c.entry.window == m.w {
+		return c.heard(m)
+	}
+	return nil
 }
 
 // Result returns the values in effect in input order, and an empty value for
@@ -182,6 +213,7 @@ func (c *Choices) settle() {
 		c.value[i] = value
 		on[i] = !c.isOff(i, value)
 	}
+	c.findClashes()
 }
 
 func (c *Choices) whileOff(i int) bool {
@@ -229,11 +261,17 @@ func (c *Choices) next(i, dir int) (string, bool) {
 	return "", false
 }
 
-// keep adds text to what edit row i moves through.
+// keep adds text to what edit row i moves through. A key row keeps only a
+// key it can hold.
 func (c *Choices) keep(i int, text string) {
-	if !slices.Contains(c.Rows[i].Values, text) && !slices.Contains(c.kept[i], text) {
-		c.kept[i] = append(c.kept[i], text)
+	r := c.Rows[i]
+	if slices.Contains(r.Values, text) || slices.Contains(c.kept[i], text) {
+		return
 	}
+	if k, err := ParseKey(text); r.Key && (err != nil || usable(k) != nil) {
+		return
+	}
+	c.kept[i] = append(c.kept[i], text)
 }
 
 // stuck reports a row that cannot take another value as it stands.
@@ -242,7 +280,7 @@ func (c *Choices) stuck(i int) bool {
 	if r.ReadOnly != "" {
 		return true
 	}
-	if r.Edit != nil && len(c.missing[i]) == 0 {
+	if r.edits() && len(c.missing[i]) == 0 {
 		return false
 	}
 	_, ok := c.next(i, 1)
@@ -259,6 +297,10 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 		if submit {
 			return answered, nil
 		}
+		return kept, nil
+	}
+	if c.entry != nil {
+		c.pressEntry(msg)
 		return kept, nil
 	}
 	if out := paneEdge(key, e); out != kept {
@@ -283,7 +325,7 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 		}
 		c.Cursor = order[Move(slices.Index(order, c.Cursor), delta, len(order))]
 	case "space":
-		c.change(1, c.Rows[c.Cursor].Edit != nil)
+		return kept, c.change(1, c.Rows[c.Cursor].edits())
 	case "right", "l":
 		c.change(1, false)
 	case "left", "h":
@@ -293,24 +335,26 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 }
 
 // change moves the row at the cursor to its next value in dir, or edits it.
-func (c *Choices) change(dir int, edit bool) {
+func (c *Choices) change(dir int, edit bool) tea.Cmd {
 	i := c.Cursor
 	r := c.Rows[i]
 	if err := checkOrder(c.options()); err != nil {
 		c.message = message{Error, err.Error()}
-		return
+		return nil
 	}
 	if r.ReadOnly != "" {
 		c.message = message{Error, r.ReadOnly}
-		return
+		return nil
 	}
 	var v string
 	var ok bool
 	switch {
 	case edit && len(c.missing[i]) > 0:
+	case edit && r.Key:
+		return c.enter(i)
 	case edit:
 		if v, ok = r.Edit(c.value[i]); !ok {
-			return
+			return nil
 		}
 	default:
 		v, ok = c.next(i, dir)
@@ -319,11 +363,17 @@ func (c *Choices) change(dir int, edit bool) {
 		if len(c.missing[i]) > 0 {
 			c.message = message{Error, c.label(i) + " requires " + c.names(c.missing[i]) + "."}
 		}
-		return
+		return nil
 	}
+	c.take(i, v, "")
+	return nil
+}
+
+// take gives row i the value v, and says what else changed, after note.
+func (c *Choices) take(i int, v, note string) {
 	before := slices.Clone(c.value)
 	c.Picked[i] = v
-	if r.Edit != nil {
+	if c.Rows[i].edits() {
 		c.keep(i, v)
 	}
 	c.settle()
@@ -334,8 +384,18 @@ func (c *Choices) change(dir int, edit bool) {
 			also = append(also, j)
 		}
 	}
+	var notes []string
+	if note != "" {
+		notes = append(notes, note)
+	}
 	if len(also) > 0 {
-		c.message = message{Warning, "Also changed " + c.names(also) + "."}
+		notes = append(notes, "Also changed "+c.names(also)+".")
+	}
+	if len(c.clash[i]) > 0 {
+		notes = append(notes, "Same key as "+c.keyNames(i)+".")
+	}
+	if len(notes) > 0 {
+		c.message = message{Warning, strings.Join(notes, " ")}
 	}
 }
 
@@ -348,7 +408,7 @@ func (c *Choices) react(row int) {
 	before := slices.Clone(c.Picked)
 	c.OnChange(row)
 	for i, r := range c.Rows {
-		if r.Edit != nil && c.Picked[i] != before[i] {
+		if r.edits() && c.Picked[i] != before[i] {
 			c.keep(i, c.Picked[i])
 		}
 	}
@@ -364,6 +424,13 @@ func (c *Choices) names(rows []int) string {
 }
 
 func (c *Choices) submit() outcome {
+	// A container refuses the keys of all its pages.
+	if c.keys == nil {
+		if p, i, text := clashing([]*Choices{c}); p != nil {
+			c.Cursor, c.message = i, message{Error, text}
+			return kept
+		}
+	}
 	if c.Confirm == nil {
 		return answered
 	}
@@ -379,6 +446,13 @@ func (c *Choices) submit() outcome {
 func (c *Choices) chrome() chrome {
 	if v := c.review; v != nil {
 		return chrome{title: v.Title, hint: v.Hint, keepEmpty: true}
+	}
+	if c.entry != nil {
+		hint := c.Hint
+		if c.KeyHint != "" && c.entry.window == nil {
+			hint = c.KeyHint
+		}
+		return chrome{title: c.Title, body: c.Body, hint: hint, message: c.message, field: c.field(), keepEmpty: true}
 	}
 	return chrome{title: c.Title, body: c.Body, hint: c.Hint, message: c.message, note: c.clippedNote, keepEmpty: true}
 }
@@ -441,9 +515,13 @@ func (c *Choices) layout(width int, t groupTree) choiceLayout {
 		for k, cell := range r.Cells {
 			cells[k] = max(cells[k], ansi.StringWidth(cell))
 		}
-		l.headed = l.headed || len(r.Cells) > 0 || r.Edit != nil
+		l.headed = l.headed || len(r.Cells) > 0 || r.edits()
 		for _, v := range append(c.values(i), c.value[i]) {
 			values = max(values, ansi.StringWidth(c.show(i, v)))
+		}
+		if r.Key {
+			// The widest key is five modifiers with Space.
+			values = max(values, ansi.StringWidth(FormatKey("fn+ctrl+option+shift+cmd+space")))
 		}
 	}
 	l.headed = l.headed && len(c.Columns) > 0
@@ -529,6 +607,9 @@ func (c *Choices) line(i int, l choiceLayout, pad, room int) (string, string) {
 	if r.ReadOnly != "" {
 		add(r.ReadOnly)
 	}
+	if len(c.clash[i]) > 0 {
+		notes = strings.TrimSuffix("same key as "+c.keyNames(i)+"; "+notes, "; ")
+	}
 	row := lead + fit(r.Label, l.value-pad-2)
 	for k, w := range l.cells {
 		if w > 0 {
@@ -537,6 +618,8 @@ func (c *Choices) line(i int, l choiceLayout, pad, room int) (string, string) {
 	}
 	value, stuck := c.show(i, c.value[i]), c.stuck(i)
 	switch {
+	case len(c.clash[i]) > 0:
+		value = Error.Render(value)
 	case c.changed(i):
 		value = Warning.Render(value)
 	case stuck:
@@ -576,10 +659,12 @@ func (c *Choices) clippedNote(width int) string {
 func (c *Choices) show(i int, v string) string {
 	r := c.Rows[i]
 	switch {
-	case v == "" && r.Edit != nil:
+	case v == "" && r.edits():
 		return "none"
 	case r.Format != nil:
 		return r.Format(v)
+	case r.Key:
+		return FormatKey(v)
 	}
 	return v
 }

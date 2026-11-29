@@ -105,8 +105,14 @@ func (m *StepModel) resize(width, height int) {
 	}
 }
 
-// Init performs no I/O.
-func (m *StepModel) Init() tea.Cmd { return nil }
+// Init starts what the screen begins with: the window of a KeyBinding with
+// no key yet.
+func (m *StepModel) Init() tea.Cmd {
+	if b, ok := m.s.Screen.(interface{ begin() tea.Cmd }); ok {
+		return b.begin()
+	}
+	return nil
+}
 
 // Done reports that the user left the step.
 func (m *StepModel) Done() bool { return m.done }

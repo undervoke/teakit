@@ -205,6 +205,38 @@ func (s shelf) start() {
 	}
 	// The submit item of a column has no page to go into.
 	s.bar = s.left && s.page() == nil
+	s.shareKeys()
+}
+
+// shareKeys lets the rows of every page below compete for their keys. The
+// outermost container starts last, so its pages compete all together.
+func (s shelf) shareKeys() {
+	b := &keyBoard{names: map[*Choices]string{}}
+	for _, p := range s.reviewPages(nil) {
+		var names []string
+		for g := p.group; g != nil; g = g.parent {
+			if g.Label != "" {
+				names = append([]string{g.Label}, names...)
+			}
+		}
+		b.pages = append(b.pages, p.c)
+		b.names[p.c] = strings.Join(names, ": ")
+		p.c.keys = b
+	}
+	b.find()
+}
+
+// open gives the focus to page p, opening the tabs that hold it, and reports
+// whether one does.
+func (s shelf) open(p Page) bool {
+	for i, tab := range s.tabs {
+		c, nested := tab.Page.(container)
+		if tab.Page == p || nested && c.shelf().open(p) {
+			*s.active, s.bar = i, false
+			return true
+		}
+	}
+	return false
 }
 
 // resize gives each page the width it shows at while the frames fit.
@@ -366,6 +398,15 @@ func (s shelf) toTop(root bool) outcome {
 func (s shelf) finish(root bool) outcome {
 	if !root {
 		return answered
+	}
+	var pages []*Choices
+	for _, p := range s.reviewPages(nil) {
+		pages = append(pages, p.c)
+	}
+	if c, i, text := clashing(pages); c != nil {
+		s.open(c)
+		c.Cursor, c.message = i, message{Error, text}
+		return kept
 	}
 	if s.confirm == nil {
 		return answered
@@ -564,7 +605,7 @@ func (s shelf) chrome() chrome {
 		return chrome{title: v.Title, hint: v.Hint, keepEmpty: true}
 	}
 	f := s.focused()
-	c := chrome{title: s.title, body: s.body, message: f.message, hint: f.hint, keepEmpty: true}
+	c := chrome{title: s.title, body: s.body, field: f.field, message: f.message, hint: f.hint, keepEmpty: true}
 	if note := f.note; note != nil {
 		// The page measures its rows at the width it is drawn at.
 		c.note = func(width int) string { return note(s.layout(width, -1).inner) }
