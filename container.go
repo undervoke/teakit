@@ -23,9 +23,10 @@ type Section struct {
 // Tabs shows one page at a time in a frame below a row of tabs, each labeled
 // with what its pages count: the values changed, or the options checked and
 // in all. On the tabs, left and right switch between them, down, space, and
-// enter go into the page, and up and esc go out to the container around. In a
-// page, up on the first item goes to the tabs, and esc goes out; down on the
-// last item wraps around to the outermost tabs. [ and ] step through every
+// enter go into the page, and up, esc, and backspace go out to the container
+// around. In a page, up on the first item goes to the tabs, as do esc and
+// backspace outside editing; down on the last item wraps around to the
+// outermost tabs. [ and ] step through every
 // page from anywhere, opening tabs at any depth. One submission covers every
 // page: one that answers submits them all, as does Submit. Use it as a Step's
 // Screen, or as the page of another container's tab, where it shows as
@@ -54,8 +55,8 @@ type Tabs struct {
 
 // LeftTabs shows its tabs in a column of sections, left of a panel with the
 // active page. In the column, up and down move between the tabs, right,
-// space, and enter go into the page, and esc goes out to the container
-// around, as up does from the first tab of a column inside one. In a page,
+// space, and enter go into the page, and esc and backspace go out to the
+// container around, as up does from the first tab of a column inside one. In a page,
 // left goes to the column, and right takes nothing from a page that jumps
 // between groups. Otherwise it is like Tabs, whose page it can be. The column
 // gives way to a row of tabs on a terminal too small for it.
@@ -361,7 +362,7 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 	if p == nil {
 		return s.pressSubmit(key, e, root)
 	}
-	in := edges{back: e.back, up: !s.left, down: !s.left, left: s.left}
+	in := edges{level: true, back: e.back, up: !s.left, down: !s.left, left: s.left}
 	var out outcome
 	var cmd tea.Cmd
 	if c, ok := p.(container); ok {
@@ -423,7 +424,7 @@ func (s shelf) finish(root bool) outcome {
 func (s shelf) pressBar(key string, e edges, root bool) (outcome, tea.Cmd) {
 	n := s.entries()
 	switch {
-	case key == "esc":
+	case key == "esc" || key == "backspace" && !root:
 		return outEsc, nil
 	case key == "shift+tab" && e.back:
 		return outBack, nil
@@ -495,7 +496,7 @@ func (s shelf) wrapUp() {
 // pressSubmit handles a key on the rows of the submit tab.
 func (s shelf) pressSubmit(key string, e edges, root bool) (outcome, tea.Cmd) {
 	switch key {
-	case "esc":
+	case "esc", "backspace":
 		s.bar = true
 	case "shift+tab":
 		if e.back {

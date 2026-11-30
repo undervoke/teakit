@@ -57,7 +57,7 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. The number of a select's input, and any number in a multi-select, moves there instead |
 | Esc on a choice screen or in a diff | Leave, asking first when the tool says leaving needs confirmation |
 | Esc in a value list | Leave, asking first when a value has changed or the tool says leaving needs confirmation |
-| On a confirmation | Up/Down scroll the list, Left/Right choose Submit or Back, and Enter or Space runs the chosen one; a held key does not. Esc and Shift+Tab return to the rows as they were |
+| On a submit confirmation | Up/Down scroll the list, Left/Right choose Submit or Back, and Enter or Space runs the chosen one; a held key does not. Esc, Backspace, and Shift+Tab return to the rows as they were |
 | Esc in a form | Undo the open field's change and close it; with none open, ask the leave question |
 | Esc in a select's input or a form of one field | Return to the previous screen; with none, the same as on a choice screen or in a form |
 | Esc on the leave question | Confirm leaving immediately |
@@ -67,10 +67,10 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | Left/Right, h/l on tabs | Switch to the tab before or after, wrapping around |
 | Down, Space, or Enter on tabs; Right, Space, or Enter in a column of tabs | Go into the active tab's page, or its sub-tabs |
 | Up/Down, k/j in a column of tabs | Move between its tabs, wrapping around. A column inside a container goes out past its first tab, and wraps around to the outermost tabs past its last |
-| Up on tabs; Esc on tabs or in a column of tabs | Go out to the container around. On the outermost tabs, Up wraps around to the last row and Esc leaves as on a choice screen |
+| Up on tabs; Esc or Backspace on tabs or in a column of tabs | Go out to the container around. On the outermost tabs, Up wraps around to the last row, Esc leaves as on a choice screen, and Backspace does nothing |
 | Up on the first item of a page in tabs; Down on its last | Go to the tabs above; wrap around to the outermost tabs |
 | Left, h in a page beside a column of tabs | Go to the column. Right does not jump between groups there |
-| Esc in a container's page | Go out to its tabs, where a form would otherwise ask the leave question |
+| Esc or Backspace in a container's page | Go out to its tabs. In an open form field, Backspace keeps its editing behavior |
 | [ / ] | Step to the page before or after, through tabs at any depth; a column inside a container counts as one |
 | Space or Enter on Submit or Cancel of a submit tab, or on the submit item of a column | Submit every page, after the confirmation if the tool asks for one; Cancel leaves as Esc does on the outermost tabs |
 | Ctrl+C | Leave at once from any screen, including during a wait and, on the alternate screen, between screens |

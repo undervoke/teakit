@@ -152,6 +152,8 @@ func (f *Form) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.C
 		_, choosing = f.Fields[f.at].Field.(*SelectField)
 	}
 	switch {
+	case key == "backspace" && e.level && !f.entering():
+		return outEsc, nil
 	case key == "esc":
 		if !f.editing() {
 			return outEsc, nil

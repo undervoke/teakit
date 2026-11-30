@@ -40,12 +40,13 @@ type pane interface {
 	loses() bool
 }
 
-// edges are the ways out of a pane, besides Esc, that what holds it offers.
+// edges are the ways out of a pane that what holds it offers.
 type edges struct {
-	back bool // shift+tab returns to the previous screen
-	up   bool // up on the first item goes to the tabs above
-	down bool // down on the last item goes to the outermost tabs
-	left bool // left goes to the column of tabs on the left; nothing jumps
+	level bool // backspace returns to the containing tabs
+	back  bool // shift+tab returns to the previous screen
+	up    bool // up on the first item goes to the tabs above
+	down  bool // down on the last item goes to the outermost tabs
+	left  bool // left goes to the column of tabs on the left; nothing jumps
 }
 
 type outcome int
@@ -64,7 +65,7 @@ const (
 // paneEdge is where keys leave a pane with no fields to move between or undo.
 func paneEdge(key string, e edges) outcome {
 	switch {
-	case key == "esc":
+	case key == "esc" || key == "backspace" && e.level:
 		return outEsc
 	case key == "shift+tab" && e.back:
 		return outBack

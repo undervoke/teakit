@@ -36,7 +36,7 @@ func demoChoices(ctx context.Context) (string, error) {
 				}
 				return ""
 			},
-			Hint: "←/→ choose · enter run · ↑/↓ scroll · esc back",
+			Hint: "←/→ choose · enter run · ↑/↓ scroll · esc/backspace back",
 		}, nil
 	}
 	if err := (&teakit.Step{Screen: c, Back: true}).Run(ctx); err != nil {
