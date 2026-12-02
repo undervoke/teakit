@@ -77,7 +77,7 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outc
 	m.message = message{}
 	tree := optionsTree(m.Options, false)
 	m.Cursor = tree.visibleFocus(m.Cursor)
-	if out := listEdge(key, e, slices.Index(tree.order, m.Cursor), len(tree.order)); out != kept {
+	if out := listEdge(key, e, slices.Index(tree.stops, m.Cursor), len(tree.stops)); out != kept {
 		return out, nil
 	}
 	page := 0
@@ -88,7 +88,7 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outc
 	switch {
 	case key == "enter" && m.accepted():
 		return answered, nil
-	case key == "space" && len(tree.order) > 0, key == "a", key == "n":
+	case key == "space" && len(tree.stops) > 0, key == "a", key == "n":
 		m.changeChecks(key)
 	}
 	return kept, nil
@@ -109,7 +109,7 @@ func (m *MultiSelect) changeChecks(key string) {
 	switch key {
 	case "a":
 		for j, o := range m.Options {
-			if !o.Excluded && o.ReadOnly == "" {
+			if !o.Excluded && o.ReadOnly == "" && !o.Unfocusable {
 				p.origins[j].Direct = true
 			}
 		}
@@ -117,7 +117,7 @@ func (m *MultiSelect) changeChecks(key string) {
 	case "n":
 		expand := make([]bool, len(m.Options))
 		for j, o := range m.Options {
-			if !o.Excluded && o.ReadOnly == "" {
+			if !o.Excluded && o.ReadOnly == "" && !o.Unfocusable {
 				p.origins[j].Direct = false
 			}
 			expand[j] = p.origins[j].Auto

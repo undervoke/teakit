@@ -34,6 +34,7 @@ func demoKeys(ctx context.Context) (string, error) {
 			shortcut("Browser", "ctrl+option+b"),
 			shortcut("Notes", "ctrl+option+n"),
 			{Option: teakit.Option{Label: "Dictation", Note: "its own scope"}, Key: true, Current: "f5", KeyScope: "voice"},
+			{Option: teakit.Option{Label: "Spotlight", Note: "macOS keeps this key", Unfocusable: true}, Values: []string{"system"}, Cells: []string{teakit.FormatKey("cmd+space")}},
 		},
 		CheckKey: func(key teakit.Key, row int) (string, error) {
 			if key.Value == "cmd+q" {

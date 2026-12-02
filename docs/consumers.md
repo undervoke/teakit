@@ -65,7 +65,7 @@ Set an item's `Before` or the list's `After` to separator labels. An empty label
 
 ### Annotate options and check prerequisites
 
-`Note` follows an option's label. `ReadOnly` gives a reason: the row can be focused but not picked anew in a select or select field, and a checkbox keeps its supplied state. `Excluded` hides the row and its separators without shifting indices. Tools that use exclusion skip those slots when reading the answer; an excluded row cannot satisfy a prerequisite.
+`Note` follows an option's label. `ReadOnly` gives a reason: the row can be focused but not picked anew in a select or select field, and a checkbox keeps its supplied state. `Excluded` hides the row and its separators without shifting indices. Tools that use exclusion skip those slots when reading the answer; an excluded row cannot satisfy a prerequisite. `Unfocusable` shows the row while the cursor passes over it, without a number: it is never picked or changed, and `a` in a multi-select leaves it as it is.
 
 In a multi-select, put earlier input indices in `Requires`, regardless of display order. Opening or submitting does not repair the supplied `Checked` baseline. Checking an option adds its prerequisite chain. Unchecking a prerequisite normally unchecks its dependents; set `LockDependencies` to refuse while a selected row directly requires it. Automatic checks are retained until explicitly unchecked or removed by a cascade. `Origins` records which checks are direct or automatic; an initially checked row with neither flag starts as direct.
 

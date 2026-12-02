@@ -2,6 +2,7 @@ package teakit
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,15 +26,19 @@ func (l optionList) items(width int) paneRows {
 		cursor:    l.cursor, checked: l.checked, after: l.after,
 		before: func(i int) []string { return l.options[i].Before },
 	}
-	r := v.rows(width, func(i, pos, width int) ([]string, int) {
-		return strings.Split(l.option(i, pos, len(v.order), width), "\n"), 0
+	r := v.rows(width, func(i, _, width int) ([]string, int) {
+		return strings.Split(l.option(i, slices.Index(v.stops, i), len(v.stops), width), "\n"), 0
 	})
 	return paneRows{r.items, r.window}
 }
 
-// option draws option i at display position pos.
+// option draws option i at position pos among the options the cursor stops
+// at; one it passes over has no number.
 func (l optionList) option(i, pos, total, width int) string {
 	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(total)), pos+1)
+	if pos < 0 {
+		number = spaces(len(strconv.Itoa(total)) + 2)
+	}
 	switch {
 	case l.checked == nil:
 	case l.checked[i]:
@@ -46,7 +51,7 @@ func (l optionList) option(i, pos, total, width int) string {
 	if l.why != nil {
 		why = l.why(i)
 	}
-	focused := i == l.cursor && !l.blurred
+	focused := i == l.cursor && !l.blurred && pos >= 0
 	if l.input != nil && i == len(l.options)-1 {
 		prefix := "  " + number
 		if focused {

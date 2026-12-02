@@ -126,7 +126,7 @@ func (s *Select) choose(key string, page int) bool {
 	s.Cursor = tree.visibleFocus(s.Cursor)
 	numbered := tree.navigate(key, &s.Cursor, &s.typed, s.JumpDepth, page)
 	s.focusInput()
-	if len(tree.order) == 0 || key != "enter" && (!numbered || s.typing()) {
+	if len(tree.stops) == 0 || key != "enter" && (!numbered || s.typing()) {
 		return false
 	}
 	if i := s.Cursor; i >= 0 && i < len(s.Options) {

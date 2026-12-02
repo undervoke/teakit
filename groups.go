@@ -34,6 +34,10 @@ type Option struct {
 	ReadOnly string
 	// Excluded omits the option from display without shifting input indices.
 	Excluded bool
+	// Unfocusable shows the option while the cursor passes over it, so it is
+	// never picked or changed, and checking all leaves it as it is. A list of
+	// only such options takes no cursor, as an empty one.
+	Unfocusable bool
 	// Requires holds indices of earlier options that a checkbox needs checked,
 	// or that a ChoiceRow needs on.
 	Requires []int
@@ -42,6 +46,7 @@ type Option struct {
 // groupTree keeps display positions separate from input indices.
 type groupTree struct {
 	order []int
+	stops []int      // the items of order the cursor stops at
 	paths [][]*Group // by input index, from the root down
 }
 
@@ -88,11 +93,13 @@ func buildTree(n int, group func(int) *Group, include func(int) bool) groupTree 
 		}
 	}
 	walk(nil)
+	t.stops = t.order
 	return t
 }
 
 // addLast puts a pane's own final item outside the group tree.
 func (t *groupTree) addLast() {
+	t.stops = append(slices.Clone(t.stops), len(t.paths))
 	t.order = append(t.order, len(t.paths))
 	t.paths = append(t.paths, nil)
 }
@@ -103,6 +110,7 @@ func optionsTree(options []Option, input bool) groupTree {
 		n--
 	}
 	t := buildTree(n, func(i int) *Group { return options[i].Group }, func(i int) bool { return !options[i].Excluded })
+	t.stops = slices.DeleteFunc(slices.Clone(t.order), func(i int) bool { return options[i].Unfocusable })
 	if n < len(options) {
 		if options[n].Excluded {
 			t.paths = append(t.paths, nil)
@@ -113,32 +121,33 @@ func optionsTree(options []Option, input bool) groupTree {
 	return t
 }
 
-// end returns the first item shown, or the last, or cursor when none is.
+// end returns the first item the cursor stops at, or the last, or cursor
+// when there is none.
 func (t groupTree) end(last bool, cursor int) int {
 	switch {
-	case len(t.order) == 0:
+	case len(t.stops) == 0:
 		return cursor
 	case last:
-		return t.order[len(t.order)-1]
+		return t.stops[len(t.stops)-1]
 	}
-	return t.order[0]
+	return t.stops[0]
 }
 
 func (t groupTree) visibleFocus(index int) int {
-	if len(t.order) > 0 && len(t.order) < len(t.paths) && !slices.Contains(t.order, index) {
-		return t.order[0]
+	if len(t.stops) > 0 && len(t.stops) < len(t.paths) && !slices.Contains(t.stops, index) {
+		return t.stops[0]
 	}
 	return index
 }
 
 func (t groupTree) pick(key string, cursor *int, typed *string) bool {
-	pos := slices.Index(t.order, *cursor)
+	pos := slices.Index(t.stops, *cursor)
 	if pos < 0 {
 		pos = *cursor
 	}
-	numbered := moveKey(key, &pos, typed, len(t.order))
-	if pos >= 0 && pos < len(t.order) {
-		*cursor = t.order[pos]
+	numbered := moveKey(key, &pos, typed, len(t.stops))
+	if pos >= 0 && pos < len(t.stops) {
+		*cursor = t.stops[pos]
 	}
 	return numbered
 }
@@ -167,28 +176,28 @@ func groupDirection(key string) int {
 // jump returns the first item of the group before or after item's at depth.
 // Without such a group, it moves page items instead, stopping at the ends.
 func (t groupTree) jump(item, dir, depth, page int) int {
-	pos := slices.Index(t.order, item)
+	pos := slices.Index(t.stops, item)
 	if pos < 0 {
 		return item
 	}
 	depth = max(depth, 1)
 	ref := func(pos int) *Group {
-		path := t.paths[t.order[pos]]
+		path := t.paths[t.stops[pos]]
 		if len(path) < depth {
 			return nil
 		}
 		return path[depth-1]
 	}
 	current := ref(pos)
-	for i := pos + dir; i >= 0 && i < len(t.order); i += dir {
+	for i := pos + dir; i >= 0 && i < len(t.stops); i += dir {
 		if g := ref(i); g != nil && g != current {
 			for i > 0 && ref(i-1) == g {
 				i--
 			}
-			return t.order[i]
+			return t.stops[i]
 		}
 	}
-	return t.order[min(max(pos+dir*max(page, 1), 0), len(t.order)-1)]
+	return t.stops[min(max(pos+dir*max(page, 1), 0), len(t.stops)-1)]
 }
 
 // pageSize is how many one-row items a page of room rows moves past, keeping

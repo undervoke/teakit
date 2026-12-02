@@ -457,8 +457,8 @@ func (f *SelectField) start() { f.invalid, f.refusal = "", "" }
 func (f *SelectField) open() {
 	f.at, f.digit = max(f.Choice, 0), ""
 	tree := optionsTree(f.Options, false)
-	if f.Choice < 0 && len(tree.order) > 0 {
-		f.at = tree.order[0]
+	if f.Choice < 0 && len(tree.stops) > 0 {
+		f.at = tree.stops[0]
 	}
 	f.at = tree.visibleFocus(f.at)
 }
@@ -483,7 +483,7 @@ func (f *SelectField) update(msg tea.Msg) (bool, tea.Cmd) {
 func (f *SelectField) lock() bool {
 	if i := f.at; i >= 0 && i < len(f.Options) {
 		o := f.Options[i]
-		if o.Excluded {
+		if o.Excluded || o.Unfocusable {
 			f.refusal = "Choose one."
 			return false
 		}
@@ -509,15 +509,16 @@ func (f *SelectField) accepted() bool {
 func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
 	lines := drawField(f.Title, f.Help, width, state)
 	at := -1
-	if state == fieldOpen {
+	tree := optionsTree(f.Options, false)
+	if state == fieldOpen && slices.Contains(tree.stops, f.at) {
 		at = f.at
 	}
 	v := listView{
-		groupTree: optionsTree(f.Options, false), cursor: at, after: f.After,
+		groupTree: tree, cursor: at, after: f.After,
 		before: func(i int) []string { return f.Options[i].Before },
 	}
-	digits := len(strconv.Itoa(len(v.order)))
-	r := v.rows(width, func(i, pos, width int) ([]string, int) {
+	digits := len(strconv.Itoa(len(v.stops)))
+	r := v.rows(width, func(i, _, width int) ([]string, int) {
 		marker := "    "
 		switch {
 		case i == at:
@@ -526,7 +527,11 @@ func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
 			marker = "  > "
 		}
 		o := f.Options[i]
-		drawn := indented(fmt.Sprintf("%s%*d. ", marker, digits, pos+1), o.annotated(o.Label, ""), width)
+		number := spaces(digits + 2)
+		if pos := slices.Index(v.stops, i); pos >= 0 {
+			number = fmt.Sprintf("%*d. ", digits, pos+1)
+		}
+		drawn := indented(marker+number, o.annotated(o.Label, ""), width)
 		if i != at && o.ReadOnly != "" {
 			drawn = Muted.Render(drawn)
 		} else if i == f.Choice {

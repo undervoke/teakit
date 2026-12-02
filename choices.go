@@ -308,7 +308,7 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 	if key == "enter" {
 		return c.submit(), nil
 	}
-	order := c.tree().order
+	order := c.tree().stops
 	if out := listEdge(key, e, slices.Index(order, c.Cursor), len(order)); out != kept {
 		return out, nil
 	}
@@ -461,7 +461,7 @@ func (c *Choices) items(width int, focus bool) paneRows {
 	}
 	t := c.tree()
 	l := c.layout(width, t)
-	l.focus = focus
+	l.focus = focus && slices.Contains(t.stops, c.Cursor)
 	v := listView{
 		groupTree: t, cursor: c.Cursor, after: c.After,
 		before: func(i int) []string { return c.Rows[i].Before },
@@ -641,7 +641,7 @@ func (c *Choices) line(i int, l choiceLayout, pad, room int) (string, string) {
 // fit its line at width.
 func (c *Choices) clippedNote(width int) string {
 	t := c.tree()
-	if !slices.Contains(t.order, c.Cursor) {
+	if !slices.Contains(t.stops, c.Cursor) {
 		return ""
 	}
 	pad := indentOf(t.paths[c.Cursor])
