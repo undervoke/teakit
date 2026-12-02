@@ -108,6 +108,17 @@ type ChoiceRow struct {
 	DefaultKey string
 	// KeyScope sets the rows that compete: only those of the same scope.
 	KeyScope string
+	// Link, when set, makes space and e move the focus to the row it names
+	// instead of changing this row. A row on another page is followed only in
+	// a container that holds both pages, which opens the tabs on the way.
+	Link *ChoiceLink
+}
+
+// ChoiceLink names a row of a Choices page.
+type ChoiceLink struct {
+	// Page holds the row; nil for the page of the link.
+	Page *Choices
+	Row  int
 }
 
 func (r ChoiceRow) current() string {
@@ -280,6 +291,9 @@ func (c *Choices) keep(i int, text string) {
 // stuck reports a row that cannot take another value as it stands.
 func (c *Choices) stuck(i int) bool {
 	r := c.Rows[i]
+	if r.Link != nil {
+		return false
+	}
 	if r.ReadOnly != "" {
 		return true
 	}
@@ -320,6 +334,9 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 	if len(order) == 0 {
 		return kept, nil
 	}
+	if l := c.Rows[c.Cursor].Link; l != nil && (key == "space" || key == "e") {
+		return c.follow(*l), nil
+	}
 	switch key {
 	case "up", "k", "down", "j":
 		delta := 1
@@ -335,6 +352,21 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 		return kept, c.change(c.Rows[c.Cursor].edits())
 	}
 	return kept, nil
+}
+
+// follow moves the cursor of the page that l names to its row. Another page
+// goes out as outLink, for the container around both to open; it finds the
+// link at this page's cursor.
+func (c *Choices) follow(l ChoiceLink) outcome {
+	page := l.Page
+	if page == nil {
+		page = c
+	}
+	page.Cursor = page.tree().visibleFocus(l.Row)
+	if page == c {
+		return kept
+	}
+	return outLink
 }
 
 // change moves the row at the cursor to its next value, or edits it.

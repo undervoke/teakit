@@ -387,8 +387,21 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 		return kept, cmd
 	case answered:
 		return s.finish(root), cmd
+	case outLink:
+		if root {
+			s.follow()
+			return kept, cmd
+		}
 	}
 	return out, cmd
+}
+
+// follow opens the page that the link at the focused page's cursor names.
+func (s shelf) follow() {
+	path := s.path()
+	if c, ok := path[len(path)-1].page().(*Choices); ok {
+		s.open(c.Rows[c.Cursor].Link.Page)
+	}
 }
 
 // toTop gives the outermost tabs the focus.

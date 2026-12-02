@@ -77,6 +77,7 @@ const (
 	outPrev   // the tab before
 	outNext   // the tab after
 	outCancel // leave, as from the Cancel of a submit tab
+	outLink   // open the page of the link at the cursor
 )
 
 // paneEdge is where keys leave a pane with no fields to move between or undo.

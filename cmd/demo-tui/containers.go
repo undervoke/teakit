@@ -18,12 +18,15 @@ func setting(label string, values ...string) teakit.ChoiceRow {
 }
 
 func demoContainers(ctx context.Context) (string, error) {
-	general := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Theme", "system", "light", "dark")}}
+	sync := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Sync settings", "manual", "automatic")}}
+	general := &teakit.Choices{Rows: []teakit.ChoiceRow{
+		setting("Theme", "system", "light", "dark"),
+		{Option: teakit.Option{Label: "Sync settings", Note: "in Profiles"}, Values: []string{"go to"}, Link: &teakit.ChoiceLink{Page: sync}},
+	}}
 	files := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
 	display := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Line numbers", "on", "off"), setting("Word wrap", "off", "on")}}
 	shell := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Login shell", "default", "bash", "zsh")}}
 	sessions := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Restore sessions", "on", "off")}}
-	sync := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Sync settings", "manual", "automatic")}}
 	extensions := &teakit.MultiSelect{
 		Options: []teakit.Option{{Label: "Spell check"}, {Label: "Git blame"}, {Label: "Vim keys"}},
 		Checked: []bool{true, false, false},
@@ -51,6 +54,7 @@ func demoContainers(ctx context.Context) (string, error) {
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · ←/→ tab · [ ] page · esc/backspace tabs"
 	}
+	general.Hint = "↑/↓ move · space next or go to · ←/→ tab · [ ] page · esc/backspace tabs"
 	sync.Hint = "↑/↓ move · space next · ←/esc/backspace column · [ ] page"
 	extensions.Hint = "↑/↓ move · space check · ←/→ tab · [ ] page · esc/backspace tabs"
 	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
