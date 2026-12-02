@@ -63,6 +63,7 @@ type Choices struct {
 	noWindow  bool       // a window did not open, so keys are typed
 	keys      *keyBoard  // the pages whose rows compete for keys; nil for this one alone
 	clash     [][]keyRow // the rows that hold the same key as each row
+	hidden    []bool     // the rows a search hides; nil for none
 	keyTitle  string     // the window's title in place of the row's label
 }
 
@@ -150,7 +151,8 @@ func (c *Choices) entering() bool             { return c.entry != nil }
 func (c *Choices) land(last bool)             { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Choices) loses() bool                { return c.changes() > 0 }
 func (c *Choices) options() []Option          { return optionsOf(c.Rows) }
-func (c *Choices) tree() groupTree            { return optionsTree(c.options(), false) }
+func (c *Choices) tree() groupTree            { return optionsTree(shown(c.options(), c.hidden), false) }
+func (c *Choices) allTree() groupTree         { return optionsTree(c.options(), false) }
 func (c *Choices) label(i int) string         { return ansi.Strip(c.Rows[i].Label) }
 func (c *Choices) changed(i int) bool         { return c.value[i] != c.Rows[i].current() }
 func (c *Choices) values(i int) []string      { return slices.Concat(c.Rows[i].Values, c.kept[i]) }
@@ -327,6 +329,7 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 	if key == "enter" {
 		return c.submit(), nil
 	}
+	c.Cursor = c.tree().visibleFocus(c.Cursor)
 	order := c.tree().stops
 	if out := listEdge(key, e, slices.Index(order, c.Cursor), len(order)); out != kept {
 		return out, nil
@@ -497,7 +500,8 @@ func (c *Choices) items(width int, focus bool) paneRows {
 		return v.rows(width)
 	}
 	t := c.tree()
-	l := c.layout(width, t)
+	// Columns keep their widths while a search narrows the rows.
+	l := c.layout(width, c.allTree())
 	l.focus = focus && slices.Contains(t.stops, c.Cursor)
 	v := listView{
 		groupTree: t, cursor: c.Cursor, after: c.After,
@@ -722,7 +726,7 @@ func (c *Choices) clippedNote(width int) string {
 		return ""
 	}
 	pad := indentOf(t.paths[c.Cursor])
-	l := c.layout(width, t)
+	l := c.layout(width, c.allTree())
 	l.focus = true
 	row, notes := c.line(c.Cursor, l, pad, 1<<16)
 	if ansi.StringWidth(row) <= width-pad {

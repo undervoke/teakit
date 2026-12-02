@@ -50,6 +50,15 @@ type Tabs struct {
 	Active int
 	// Hint is shown while the tabs have the focus, and in a page without one.
 	Hint string
+	// Search, when set, is the placeholder of a search box above the tabs.
+	// It narrows the rows of the Choices and MultiSelect pages below to those
+	// that hold every typed term in their label, note, Keywords, or groups,
+	// or in the labels of the tabs and sections between, and hides the tabs
+	// left with no rows. / opens the nearest box above the focus, and up
+	// from the tabs below opens it too.
+	Search string
+	// SearchHint is shown while the search box has the focus.
+	SearchHint string
 
 	deck
 }
@@ -81,6 +90,9 @@ type LeftTabs struct {
 	// Hint is shown while the column has the focus, and in a page without
 	// one.
 	Hint string
+	// Search and SearchHint are as in Tabs, with the box above the column.
+	Search     string
+	SearchHint string
 
 	deck
 }
@@ -92,6 +104,8 @@ type deck struct {
 	width   int
 	message message
 	review  *review
+	hidden  []bool // the tabs that a search hides
+	find    finder
 }
 
 // shelf is what a Tabs and a LeftTabs have in common.
@@ -108,6 +122,8 @@ type shelf struct {
 	submit  string
 	confirm func() (Confirmation, error)
 	active  *int
+	search  string // the placeholder of a search box; empty for none
+	seek    string // the hint while the search box has the focus
 }
 
 type container interface {
@@ -117,12 +133,12 @@ type container interface {
 
 func (t *Tabs) shelf() shelf {
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: t.Tabs,
-		submit: t.Submit, confirm: t.Confirm, active: &t.Active}
+		submit: t.Submit, confirm: t.Confirm, active: &t.Active, search: t.Search, seek: t.SearchHint}
 }
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
-		submit: l.Submit, confirm: l.Confirm, active: &l.Active}
+		submit: l.Submit, confirm: l.Confirm, active: &l.Active, search: l.Search, seek: l.SearchHint}
 	for k, section := range l.Sections {
 		s.heads = append(s.heads, section.Label)
 		for _, tab := range section.Tabs {
@@ -137,24 +153,39 @@ func (t *Tabs) start()                           { t.shelf().start() }
 func (t *Tabs) resize(width int)                 { t.shelf().resize(width, true) }
 func (t *Tabs) chrome() chrome                   { return t.shelf().chrome() }
 func (t *Tabs) items(width int, _ bool) paneRows { return t.shelf().items(width) }
-func (t *Tabs) edit(msg tea.Msg) tea.Cmd         { return t.shelf().edit(msg) }
+func (t *Tabs) edit(msg tea.Msg) tea.Cmd         { return t.shelf().editRoot(msg) }
 func (t *Tabs) entering() bool                   { return t.shelf().entering() }
 func (t *Tabs) loses() bool                      { return t.shelf().loses() }
 func (t *Tabs) land(last bool)                   { t.shelf().land(last) }
 func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return t.shelf().press(msg, e, room, true)
+	return t.shelf().pressRoot(msg, e, room)
 }
 
 func (l *LeftTabs) start()                           { l.shelf().start() }
 func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, true) }
 func (l *LeftTabs) chrome() chrome                   { return l.shelf().chrome() }
 func (l *LeftTabs) items(width int, _ bool) paneRows { return l.shelf().items(width) }
-func (l *LeftTabs) edit(msg tea.Msg) tea.Cmd         { return l.shelf().edit(msg) }
+func (l *LeftTabs) edit(msg tea.Msg) tea.Cmd         { return l.shelf().editRoot(msg) }
 func (l *LeftTabs) entering() bool                   { return l.shelf().entering() }
 func (l *LeftTabs) loses() bool                      { return l.shelf().loses() }
 func (l *LeftTabs) land(last bool)                   { l.shelf().land(last) }
 func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return l.shelf().press(msg, e, room, true)
+	return l.shelf().pressRoot(msg, e, room)
+}
+
+// pressRoot and editRoot are press and edit for the outermost container,
+// which narrows the rows below after each key and edit. A container inside
+// another is reached through its shelf, never through these.
+func (s shelf) pressRoot(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+	out, cmd := s.press(msg, e, room, true)
+	s.filter(nil)
+	return out, cmd
+}
+
+func (s shelf) editRoot(msg tea.Msg) tea.Cmd {
+	cmd := s.edit(msg)
+	s.filter(nil)
+	return cmd
 }
 
 // entries counts the tabs and the submit entry.
@@ -205,6 +236,12 @@ func (s shelf) start() {
 	}
 	// The submit item of a column has no page to go into.
 	s.bar = s.left && s.page() == nil
+	s.find = finder{}
+	if s.search != "" {
+		s.find.query = Input{Placeholder: s.search}
+		s.find.query.start()
+	}
+	s.filter(nil)
 	s.shareKeys()
 }
 
@@ -305,6 +342,9 @@ func (s shelf) loses() bool {
 }
 
 func (s shelf) entering() bool {
+	if s.find.open {
+		return true
+	}
 	if s.bar || s.page() == nil {
 		return false
 	}
@@ -312,8 +352,14 @@ func (s shelf) entering() bool {
 }
 
 func (s shelf) edit(msg tea.Msg) tea.Cmd {
+	if s.find.open {
+		return s.find.query.edit(msg)
+	}
 	if s.bar || s.page() == nil {
 		return nil
+	}
+	if c, ok := s.page().(container); ok {
+		return c.shelf().edit(msg)
 	}
 	return s.page().edit(msg)
 }
@@ -353,6 +399,12 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 			s.step(map[string]int{"[": -1, "]": 1}[key])
 			return kept, nil
 		}
+		if key == "/" && !s.entering() && s.openFind() {
+			return kept, nil
+		}
+	}
+	if s.find.open {
+		return s.pressFind(msg, root)
 	}
 	if s.bar {
 		return s.pressBar(key, root)
@@ -447,6 +499,7 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 	case n == 0:
 		return kept, nil
 	}
+	shown := s.shownEntries()
 	if s.left {
 		switch key {
 		case "left", "h":
@@ -454,16 +507,20 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 				return outEsc, nil
 			}
 		case "up", "k":
-			if *s.active == 0 && !root {
+			switch {
+			case *s.active == shown[0] && s.search != "":
+				s.showFind()
+				return kept, nil
+			case *s.active == shown[0] && !root:
 				return outUp, nil
 			}
-			*s.active = (*s.active + n - 1) % n
+			*s.active = s.shift(-1)
 		case "down", "j":
-			if *s.active == n-1 && !root {
-				*s.active = 0
+			if *s.active == shown[len(shown)-1] && !root {
+				*s.active = shown[0]
 				return outDown, nil
 			}
-			*s.active = (*s.active + 1) % n
+			*s.active = s.shift(1)
 		case "right", "l", "space", "enter":
 			if s.page() == nil {
 				return s.finish(root), nil
@@ -474,24 +531,31 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 	}
 	switch key {
 	case "left", "h":
-		*s.active = (*s.active + n - 1) % n
+		*s.active = s.shift(-1)
 	case "right", "l":
-		*s.active = (*s.active + 1) % n
+		*s.active = s.shift(1)
 	case "down", "j", "space", "enter":
 		s.goIn()
-	case "up", "k":
-		if !root {
-			return outUp, nil
+		// Down stops at the search box of the tabs it goes into.
+		if in, ok := s.inner(); ok && in.search != "" && (key == "down" || key == "j") {
+			in.showFind()
 		}
-		s.wrapUp()
+	case "up", "k":
+		switch {
+		case s.search != "":
+			s.showFind()
+		case !root:
+			return outUp, nil
+		default:
+			s.wrapUp()
+		}
 	}
 	return kept, nil
 }
 
 // turn shows the page of the tab dir from the active one, with the focus in it.
 func (s shelf) turn(dir int) {
-	n := s.entries()
-	*s.active = (*s.active + dir + n) % n
+	*s.active = s.shift(dir)
 	s.goIn()
 }
 
@@ -512,7 +576,8 @@ func (s shelf) wrapUp() {
 	}
 	last := path[len(path)-1]
 	if last.left {
-		*last.active = last.entries() - 1
+		shown := last.shownEntries()
+		*last.active = shown[len(shown)-1]
 		last.land(true)
 		last.bar = true
 		return
@@ -593,7 +658,7 @@ func (s shelf) units(prefix []int) [][]int {
 		p := s.entry(i)
 		c, nested := p.(container)
 		switch {
-		case p == nil && s.left:
+		case s.skips(i), p == nil && s.left:
 		case nested && !c.shelf().left:
 			units = append(units, c.shelf().units(path)...)
 		default:
@@ -611,6 +676,12 @@ func (s shelf) focused() chrome {
 	for _, level := range path {
 		if level.hint != "" {
 			hint = level.hint
+		}
+		if level.find.open {
+			if level.seek != "" {
+				hint = level.seek
+			}
+			return chrome{hint: hint}
 		}
 		if level.bar {
 			return chrome{hint: hint}

@@ -20,7 +20,7 @@ func setting(label string, values ...string) teakit.ChoiceRow {
 func demoContainers(ctx context.Context) (string, error) {
 	sync := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Sync settings", "manual", "automatic")}}
 	general := &teakit.Choices{Rows: []teakit.ChoiceRow{
-		setting("Theme", "system", "light", "dark"),
+		{Option: teakit.Option{Label: "Theme", Keywords: "dark mode colors"}, Values: []string{"system", "light", "dark"}, Current: "system"},
 		{Option: teakit.Option{Label: "Sync settings", Note: "in Profiles"}, Values: []string{"go to"}, Link: &teakit.ChoiceLink{Page: sync}},
 	}}
 	files := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
@@ -45,11 +45,13 @@ func demoContainers(ctx context.Context) (string, error) {
 			}}},
 			{Label: "Extensions", Page: extensions},
 		},
-		Submit: "Apply",
+		Submit:     "Apply",
+		Search:     "Search settings…",
+		SearchHint: "type to narrow · enter rows · ↓ tabs · esc clear",
 		Confirm: func() (teakit.Confirmation, error) {
 			return teakit.Confirmation{Title: "Save workspace settings?", Hint: "←/→ choose · enter run · esc/backspace back"}, nil
 		},
-		Hint: "←/→ tab · ↓ in · ↑ out · [ ] page · esc back",
+		Hint: "←/→ tab · ↓ in · ↑ search · / search · [ ] page · esc back",
 	}
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · ←/→ tab · [ ] page · esc/backspace tabs"

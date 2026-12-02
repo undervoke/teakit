@@ -116,7 +116,7 @@ func (v *review) lines(width int) []string {
 		for g := p.group; g != nil; g = g.parent {
 			head = append([]*Group{g}, head...)
 		}
-		t := p.c.tree()
+		t := p.c.allTree()
 		for _, i := range t.order {
 			if p.c.changed(i) || v.note(p.c, i) != "" {
 				path := slices.Concat(head, t.paths[i])

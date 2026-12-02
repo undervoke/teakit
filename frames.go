@@ -40,6 +40,7 @@ type level struct {
 	indent     int // a row of tabs' indentation
 	cells      int // a column's width
 	head, foot int // rows above and below what it holds
+	find       int // the rows of the search box above it
 }
 
 // layout fits the active path in a box. Columns give way to rows of tabs from
@@ -77,7 +78,7 @@ func (s shelf) layout(width, room int) layout {
 			l.levels[k].barred = true
 		}
 	}
-	focus := !slices.ContainsFunc(path, func(level shelf) bool { return level.bar })
+	focus := !slices.ContainsFunc(path, func(level shelf) bool { return level.bar || level.find.open })
 	l.page = l.levels[len(l.levels)-1].block(l.inner, l.room, focus)
 	return l
 }
@@ -88,7 +89,10 @@ func (l *layout) fit(width, room int) bool {
 	l.outer = false
 	for k := range l.levels {
 		v := &l.levels[k]
-		v.width = w
+		v.width, v.find = w, 0
+		if v.search != "" {
+			v.find = 3
+		}
 		switch {
 		case v.barred:
 			v.indent, pad = pad, pad+2
@@ -142,7 +146,7 @@ func (l *layout) fit(width, room int) bool {
 		if v.bar {
 			focused = k
 		}
-		if !v.barred && !take(v.head+v.foot) {
+		if !take(v.find) || !v.barred && !take(v.head+v.foot) {
 			return false
 		}
 	}
@@ -228,6 +232,13 @@ func (l layout) draw() []string {
 		default:
 			block = v.column(block, l.capacity(k))
 		}
+		if v.find > 0 {
+			var box []string
+			for _, row := range v.findLines(v.width - v.indent) {
+				box = append(box, spaces(v.indent)+row)
+			}
+			block = append(box, block...)
+		}
 	}
 	root := l.levels[0]
 	switch {
@@ -251,7 +262,7 @@ func (l layout) capacity(k int) int {
 	}
 	n := l.total
 	for _, v := range l.levels[:k+1] {
-		n -= v.head + v.foot
+		n -= v.head + v.foot + v.find
 	}
 	if l.outer {
 		n -= 2
@@ -299,14 +310,15 @@ func (v level) barLine(cols int, framed bool) (string, int, int) {
 	if framed && v.box == heavyBox {
 		pad = "  "
 	}
-	n, at := v.entries(), *v.active
+	shown := v.shownEntries()
+	n, at := len(shown), slices.Index(shown, *v.active)
 	text, cells := make([]string, n), make([]int, n)
 	box, total := 0, n-1
 	if framed {
 		box, total = 1, n+1
 	}
 	for k := range n {
-		label := v.label(k, false)
+		label := v.label(shown[k], false)
 		text[k] = pad + label + pad
 		if k == at && v.bar {
 			text[k] = spaces(len(pad)-1) + "❯ " + label + " "
@@ -431,6 +443,9 @@ func (v level) columnLines() ([]columnLine, int) {
 	var lines []columnLine
 	head, active := -1, 0
 	for i := range v.entries() {
+		if v.skips(i) {
+			continue
+		}
 		if i == len(v.tabs) {
 			lines = append(lines, columnLine{kind: columnBlank})
 			if i == *v.active {

@@ -51,6 +51,9 @@ func typed(p pane) bool {
 		}
 	case container:
 		s := p.shelf()
+		if s.find.open {
+			return true
+		}
 		return !s.bar && s.review == nil && s.page() != nil && typed(s.page())
 	}
 	return p.entering()

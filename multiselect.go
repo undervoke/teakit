@@ -40,11 +40,14 @@ type MultiSelect struct {
 
 	typed   string // the first digit of a two-digit option number
 	message message
+	hidden  []bool // the options a search hides; nil for none
 }
+
+func (m *MultiSelect) tree() groupTree { return optionsTree(shown(m.Options, m.hidden), false) }
 
 func (m *MultiSelect) start() {
 	m.message = message{}
-	m.Cursor = optionsTree(m.Options, false).visibleFocus(m.Cursor)
+	m.Cursor = m.tree().visibleFocus(m.Cursor)
 	if len(m.Origins) != len(m.Options) {
 		origins := make([]CheckOrigin, len(m.Options))
 		copy(origins, m.Origins)
@@ -67,7 +70,7 @@ func (m *MultiSelect) edit(tea.Msg) tea.Cmd { return nil }
 func (m *MultiSelect) entering() bool       { return false }
 func (m *MultiSelect) loses() bool          { return false }
 
-func (m *MultiSelect) land(last bool) { m.Cursor = optionsTree(m.Options, false).end(last, m.Cursor) }
+func (m *MultiSelect) land(last bool) { m.Cursor = m.tree().end(last, m.Cursor) }
 
 func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
@@ -75,7 +78,7 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outc
 		return out, nil
 	}
 	m.message = message{}
-	tree := optionsTree(m.Options, false)
+	tree := m.tree()
 	m.Cursor = tree.visibleFocus(m.Cursor)
 	if out := listEdge(key, e, slices.Index(tree.stops, m.Cursor), len(tree.stops)); out != kept {
 		return out, nil
@@ -190,7 +193,7 @@ func (m *MultiSelect) chrome() chrome {
 }
 
 func (m *MultiSelect) items(width int, focus bool) paneRows {
-	l := optionList{options: m.Options, after: m.After, checked: m.Checked, cursor: m.Cursor, blurred: !focus}
+	l := optionList{options: shown(m.Options, m.hidden), after: m.After, checked: m.Checked, cursor: m.Cursor, blurred: !focus}
 	if checkOrder(m.Options) == nil {
 		l.why = m.why
 	}
