@@ -26,6 +26,11 @@ type Choices struct {
 	// Columns heads the label, each cell, and the value, where a row shown has
 	// cells or Edit. Missing ones are blank.
 	Columns []string
+	// Align places each cell and the value in its column, with its head, at
+	// the positions of Columns; missing ones are AlignLeft. The label stays
+	// at the left. A value column not at the left is as wide as the widest
+	// value the rows can take, and notes follow it.
+	Align []Align
 	// Picked has one value per row in input order, set in place; a missing
 	// one starts as the row's Current. A row that a prerequisite turned off
 	// returns to its picked value when the prerequisite is on again.
@@ -489,17 +494,49 @@ func (c *Choices) items(width int, focus bool) paneRows {
 // choiceLayout is where the columns of the rows shown start.
 type choiceLayout struct {
 	value  int   // the column the values start at
+	values int   // the widest value
 	cells  []int // the width of each cell; 0 leaves it out
 	label  int   // the widest label, with its lead and indentation
+	align  []Align
 	headed bool
 	focus  bool // the row at the cursor shows it
+}
+
+// Align places text in a column.
+type Align int
+
+const (
+	AlignLeft Align = iota
+	AlignCenter
+	AlignRight
+)
+
+// place shortens text to cells and pads it there.
+func (a Align) place(text string, cells int) string {
+	text = clip(text, max(cells, 0))
+	gap := max(cells, 0) - ansi.StringWidth(text)
+	switch a {
+	case AlignRight:
+		return spaces(gap) + text
+	case AlignCenter:
+		return spaces(gap/2) + text + spaces(gap-gap/2)
+	}
+	return text + spaces(gap)
+}
+
+// at returns the alignment of column k, counted as Columns counts.
+func (l choiceLayout) at(k int) Align {
+	if k < len(l.align) {
+		return l.align[k]
+	}
+	return AlignLeft
 }
 
 // layout measures the rows shown. Labels are shortened so that the cells and
 // the widest value fit, but never below a third of the width; then cells give
 // way from the last one.
 func (c *Choices) layout(width int, t groupTree) choiceLayout {
-	var l choiceLayout
+	l := choiceLayout{align: c.Align}
 	values, count := 0, 0
 	for _, r := range c.Rows {
 		if !r.Excluded {
@@ -553,7 +590,7 @@ func (c *Choices) layout(width int, t groupTree) choiceLayout {
 	if over < 0 {
 		l.value = min(l.value-over, l.label)
 	}
-	l.cells = cells
+	l.cells, l.values = cells, values
 	return l
 }
 
@@ -578,10 +615,18 @@ func (l choiceLayout) head(heads []string) string {
 	row := "  " + fit(column(heads, 0), l.value-2)
 	for k, w := range l.cells {
 		if w > 0 {
-			row += fit(column(heads, k+1), w)
+			row += l.at(k+1).place(column(heads, k+1), w) + "  "
 		}
 	}
-	return row + column(heads, len(l.cells)+1)
+	return row + l.valueText(column(heads, len(l.cells)+1))
+}
+
+// valueText places a value, or the value's head, in the value column.
+func (l choiceLayout) valueText(text string) string {
+	if a := l.at(len(l.cells) + 1); a != AlignLeft {
+		return a.place(text, l.values)
+	}
+	return text
 }
 
 // line draws row i, indented by pad, in room cells, and returns its notes.
@@ -611,10 +656,10 @@ func (c *Choices) line(i int, l choiceLayout, pad, room int) (string, string) {
 	row := lead + fit(r.Label, l.value-pad-2)
 	for k, w := range l.cells {
 		if w > 0 {
-			row += fit(column(r.Cells, k), w)
+			row += l.at(k+1).place(column(r.Cells, k), w) + "  "
 		}
 	}
-	value, stuck := c.show(i, c.value[i]), c.stuck(i)
+	value, stuck := l.valueText(c.show(i, c.value[i])), c.stuck(i)
 	switch {
 	case len(c.clash[i]) > 0:
 		value = Error.Render(value)

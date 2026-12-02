@@ -29,6 +29,7 @@ func demoKeys(ctx context.Context) (string, error) {
 	c := &teakit.Choices{
 		Title:   "Choose the keys that open each app",
 		Columns: []string{"App", "Default", "Key"},
+		Align:   []teakit.Align{teakit.AlignLeft, teakit.AlignCenter, teakit.AlignCenter},
 		Rows: []teakit.ChoiceRow{
 			shortcut("Terminal", "ctrl+option+t"),
 			shortcut("Browser", "ctrl+option+b"),
