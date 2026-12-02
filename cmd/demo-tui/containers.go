@@ -46,12 +46,13 @@ func demoContainers(ctx context.Context) (string, error) {
 		Confirm: func() (teakit.Confirmation, error) {
 			return teakit.Confirmation{Title: "Save workspace settings?", Hint: "←/→ choose · enter run · esc/backspace back"}, nil
 		},
-		Hint: "←/→ tab · ↓ in · ↑ out · [ ] page · esc leave",
+		Hint: "←/→ tab · ↓ in · ↑ out · [ ] page · esc back",
 	}
 	for _, page := range pages {
-		page.Hint = "↑/↓ move · ←/→ value · space next · [ ] page · esc/backspace tabs"
+		page.Hint = "↑/↓ move · space next · ←/→ tab · [ ] page · esc/backspace tabs"
 	}
-	extensions.Hint = "↑/↓ move · space check · [ ] page · esc/backspace tabs"
+	sync.Hint = "↑/↓ move · space next · ←/esc/backspace column · [ ] page"
+	extensions.Hint = "↑/↓ move · space check · ←/→ tab · [ ] page · esc/backspace tabs"
 	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
 		return "", err
 	}

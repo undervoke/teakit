@@ -63,7 +63,7 @@ func (m LeaveModel) Init() tea.Cmd { return nil }
 // Update answers Esc with Leave, Ctrl+C with Interrupt, Enter with the
 // highlighted option, and "1"/"2" with the matching option. Up/k selects
 // stay, Down/j selects leave. Extra configured keys answer the same way;
-// anything else is ignored.
+// q and Q then leave as Esc does, and anything else is ignored.
 func (m LeaveModel) Update(msg tea.Msg) (LeaveModel, tea.Cmd) {
 	if m.decision != Pending {
 		return m, nil
@@ -93,7 +93,7 @@ func (m LeaveModel) Update(msg tea.Msg) (LeaveModel, tea.Cmd) {
 		switch {
 		case slices.Contains(m.cfg.StayKeys, name):
 			m.decision = Stay
-		case slices.Contains(m.cfg.LeaveKeys, name):
+		case slices.Contains(m.cfg.LeaveKeys, name), name == "q" || name == "Q":
 			m.decision = Leave
 		}
 	}

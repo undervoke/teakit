@@ -20,17 +20,17 @@ var (
 // leaving it by any key erases, or under AltScreen as the flow's current
 // screen.
 //
-// Shift+tab goes back, in a form only from its first field. Esc leaves, asking
-// the leave question first in a form and wherever Unsaved is set. Where text
-// is always being typed, in a select's input and a form of one field, esc
-// goes back instead while there is a previous screen. Ctrl+C leaves at once.
+// Esc, or q and Q where they are not typed, goes back while there is a
+// previous screen, and otherwise leaves. Either asks the leave question first
+// when the screen's own changes would be lost, such as a changed form's, and
+// leaving asks it too when Unsaved is set. Ctrl+C leaves at once.
 type Step struct {
 	// Screen is what the step shows; nil for the leave question alone.
 	Screen Screen
-	// Back is set when a previous screen exists.
+	// Back is set when a previous screen exists, which esc returns to.
 	Back bool
-	// Unsaved is set when leaving loses something, so esc asks first outside
-	// a form too.
+	// Unsaved is set when leaving the flow loses something, so esc asks first
+	// where there is no previous screen.
 	Unsaved bool
 	// Leave words the leave question, which is shown like a select.
 	Leave LeaveConfig
@@ -38,8 +38,8 @@ type Step struct {
 	Head func(width int) string
 }
 
-// leave returns the leave question's wording. A form's question has a title
-// even when the tool gives none, since a form always asks it.
+// leave returns the leave question's wording. A screen that loses its own
+// changes has a title even when the tool gives none.
 func (s *Step) leave() LeaveConfig {
 	cfg := s.Leave
 	if cfg.Title == "" && s.Screen != nil && s.Screen.loses() {
@@ -50,7 +50,8 @@ func (s *Step) leave() LeaveConfig {
 
 // Run shows s until the user leaves it. It returns nil when the question was
 // answered, the form submitted, or the user went on from a diff or stayed at a
-// lone leave question; ErrBack when the user went back; and ErrLeave when they
+// lone leave question; ErrBack when the user went back, discarding what the
+// screen changed; and ErrLeave when they
 // left the flow or the program ended without an answer, as on a termination
 // signal.
 func (s *Step) Run(ctx context.Context, opts ...tea.ProgramOption) error {
@@ -73,6 +74,7 @@ func (s *Step) Run(ctx context.Context, opts ...tea.ProgramOption) error {
 type StepModel struct {
 	s             *Step
 	quit          *LeaveModel // the leave question while it is up
+	back          bool        // leaving at the question goes back
 	width, height int
 	sized         bool // the host set the size
 	result        error
@@ -85,7 +87,7 @@ func NewStepModel(s *Step) *StepModel {
 	if s.Screen != nil {
 		s.Screen.start()
 	} else {
-		m.ask()
+		m.ask(false)
 	}
 	m.resize(0, 0)
 	return m
@@ -120,10 +122,10 @@ func (m *StepModel) Done() bool { return m.done }
 // Result returns what Run would, once the model is Done.
 func (m *StepModel) Result() error { return m.result }
 
-// ask puts up the leave question.
-func (m *StepModel) ask() {
+// ask puts up the leave question; leaving there goes back when back is set.
+func (m *StepModel) ask(back bool) {
 	q := NewLeave(m.s.leave())
-	m.quit = &q
+	m.quit, m.back = &q, back
 }
 
 func (m *StepModel) end(result error) tea.Cmd {
@@ -182,24 +184,30 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 			if p == nil {
 				return m.end(nil)
 			}
-		case Leave, Interrupt:
+		case Leave:
+			if m.back {
+				return m.end(ErrBack)
+			}
+			return m.end(ErrLeave)
+		case Interrupt:
 			return m.end(ErrLeave)
 		}
 		return nil
 	}
-	out, cmd := p.press(msg, edges{back: s.Back}, func() int { return m.frame().room })
+	if key := msg.String(); (key == "q" || key == "Q") && !typed(p) {
+		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
+	}
+	out, cmd := p.press(msg, edges{}, func() int { return m.frame().room })
 	switch out {
 	case answered:
 		return m.end(nil)
-	case outBack:
-		return m.end(ErrBack)
 	case outEsc, outCancel:
 		switch {
-		case out == outEsc && s.Back && p.typing():
-			return m.end(ErrBack)
-		case s.Unsaved || p.loses():
-			m.ask()
+		case p.loses() || !s.Back && s.Unsaved:
+			m.ask(s.Back)
 			return nil
+		case s.Back:
+			return m.end(ErrBack)
 		default:
 			return m.end(ErrLeave)
 		}

@@ -34,7 +34,7 @@ func TestTypedKeyNeedsModifier(t *testing.T) {
 	t.Setenv("SSH_TTY", "/dev/ttys000")
 	c := &Choices{Rows: []ChoiceRow{{Option: Option{Label: "Terminal"}, Key: true}}}
 	m := NewStepModel(&Step{Screen: c})
-	for _, msg := range []tea.KeyPressMsg{{Code: tea.KeySpace, Text: " "}, {Code: 'x', Text: "x"}, {Code: tea.KeyEnter}} {
+	for _, msg := range []tea.KeyPressMsg{{Code: 'e', Text: "e"}, {Code: 'x', Text: "x"}, {Code: tea.KeyEnter}} {
 		m.Update(msg)
 	}
 	if got := c.Result()[0]; got != "" {

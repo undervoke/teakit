@@ -16,7 +16,7 @@ func demoSelect(ctx context.Context) (string, error) {
 	s := &teakit.Select{
 		Title:   "How much memory?",
 		Options: []teakit.Option{{Label: "8GiB"}, {Label: "16GiB"}, {}}, // the input takes the last one's place
-		Hint:    "↑/↓ move · enter choose · shift+tab back · esc leave",
+		Hint:    "↑/↓ move · enter choose · esc back",
 		Input: &teakit.Input{
 			Placeholder: "another size",
 			Unit:        "GiB",

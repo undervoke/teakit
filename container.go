@@ -24,9 +24,10 @@ type Section struct {
 // with what its pages count: the values changed, or the options checked and
 // in all. On the tabs, left and right switch between them, down, space, and
 // enter go into the page, and up, esc, and backspace go out to the container
-// around. In a page, up on the first item goes to the tabs, as do esc and
-// backspace outside editing; down on the last item wraps around to the
-// outermost tabs. [ and ] step through every
+// around. In a page, left and right switch to the page of the tab before or
+// after, up on the first item goes to the tabs, as do esc and backspace
+// outside editing, and down on the last item wraps around to the outermost
+// tabs. [ and ] step through every
 // page from anywhere, opening tabs at any depth. One submission covers every
 // page: one that answers submits them all, as does Submit. Use it as a Step's
 // Screen, or as the page of another container's tab, where it shows as
@@ -55,11 +56,11 @@ type Tabs struct {
 
 // LeftTabs shows its tabs in a column of sections, left of a panel with the
 // active page. In the column, up and down move between the tabs, right,
-// space, and enter go into the page, and esc and backspace go out to the
-// container around, as up does from the first tab of a column inside one. In a page,
-// left goes to the column, and right takes nothing from a page that jumps
-// between groups. Otherwise it is like Tabs, whose page it can be. The column
-// gives way to a row of tabs on a terminal too small for it.
+// space, and enter go into the page, and left, esc, and backspace go out to
+// the container around, as up does from the first tab of a column inside one.
+// In a page, left goes to the column. Otherwise it is like Tabs, whose page
+// it can be. The column gives way to a row of tabs on a terminal too small
+// for it.
 type LeftTabs struct {
 	// Title is shown above the column; empty for none.
 	Title string
@@ -137,7 +138,6 @@ func (t *Tabs) resize(width int)                 { t.shelf().resize(width, true)
 func (t *Tabs) chrome() chrome                   { return t.shelf().chrome() }
 func (t *Tabs) items(width int, _ bool) paneRows { return t.shelf().items(width) }
 func (t *Tabs) edit(msg tea.Msg) tea.Cmd         { return t.shelf().edit(msg) }
-func (t *Tabs) typing() bool                     { return false }
 func (t *Tabs) entering() bool                   { return t.shelf().entering() }
 func (t *Tabs) loses() bool                      { return t.shelf().loses() }
 func (t *Tabs) land(last bool)                   { t.shelf().land(last) }
@@ -150,7 +150,6 @@ func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, t
 func (l *LeftTabs) chrome() chrome                   { return l.shelf().chrome() }
 func (l *LeftTabs) items(width int, _ bool) paneRows { return l.shelf().items(width) }
 func (l *LeftTabs) edit(msg tea.Msg) tea.Cmd         { return l.shelf().edit(msg) }
-func (l *LeftTabs) typing() bool                     { return false }
 func (l *LeftTabs) entering() bool                   { return l.shelf().entering() }
 func (l *LeftTabs) loses() bool                      { return l.shelf().loses() }
 func (l *LeftTabs) land(last bool)                   { l.shelf().land(last) }
@@ -356,13 +355,13 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 		}
 	}
 	if s.bar {
-		return s.pressBar(key, e, root)
+		return s.pressBar(key, root)
 	}
 	p := s.page()
 	if p == nil {
-		return s.pressSubmit(key, e, root)
+		return s.pressSubmit(key, root)
 	}
-	in := edges{level: true, back: e.back, up: !s.left, down: !s.left, left: s.left}
+	in := edges{level: true, up: !s.left, down: !s.left, left: s.left, tabs: !s.left}
 	var out outcome
 	var cmd tea.Cmd
 	if c, ok := p.(container); ok {
@@ -380,6 +379,12 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 	case outDown:
 		p.land(false)
 		return s.toTop(root), cmd
+	case outPrev:
+		s.turn(-1)
+		return kept, cmd
+	case outNext:
+		s.turn(1)
+		return kept, cmd
 	case answered:
 		return s.finish(root), cmd
 	}
@@ -421,18 +426,20 @@ func (s shelf) finish(root bool) outcome {
 	return kept
 }
 
-func (s shelf) pressBar(key string, e edges, root bool) (outcome, tea.Cmd) {
+func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 	n := s.entries()
 	switch {
 	case key == "esc" || key == "backspace" && !root:
 		return outEsc, nil
-	case key == "shift+tab" && e.back:
-		return outBack, nil
 	case n == 0:
 		return kept, nil
 	}
 	if s.left {
 		switch key {
+		case "left", "h":
+			if !root {
+				return outEsc, nil
+			}
 		case "up", "k":
 			if *s.active == 0 && !root {
 				return outUp, nil
@@ -468,6 +475,13 @@ func (s shelf) pressBar(key string, e edges, root bool) (outcome, tea.Cmd) {
 	return kept, nil
 }
 
+// turn shows the page of the tab dir from the active one, with the focus in it.
+func (s shelf) turn(dir int) {
+	n := s.entries()
+	*s.active = (*s.active + dir + n) % n
+	s.goIn()
+}
+
 // goIn moves the focus from the tabs into the active entry.
 func (s shelf) goIn() {
 	s.bar, s.pick = false, 0
@@ -494,14 +508,14 @@ func (s shelf) wrapUp() {
 }
 
 // pressSubmit handles a key on the rows of the submit tab.
-func (s shelf) pressSubmit(key string, e edges, root bool) (outcome, tea.Cmd) {
+func (s shelf) pressSubmit(key string, root bool) (outcome, tea.Cmd) {
 	switch key {
 	case "esc", "backspace":
 		s.bar = true
-	case "shift+tab":
-		if e.back {
-			return outBack, nil
-		}
+	case "left", "h":
+		s.turn(-1)
+	case "right", "l":
+		s.turn(1)
 	case "up", "k":
 		if s.pick == 0 {
 			s.bar = true

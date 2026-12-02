@@ -9,11 +9,13 @@ import (
 )
 
 // Choices is a list of rows that each hold one of their values, shown in a
-// column beside the labels. Up and down move between the rows, space and
-// right take the next value the row allows, left the one before, and enter
-// answers. Use it as a Step's Screen; after the step, Picked holds what was
-// picked and Result the values in effect. A changed value is shown in the
-// Warning role. Rows that do not fit the terminal scroll with the cursor.
+// column beside the labels. Up and down move between the rows, PgUp and PgDn
+// jump between groups or move a page without them, space takes the next value
+// the row allows, e edits a row with an edit function or does what space does
+// on another row, and enter answers. Use it as a Step's Screen; after the
+// step, Picked holds what was picked and Result the values in effect. A
+// changed value is shown in the Warning role. Rows that do not fit the
+// terminal scroll with the cursor.
 type Choices struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -67,7 +69,7 @@ type Choices struct {
 // prerequisites hold.
 type ChoiceRow struct {
 	Option
-	// Values are what space and right move through, in order.
+	// Values are what space moves through, in order.
 	Values []string
 	// Current is the value the row starts from; empty for its first value.
 	Current string
@@ -80,18 +82,18 @@ type ChoiceRow struct {
 	WhileOff string
 	// Cells are the columns between the label and the value.
 	Cells []string
-	// Edit, when set, takes a new value on space, from the value in effect, or
-	// reports false to leave it. Left and right move through Values, the texts
-	// the row started from, and those taken. It runs while the screen is up,
-	// so it must not use the terminal.
+	// Edit, when set, takes a new value on e, from the value in effect, or
+	// reports false to leave it. Space moves through Values, the texts the row
+	// started from, and those taken. It runs while the screen is up, so it
+	// must not use the terminal.
 	Edit func(value string) (string, bool)
 	// Format shows a value; nil shows it as it is, or a key row's key with the
 	// symbols of macOS. It runs on every change, so it may show what other rows
 	// hold.
 	Format func(value string) string
 	// Key makes the row hold a key combination, written as ParseKey writes it.
-	// Space enters another: on macOS in a window, which receives what a
-	// terminal cannot, and otherwise, or on Tab there, typed below the list.
+	// e enters another: on macOS in a window, which receives what a terminal
+	// cannot, and otherwise, or on Tab there, typed below the list.
 	// Its Values that are Off stand for no key, and the others for DefaultKey.
 	Key bool
 	// DefaultKey is the key of the row while it stands at one of its Values
@@ -128,7 +130,6 @@ func (c *Choices) start() {
 }
 
 func (c *Choices) resize(width int)           { c.width = width }
-func (c *Choices) typing() bool               { return false }
 func (c *Choices) entering() bool             { return c.entry != nil }
 func (c *Choices) land(last bool)             { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Choices) loses() bool                { return c.changes() > 0 }
@@ -236,9 +237,9 @@ func (c *Choices) allowed(i int, v string) bool {
 	return !c.withdrawn[i] && v == r.current()
 }
 
-// next returns the allowed value after the one in effect, or before it when
-// dir is -1, and false when the row has no other to take.
-func (c *Choices) next(i, dir int) (string, bool) {
+// next returns the allowed value after the one in effect, and false when the
+// row has no other to take.
+func (c *Choices) next(i int) (string, bool) {
 	values := c.values(i)
 	n := len(values)
 	at := slices.Index(values, c.value[i])
@@ -247,12 +248,9 @@ func (c *Choices) next(i, dir int) (string, bool) {
 		extra = 1
 	}
 	for k := 1; k < n+extra; k++ {
-		to := n - k
-		switch {
-		case at >= 0:
-			to = ((at+dir*k)%n + n) % n
-		case dir > 0:
-			to = k - 1
+		to := k - 1
+		if at >= 0 {
+			to = (at + k) % n
 		}
 		if c.allowed(i, values[to]) {
 			return values[to], true
@@ -283,7 +281,7 @@ func (c *Choices) stuck(i int) bool {
 	if r.edits() && len(c.missing[i]) == 0 {
 		return false
 	}
-	_, ok := c.next(i, 1)
+	_, ok := c.next(i)
 	return !ok
 }
 
@@ -324,18 +322,18 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 			delta = -1
 		}
 		c.Cursor = order[Move(slices.Index(order, c.Cursor), delta, len(order))]
+	case "pgup", "pgdown":
+		c.Cursor = c.tree().jump(c.Cursor, groupDirection(key), 1, pageSize(room()))
 	case "space":
-		return kept, c.change(1, c.Rows[c.Cursor].edits())
-	case "right", "l":
-		c.change(1, false)
-	case "left", "h":
-		c.change(-1, false)
+		c.change(false)
+	case "e":
+		return kept, c.change(c.Rows[c.Cursor].edits())
 	}
 	return kept, nil
 }
 
-// change moves the row at the cursor to its next value in dir, or edits it.
-func (c *Choices) change(dir int, edit bool) tea.Cmd {
+// change moves the row at the cursor to its next value, or edits it.
+func (c *Choices) change(edit bool) tea.Cmd {
 	i := c.Cursor
 	r := c.Rows[i]
 	if err := checkOrder(c.options()); err != nil {
@@ -357,7 +355,7 @@ func (c *Choices) change(dir int, edit bool) tea.Cmd {
 			return nil
 		}
 	default:
-		v, ok = c.next(i, dir)
+		v, ok = c.next(i)
 	}
 	if !ok {
 		if len(c.missing[i]) > 0 {

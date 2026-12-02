@@ -18,7 +18,7 @@ func demoDependencies(ctx context.Context) (string, error) {
 			{Label: "Cascade", Note: "also uncheck dependents"},
 			{Label: "Lock", Note: "refuse while still required"},
 		},
-		Hint: "↑/↓ move · enter choose · shift+tab back",
+		Hint: "↑/↓ move · enter choose · esc back",
 	}
 	if err := (&teakit.Step{Screen: mode, Back: true}).Run(ctx); err != nil {
 		return "", err
@@ -34,7 +34,7 @@ func demoDependencies(ctx context.Context) (string, error) {
 		Checked:          []bool{false, false, false, true},
 		Cursor:           2,
 		LockDependencies: mode.Cursor == 1,
-		Hint:             "space check · a all · n clear · enter continue · shift+tab back",
+		Hint:             "space check · a all · n clear · enter continue · esc back",
 	}
 	if err := (&teakit.Step{Screen: q, Back: true}).Run(ctx); err != nil {
 		return "", err

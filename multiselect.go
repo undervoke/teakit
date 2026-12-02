@@ -10,7 +10,8 @@ import (
 // MultiSelect is a question with numbered options, one per line, that takes
 // any number of them. Space checks or unchecks the option at the cursor, a
 // number only moves there, and enter answers. Use it as a Step's Screen;
-// after the step, Checked is the answer. Left and right jump between groups.
+// after the step, Checked is the answer. PgUp and PgDn jump between groups,
+// or move a page without them.
 // a checks every option that is not read-only, and n clears direct choices.
 // Options that do not fit the terminal scroll with the cursor.
 type MultiSelect struct {
@@ -20,7 +21,7 @@ type MultiSelect struct {
 	Options []Option
 	// After draws separators after the last option.
 	After []string
-	// JumpDepth is the depth Left/Right jump between; 0 means root groups.
+	// JumpDepth is the depth PgUp/PgDn jump between; 0 means root groups.
 	JumpDepth int
 	// Checked has one entry per option in input order, set in place.
 	Checked []bool
@@ -63,13 +64,12 @@ func (m *MultiSelect) start() {
 
 func (m *MultiSelect) resize(int)           {}
 func (m *MultiSelect) edit(tea.Msg) tea.Cmd { return nil }
-func (m *MultiSelect) typing() bool         { return false }
 func (m *MultiSelect) entering() bool       { return false }
 func (m *MultiSelect) loses() bool          { return false }
 
 func (m *MultiSelect) land(last bool) { m.Cursor = optionsTree(m.Options, false).end(last, m.Cursor) }
 
-func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
+func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
 	if out := paneEdge(key, e); out != kept {
 		return out, nil
@@ -80,9 +80,11 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome
 	if out := listEdge(key, e, slices.Index(tree.order, m.Cursor), len(tree.order)); out != kept {
 		return out, nil
 	}
-	if !e.left || groupDirection(key) == 0 {
-		tree.navigate(key, &m.Cursor, &m.typed, m.JumpDepth)
+	page := 0
+	if groupDirection(key) != 0 {
+		page = pageSize(room())
 	}
+	tree.navigate(key, &m.Cursor, &m.typed, m.JumpDepth, page)
 	switch {
 	case key == "enter" && m.accepted():
 		return answered, nil

@@ -18,7 +18,8 @@ import (
 // was changed and shuts it. Submitting checks every answer. A form of one
 // field keeps it open and has no Submit row: enter locks and submits it. Use
 // a form as a Step's Screen; after the step, each field holds its answer.
-// Left and right jump between field groups while the field is shut. Fields
+// Leaving a form whose answers changed asks first. PgUp and PgDn jump between
+// field groups, or move a page without them, while the field is shut. Fields
 // that do not fit the terminal scroll with the cursor.
 type Form struct {
 	// Title is shown above the fields; empty for none.
@@ -28,14 +29,15 @@ type Form struct {
 	Fields []FormField
 	// After draws separators at the end, after Submit if present.
 	After []string
-	// JumpDepth is the depth Left/Right jump between; 0 means root groups.
+	// JumpDepth is the depth PgUp/PgDn jump between; 0 means root groups.
 	JumpDepth int
 	Hint      string
 	// OpenHint replaces Hint while a field is open.
 	OpenHint string
 
-	at   int // the field at the cursor, or len(Fields) for the Submit row
-	open bool
+	at      int // the field at the cursor, or len(Fields) for the Submit row
+	open    bool
+	answers []string // each field's answer when the form was shown
 }
 
 // FormField places a field in a form. Before draws separators before the
@@ -65,6 +67,8 @@ type Field interface {
 	undo()
 	// accepted checks the answer and keeps why it was rejected.
 	accepted() bool
+	// held returns the answer as it stands, to tell whether it changed.
+	held() string
 	// draw returns the field's rows and which of them the cursor is on.
 	draw(width int, state fieldState) (rows []string, cursor int)
 }
@@ -83,7 +87,6 @@ func (f *Form) single() bool { return len(f.Fields) == 1 }
 // editing reports whether esc undoes the open field's change.
 func (f *Form) editing() bool { return f.open && !f.single() }
 
-func (f *Form) typing() bool   { return f.single() }
 func (f *Form) entering() bool { return f.open }
 
 func (f *Form) land(last bool) {
@@ -92,12 +95,20 @@ func (f *Form) land(last bool) {
 	}
 }
 
-func (f *Form) loses() bool { return true }
+func (f *Form) loses() bool {
+	for i, item := range f.Fields {
+		if item.Field.held() != f.answers[i] {
+			return true
+		}
+	}
+	return false
+}
 
 func (f *Form) start() {
-	f.at, f.open = f.tree().order[0], false
+	f.at, f.open, f.answers = f.tree().order[0], false, nil
 	for _, item := range f.Fields {
 		item.Field.start()
+		f.answers = append(f.answers, item.Field.held())
 	}
 	if f.single() {
 		f.enter()
@@ -145,12 +156,8 @@ func (f *Form) moveBy(delta int) {
 	f.move(order[min(max(pos+delta, 0), len(order)-1)])
 }
 
-func (f *Form) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
+func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
-	choosing := false
-	if f.open && f.at < len(f.Fields) {
-		_, choosing = f.Fields[f.at].Field.(*SelectField)
-	}
 	switch {
 	case key == "backspace" && e.level && !f.entering():
 		return outEsc, nil
@@ -158,17 +165,21 @@ func (f *Form) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.C
 		if !f.editing() {
 			return outEsc, nil
 		}
-	case key == "shift+tab":
-		if e.back && f.at == f.tree().order[0] {
-			return outBack, nil
-		}
 	case key == "up" && e.up && !f.open && f.at == f.tree().order[0]:
 		return outUp, nil
-	case (key == "left" || key == "right") && e.left && (!f.open || choosing):
-		if key == "left" {
-			return outLeft, nil
+	case (key == "left" || key == "right") && !f.open:
+		if out := paneEdge(key, e); out != kept {
+			return out, nil
 		}
 		return kept, nil
+	case (key == "pgup" || key == "pgdown") && !f.open:
+		// A field takes at least its title, its answer, and the row between.
+		f.move(f.tree().jump(f.at, groupDirection(key), f.JumpDepth, pageSize(room())/3))
+		return kept, nil
+	case (key == "pgup" || key == "pgdown") && f.at < len(f.Fields):
+		if s, ok := f.Fields[f.at].Field.(*SelectField); ok {
+			s.page = pageSize(room())
+		}
 	}
 	submitted, cmd := f.update(msg)
 	if submitted {
@@ -196,8 +207,6 @@ func (f *Form) update(msg tea.Msg) (bool, tea.Cmd) {
 		f.moveBy(-1)
 	case "down", "tab":
 		f.moveBy(1)
-	case "left", "right":
-		f.move(f.tree().jump(f.at, groupDirection(key), f.JumpDepth))
 	case "enter":
 		if f.at == len(f.Fields) {
 			return f.submit(), nil
@@ -391,6 +400,8 @@ func (f *InputField) lock() bool { return f.check() }
 
 func (f *InputField) accepted() bool { return f.check() }
 
+func (f *InputField) held() string { return f.Value }
+
 func (f *InputField) draw(width int, state fieldState) ([]string, int) {
 	rows := drawField(f.Title, "", width, state)
 	cursor := 0
@@ -421,8 +432,9 @@ func (f *InputField) answer() string {
 
 // SelectField is a Form's field that takes one of its numbered options. A
 // number also locks its option; with more than nine options, a digit waits for
-// a second digit or enter. Left and right jump between root groups. Choice
-// is the index in Options, even when groups change their display order.
+// a second digit or enter. PgUp and PgDn jump between root groups, or move a
+// page without them. Choice is the index in Options, even when groups change
+// their display order.
 // A read-only option can keep an existing answer but cannot replace it.
 type SelectField struct {
 	Title   string
@@ -436,6 +448,7 @@ type SelectField struct {
 
 	at      int    // the option at the cursor while the field is open
 	digit   string // the first digit of a two-digit option number
+	page    int    // how many options PgUp and PgDn move past without groups
 	invalid string
 	refusal string
 }
@@ -464,7 +477,7 @@ func (f *SelectField) update(msg tea.Msg) (bool, tea.Cmd) {
 		return false, nil
 	}
 	f.refusal = ""
-	return optionsTree(f.Options, false).navigate(m.String(), &f.at, &f.digit, 1), nil
+	return optionsTree(f.Options, false).navigate(m.String(), &f.at, &f.digit, 1, f.page), nil
 }
 
 func (f *SelectField) lock() bool {
@@ -482,6 +495,8 @@ func (f *SelectField) lock() bool {
 	f.Choice, f.invalid, f.refusal = f.at, "", ""
 	return true
 }
+
+func (f *SelectField) held() string { return strconv.Itoa(f.Choice) }
 
 func (f *SelectField) accepted() bool {
 	if i := f.Choice; i < 0 || i < len(f.Options) && f.Options[i].Excluded {

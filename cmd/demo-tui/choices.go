@@ -25,7 +25,7 @@ func demoChoices(ctx context.Context) (string, error) {
 			{Option: teakit.Option{Label: "Sleep rules", Group: power}, Values: []string{"custom", "laptop", "server"}, Current: "custom"},
 			{Option: teakit.Option{Label: "Firewall", Group: network, ReadOnly: "managed by your organization"}, Values: []string{"on"}, Current: "on"},
 		},
-		Hint: "↑/↓ move · ←/→ value · space next · enter review · shift+tab back · esc leave",
+		Hint: "↑/↓ move · space next · enter review · esc back",
 	}
 	c.Confirm = func() (teakit.Confirmation, error) {
 		return teakit.Confirmation{

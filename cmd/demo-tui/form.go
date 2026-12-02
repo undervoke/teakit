@@ -60,7 +60,7 @@ func demoForm(ctx context.Context) (string, error) {
 	f := &teakit.Form{
 		Title:    "Add a runner",
 		Fields:   []teakit.FormField{{Field: name}, {Field: image}, {Field: disk}, {Field: fallback}},
-		Hint:     "↑/↓ move · enter open or submit · shift+tab back · esc leave",
+		Hint:     "↑/↓ move · enter open or submit · esc back",
 		OpenHint: "enter lock · esc undo",
 	}
 	if err := (&teakit.Step{Screen: f, Back: true}).Run(ctx); err != nil {

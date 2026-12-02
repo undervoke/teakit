@@ -19,7 +19,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 
 | teakit fixes | Each tool supplies |
 |---|---|
-| The key meanings below | Keys it adds to cancel, such as `q`, and keys of its own |
+| The key meanings below | Keys of its own |
 | The leave question's answers, highlighted option, and default view | When to ask (always, or only with unsaved changes), the question's wording, and its layout, styles, and key hints in the tool |
 | A diff's layout, file after file, as a screen to read (`Diff`) and as text to print | The diff's content, how the user chooses what goes into it, and what going on from it does |
 | Questions with numbered options that take one option (`Select`) or any number of them (`MultiSelect`), forms (`Form`) of text and single-choice fields, all of which scroll on a short terminal; cancellable waits; and text wrapping | What its screens show, and which answers it accepts |
@@ -43,36 +43,36 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | Up/Down in a form | Move between the fields and the Submit row, stopping at both ends; inside an open select field, move between its options |
 | Up/Down, k/j in a diff | Scroll it one row |
 | PgUp/PgDn, Home/End, g/G in a diff | Scroll it a page; to its top or bottom |
-| Left/Right in a diff | Go to the file before or after |
-| Left/Right in a select, multi-select, or form | Jump to the first item in the previous or next group at the chosen depth. An open select field jumps between its own root groups. In a select's input or an open text field, move within the text |
-| Left/Right, h/l in a value list | Take the previous or next value the row allows |
+| Left/Right in a diff | Go to the file before or after; in a page in tabs, switch tabs instead |
+| PgUp/PgDn in a select, multi-select, value list, or form | Jump to the first item in the previous or next group at the chosen depth; without one there, move a page, stopping at the ends. An open select field jumps between its own root groups |
+| Left/Right in a select's input or an open text field | Move within the text |
 | Enter | Choose the highlighted option, or answer a multi-select with the checked ones and a value list with its values, unless two rows hold the same key, after its confirmation if the tool asks for one |
 | Enter in a form | Open the field at the cursor; lock an open field's answer and open the next field; submit from the Submit row. A form of one field stays open, and Enter locks and submits it |
 | Enter in a diff | Go on to what the tool does next, such as applying it. A held key does not |
 | Typing, or a number, in a form | Open the text field, or the select field, at the cursor; the number also locks its option |
 | Space | Check or uncheck the option at the cursor of a multi-select. Checking adds prerequisites; unchecking a required option cascades or is refused in lock mode |
-| Space in a value list | Take the next value the row allows, edit a row with an edit function, or enter a key for a key row |
+| Space in a value list | Take the next value the row allows, on an edit or key row too |
+| e in a value list | Edit a row with an edit function, or enter a key for a key row; on another row, the same as Space |
 | While a key is typed | Enter takes it, Esc stops typing, and Backspace deletes; letters and [ ] are text. While the window is up, keys in the terminal do nothing but Esc, which gives up on it |
 | a / n in a multi-select | Check every option that is not read-only / clear direct choices, keeping automatic ones |
 | A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. The number of a select's input, and any number in a multi-select, moves there instead |
-| Esc on a choice screen or in a diff | Leave, asking first when the tool says leaving needs confirmation |
-| Esc in a value list | Leave, asking first when a value has changed or the tool says leaving needs confirmation |
-| On a submit confirmation | Up/Down scroll the list, Left/Right choose Submit or Back, and Enter or Space runs the chosen one; a held key does not. Esc, Backspace, and Shift+Tab return to the rows as they were |
-| Esc in a form | Undo the open field's change and close it; with none open, ask the leave question |
-| Esc in a select's input or a form of one field | Return to the previous screen; with none, the same as on a choice screen or in a form |
-| Esc on the leave question | Confirm leaving immediately |
+| Esc, or q/Q where a letter is not typed | Return to the previous screen, or leave where there is none. Either asks first when the screen's own changes would be lost, as in a changed value list or form; leaving also asks when the tool says it loses something |
+| On a submit confirmation | Up/Down scroll the list, Left/Right choose Submit or Back, and Enter or Space runs the chosen one; a held key does not. Esc and Backspace return to the rows as they were |
+| Esc in a form | Undo the open field's change and close it; with none open, or in a form of one field, the same as on any screen |
+| Esc, or q/Q unless the tool gives them an answer, on the leave question | Confirm leaving immediately |
 | Esc during a wait | Cancel the wait; the tool decides what follows |
 | Tab | In a form, move to the next field; from an open field, the same as Enter |
-| Shift+Tab | Return to the previous screen; in a form, move to the previous field until the first |
-| Left/Right, h/l on tabs | Switch to the tab before or after, wrapping around |
+| Shift+Tab | The reverse of Tab: in a form, move to the previous field, stopping at the first |
+| Left/Right, h/l on tabs, or in a page in tabs | Switch to the tab before or after, wrapping around; from a page, the focus stays in the pages |
 | Down, Space, or Enter on tabs; Right, Space, or Enter in a column of tabs | Go into the active tab's page, or its sub-tabs |
 | Up/Down, k/j in a column of tabs | Move between its tabs, wrapping around. A column inside a container goes out past its first tab, and wraps around to the outermost tabs past its last |
-| Up on tabs; Esc or Backspace on tabs or in a column of tabs | Go out to the container around. On the outermost tabs, Up wraps around to the last row, Esc leaves as on a choice screen, and Backspace does nothing |
+| Up on tabs; Esc or Backspace on tabs or in a column of tabs | Go out to the container around. On the outermost tabs, Up wraps around to the last row, Esc does what it does on any screen, and Backspace does nothing |
 | Up on the first item of a page in tabs; Down on its last | Go to the tabs above; wrap around to the outermost tabs |
-| Left, h in a page beside a column of tabs | Go to the column. Right does not jump between groups there |
+| Left, h in a page beside a column of tabs | Go to the column |
+| Left, h in a column of tabs inside a container | Go out to the container around, as Esc does; in the outermost column it does nothing |
 | Esc or Backspace in a container's page | Go out to its tabs. In an open form field, Backspace keeps its editing behavior |
 | [ / ] | Step to the page before or after, through tabs at any depth; a column inside a container counts as one |
-| Space or Enter on Submit or Cancel of a submit tab, or on the submit item of a column | Submit every page, after the confirmation if the tool asks for one; Cancel leaves as Esc does on the outermost tabs |
+| Space or Enter on Submit or Cancel of a submit tab, or on the submit item of a column | Submit every page, after the confirmation if the tool asks for one; Cancel does what Esc does on the outermost tabs |
 | Ctrl+C | Leave at once from any screen, including during a wait and, on the alternate screen, between screens |
 
 The leave question starts on the option to stay, so Enter keeps the user where they were.

@@ -32,21 +32,37 @@ type pane interface {
 	// allotted rows only for keys that need them.
 	press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd)
 	edit(tea.Msg) tea.Cmd
-	// typing reports that Esc goes back when a previous screen exists.
-	typing() bool
 	// entering reports that printable keys go into text.
 	entering() bool
-	// loses reports that leaving needs confirmation, even without Unsaved.
+	// loses reports that leaving the pane loses changes made in it, so
+	// leaving it asks first.
 	loses() bool
+}
+
+// typed reports that a letter goes into text in p, as it does on a form's
+// shut text field, which typing opens, so q and Q do not go out as Esc does.
+func typed(p pane) bool {
+	switch p := p.(type) {
+	case *Form:
+		if p.at < len(p.Fields) {
+			if _, text := p.Fields[p.at].Field.(*InputField); text {
+				return true
+			}
+		}
+	case container:
+		s := p.shelf()
+		return !s.bar && s.review == nil && s.page() != nil && typed(s.page())
+	}
+	return p.entering()
 }
 
 // edges are the ways out of a pane that what holds it offers.
 type edges struct {
 	level bool // backspace returns to the containing tabs
-	back  bool // shift+tab returns to the previous screen
 	up    bool // up on the first item goes to the tabs above
 	down  bool // down on the last item goes to the outermost tabs
-	left  bool // left goes to the column of tabs on the left; nothing jumps
+	left  bool // left goes to the column of tabs on the left
+	tabs  bool // left and right switch to the tab before or after
 }
 
 type outcome int
@@ -55,10 +71,11 @@ const (
 	kept outcome = iota
 	answered
 	outEsc
-	outBack
 	outUp
 	outDown
 	outLeft
+	outPrev   // the tab before
+	outNext   // the tab after
 	outCancel // leave, as from the Cancel of a submit tab
 )
 
@@ -67,10 +84,12 @@ func paneEdge(key string, e edges) outcome {
 	switch {
 	case key == "esc" || key == "backspace" && e.level:
 		return outEsc
-	case key == "shift+tab" && e.back:
-		return outBack
 	case (key == "left" || key == "h") && e.left:
 		return outLeft
+	case (key == "left" || key == "h") && e.tabs:
+		return outPrev
+	case (key == "right" || key == "l") && e.tabs:
+		return outNext
 	}
 	return kept
 }

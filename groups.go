@@ -143,10 +143,12 @@ func (t groupTree) pick(key string, cursor *int, typed *string) bool {
 	return numbered
 }
 
-func (t groupTree) navigate(key string, cursor *int, typed *string, depth int) bool {
+// navigate moves the cursor for a key, as pick does, or jumps for PgUp and
+// PgDn, where page is how many items a page holds.
+func (t groupTree) navigate(key string, cursor *int, typed *string, depth, page int) bool {
 	if dir := groupDirection(key); dir != 0 {
 		*typed = ""
-		*cursor = t.jump(*cursor, dir, depth)
+		*cursor = t.jump(*cursor, dir, depth, page)
 		return false
 	}
 	return t.pick(key, cursor, typed)
@@ -154,15 +156,17 @@ func (t groupTree) navigate(key string, cursor *int, typed *string, depth int) b
 
 func groupDirection(key string) int {
 	switch key {
-	case "left":
+	case "pgup":
 		return -1
-	case "right":
+	case "pgdown":
 		return 1
 	}
 	return 0
 }
 
-func (t groupTree) jump(item, dir, depth int) int {
+// jump returns the first item of the group before or after item's at depth.
+// Without such a group, it moves page items instead, stopping at the ends.
+func (t groupTree) jump(item, dir, depth, page int) int {
 	pos := slices.Index(t.order, item)
 	if pos < 0 {
 		return item
@@ -184,8 +188,12 @@ func (t groupTree) jump(item, dir, depth int) int {
 			return t.order[i]
 		}
 	}
-	return item
+	return t.order[min(max(pos+dir*max(page, 1), 0), len(t.order)-1)]
 }
+
+// pageSize is how many one-row items a page of room rows moves past, keeping
+// the rows that count the items above and below.
+func pageSize(room int) int { return max(room-2, 1) }
 
 type listView struct {
 	groupTree

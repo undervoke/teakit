@@ -11,8 +11,8 @@ import (
 
 // Confirmation lists the rows that change before the values are submitted.
 // Left and right choose between Submit and Back, and enter or space runs the
-// chosen one. Up and down scroll the list; esc, backspace, and shift+tab go
-// back to the rows as they were.
+// chosen one. Up and down scroll the list; esc and backspace go back to the
+// rows as they were.
 type Confirmation struct {
 	Title string
 	// Note, when set, returns text below a row of a page, or "" for none. A
@@ -40,7 +40,7 @@ type reviewPage struct {
 // the confirmation.
 func (v *review) press(msg tea.KeyPressMsg, width int, room func() int) (submit, closed bool) {
 	switch msg.String() {
-	case "esc", "backspace", "shift+tab":
+	case "esc", "backspace":
 		return false, true
 	case "up", "k":
 		v.top = max(v.top-1, 0)

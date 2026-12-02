@@ -22,7 +22,7 @@ func demoDiff(ctx context.Context) (string, error) {
 			}
 			return nil
 		},
-		Hint: "space check · enter review · shift+tab back · esc leave",
+		Hint: "space check · enter review · esc back",
 	}
 	for _, e := range diffExamples {
 		pick.Options = append(pick.Options, teakit.Option{Label: e.name})
@@ -41,7 +41,7 @@ func demoDiff(ctx context.Context) (string, error) {
 		review := &teakit.Diff{
 			Title: "Review the update",
 			Files: files,
-			Hint:  "↑/↓ scroll · ←/→ file · enter apply · shift+tab back · esc leave",
+			Hint:  "↑/↓ scroll · ←/→ file · enter apply · esc back",
 		}
 		err := (&teakit.Step{Screen: review, Back: true}).Run(ctx)
 		if !errors.Is(err, teakit.ErrBack) {

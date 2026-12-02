@@ -44,7 +44,7 @@ func demoKeys(ctx context.Context) (string, error) {
 			}
 			return "", nil
 		},
-		Hint:    "↑/↓ move · space enter a key · ←/→ off or default · enter save · esc leave",
+		Hint:    "↑/↓ move · e enter a key · space off or default · enter save · esc back",
 		KeyHint: "enter take · esc stop",
 	}
 	if err := (&teakit.Step{Screen: c, Back: true}).Run(ctx); err != nil {
@@ -60,7 +60,7 @@ func demoKeys(ctx context.Context) (string, error) {
 func demoKeyBinding(ctx context.Context) (string, error) {
 	k := &teakit.KeyBinding{
 		Title:   "Which key opens the terminal?",
-		Hint:    "space enter another · enter save · esc leave",
+		Hint:    "e enter another · enter save · esc back",
 		KeyHint: "enter take · esc stop",
 	}
 	if err := (&teakit.Step{Screen: k, Back: true}).Run(ctx); err != nil {

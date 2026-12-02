@@ -11,9 +11,10 @@ import (
 
 // Select is a question with numbered options, one per line, that takes one of
 // them. Use it as a Step's Screen; Cursor is the index in Options, even when
-// groups change their display order. Left and right jump between groups unless
-// the cursor is on the input. Read-only options can be focused but not
-// picked. Options that do not fit the terminal scroll with the cursor.
+// groups change their display order. PgUp and PgDn jump between groups, or
+// move a page without them, unless the cursor is on the input. Read-only
+// options can be focused but not picked. Options that do not fit the terminal
+// scroll with the cursor.
 type Select struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -21,7 +22,7 @@ type Select struct {
 	Options []Option
 	// After draws separators after the last option.
 	After []string
-	// JumpDepth is the depth Left/Right jump between; 0 means root groups.
+	// JumpDepth is the depth PgUp/PgDn jump between; 0 means root groups.
 	JumpDepth int
 	Cursor    int
 	Hint      string
@@ -78,7 +79,7 @@ func (s *Select) focusInput() {
 func (s *Select) typeKey(m tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch m.String() {
 	case "up", "down":
-		s.choose(m.String())
+		s.choose(m.String(), 0)
 		return false, nil
 	case "enter":
 		return s.Input.check(), nil
@@ -93,7 +94,7 @@ func (s *Select) edit(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (s *Select) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
+func (s *Select) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
 	if out := paneEdge(key, e); out != kept {
 		return out, nil
@@ -106,7 +107,11 @@ func (s *Select) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea
 		}
 		return kept, cmd
 	}
-	if s.choose(key) {
+	page := 0
+	if groupDirection(key) != 0 {
+		page = pageSize(room())
+	}
+	if s.choose(key, page) {
 		return answered, nil
 	}
 	return kept, nil
@@ -114,11 +119,12 @@ func (s *Select) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea
 
 // choose moves the cursor or picks an option, and reports whether one was
 // picked. A number picks its option at once, unless moveKey waits for its
-// second digit or it is the input's, which moves there for typing.
-func (s *Select) choose(key string) bool {
+// second digit or it is the input's, which moves there for typing. page is
+// how many options PgUp and PgDn move past without groups.
+func (s *Select) choose(key string, page int) bool {
 	tree := optionsTree(s.Options, s.Input != nil)
 	s.Cursor = tree.visibleFocus(s.Cursor)
-	numbered := tree.navigate(key, &s.Cursor, &s.typed, s.JumpDepth)
+	numbered := tree.navigate(key, &s.Cursor, &s.typed, s.JumpDepth, page)
 	s.focusInput()
 	if len(tree.order) == 0 || key != "enter" && (!numbered || s.typing()) {
 		return false
