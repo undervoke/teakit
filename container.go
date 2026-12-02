@@ -1,6 +1,7 @@
 package teakit
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -44,8 +45,15 @@ type Tabs struct {
 	Submit string
 	// Confirm, when set, runs on submission. Its error refuses the values,
 	// shown until the next key; otherwise its Confirmation lists the rows of
-	// every Choices page that change, under the labels of their tabs.
+	// every Choices page that change, under the labels of their tabs. The
+	// submit tab shows it in place, above Submit, which then submits at once.
 	Confirm func() (Confirmation, error)
+	// Review, when set, takes Confirm's place on the submit tab: it runs in
+	// the background while the tab is shown, with a context that ends when
+	// the tab is left, and Submit waits for it. Its result stays until a
+	// value changes. A page that answers without Confirm opens the submit
+	// tab.
+	Review func(ctx context.Context) (Confirmation, error)
 	// Active is the tab shown, set in place; len(Tabs) is the submit tab.
 	Active int
 	// Hint is shown while the tabs have the focus, and in a page without one.
@@ -82,8 +90,10 @@ type LeftTabs struct {
 	// Submit, when set, labels a last item of the column that submits every
 	// page.
 	Submit string
-	// Confirm is as in Tabs.
+	// Confirm and Review are as in Tabs, with the submit item's panel in
+	// place of the submit tab.
 	Confirm func() (Confirmation, error)
+	Review  func(ctx context.Context) (Confirmation, error)
 	// Active is the tab shown, set in place, counted through the sections in
 	// order; the count of all tabs is the Submit item.
 	Active int
@@ -106,6 +116,7 @@ type deck struct {
 	review  *review
 	hidden  []bool // the tabs that a search hides
 	find    finder
+	preview *preview // the confirmation of the submit entry
 }
 
 // shelf is what a Tabs and a LeftTabs have in common.
@@ -124,6 +135,7 @@ type shelf struct {
 	active  *int
 	search  string // the placeholder of a search box; empty for none
 	seek    string // the hint while the search box has the focus
+	examine func(context.Context) (Confirmation, error)
 }
 
 type container interface {
@@ -133,12 +145,12 @@ type container interface {
 
 func (t *Tabs) shelf() shelf {
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: t.Tabs,
-		submit: t.Submit, confirm: t.Confirm, active: &t.Active, search: t.Search, seek: t.SearchHint}
+		submit: t.Submit, confirm: t.Confirm, examine: t.Review, active: &t.Active, search: t.Search, seek: t.SearchHint}
 }
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
-		submit: l.Submit, confirm: l.Confirm, active: &l.Active, search: l.Search, seek: l.SearchHint}
+		submit: l.Submit, confirm: l.Confirm, examine: l.Review, active: &l.Active, search: l.Search, seek: l.SearchHint}
 	for k, section := range l.Sections {
 		s.heads = append(s.heads, section.Label)
 		for _, tab := range section.Tabs {
@@ -160,6 +172,8 @@ func (t *Tabs) land(last bool)                   { t.shelf().land(last) }
 func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	return t.shelf().pressRoot(msg, e, room)
 }
+func (t *Tabs) begin() tea.Cmd { return t.shelf().refresh() }
+func (t *Tabs) stop()          { t.shelf().stopPreview() }
 
 func (l *LeftTabs) start()                           { l.shelf().start() }
 func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, true) }
@@ -172,17 +186,23 @@ func (l *LeftTabs) land(last bool)                   { l.shelf().land(last) }
 func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	return l.shelf().pressRoot(msg, e, room)
 }
+func (l *LeftTabs) begin() tea.Cmd { return l.shelf().refresh() }
+func (l *LeftTabs) stop()          { l.shelf().stopPreview() }
 
 // pressRoot and editRoot are press and edit for the outermost container,
-// which narrows the rows below after each key and edit. A container inside
-// another is reached through its shelf, never through these.
+// which narrows the rows below after each key and edit, and keeps the
+// preview of the submit entry current. A container inside another is
+// reached through its shelf, never through these.
 func (s shelf) pressRoot(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	out, cmd := s.press(msg, e, room, true)
 	s.filter(nil)
-	return out, cmd
+	return out, tea.Batch(cmd, s.refresh())
 }
 
 func (s shelf) editRoot(msg tea.Msg) tea.Cmd {
+	if cmd, ok := s.settlePreview(msg); ok {
+		return cmd
+	}
 	cmd := s.edit(msg)
 	s.filter(nil)
 	return cmd
@@ -236,7 +256,7 @@ func (s shelf) start() {
 	}
 	// The submit item of a column has no page to go into.
 	s.bar = s.left && s.page() == nil
-	s.find = finder{}
+	s.find, s.preview = finder{}, nil
 	if s.search != "" {
 		s.find.query = Input{Placeholder: s.search}
 		s.find.query.start()
@@ -411,7 +431,7 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 	}
 	p := s.page()
 	if p == nil {
-		return s.pressSubmit(key, root)
+		return s.pressSubmit(key, root, room)
 	}
 	in := edges{level: true, up: !s.left, down: !s.left, left: s.left, tabs: !s.left}
 	var out outcome
@@ -479,7 +499,17 @@ func (s shelf) finish(root bool) outcome {
 		c.Cursor, c.message = i, message{Error, text}
 		return kept
 	}
-	if s.confirm == nil {
+	switch {
+	case s.page() == nil && s.preview != nil:
+		// The submit entry shows its confirmation in place.
+		if !s.submitted() {
+			return kept
+		}
+		return answered
+	case s.confirm == nil && s.examine != nil && s.submit != "":
+		*s.active, s.bar, s.pick = len(s.tabs), s.left, 0
+		return kept
+	case s.confirm == nil:
 		return answered
 	}
 	conf, err := s.confirm()
@@ -586,8 +616,12 @@ func (s shelf) wrapUp() {
 }
 
 // pressSubmit handles a key on the rows of the submit tab.
-func (s shelf) pressSubmit(key string, root bool) (outcome, tea.Cmd) {
+func (s shelf) pressSubmit(key string, root bool, room func() int) (outcome, tea.Cmd) {
 	switch key {
+	case "pgup", "pgdown":
+		if p := s.preview; p != nil {
+			p.top = max(p.top+groupDirection(key)*pageSize(room()), 0)
+		}
 	case "esc", "backspace":
 		s.bar = true
 	case "left", "h":

@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/undervoke/teakit"
 )
@@ -48,8 +49,15 @@ func demoContainers(ctx context.Context) (string, error) {
 		Submit:     "Apply",
 		Search:     "Search settings…",
 		SearchHint: "type to narrow · enter rows · ↓ tabs · esc clear",
-		Confirm: func() (teakit.Confirmation, error) {
-			return teakit.Confirmation{Title: "Save workspace settings?", Hint: "←/→ choose · enter run · esc/backspace back"}, nil
+		// Review stands for a slow check, such as a dry run, that the submit
+		// tab runs in the background.
+		Review: func(ctx context.Context) (teakit.Confirmation, error) {
+			select {
+			case <-time.After(time.Second):
+				return teakit.Confirmation{Title: "Save workspace settings?"}, nil
+			case <-ctx.Done():
+				return teakit.Confirmation{}, ctx.Err()
+			}
 		},
 		Hint: "←/→ tab · ↓ in · ↑ search · / search · [ ] page · esc back",
 	}

@@ -130,6 +130,9 @@ func (m *StepModel) ask(back bool) {
 
 func (m *StepModel) end(result error) tea.Cmd {
 	m.result, m.done = result, true
+	if s, ok := m.s.Screen.(interface{ stop() }); ok {
+		s.stop()
+	}
 	return nil
 }
 

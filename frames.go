@@ -190,21 +190,7 @@ func (l *layout) fit(width, room int) bool {
 func (s shelf) block(width, room int, focus bool) frame {
 	p := s.page()
 	if p == nil {
-		var rows []string
-		if !s.left {
-			for k, label := range []string{"Submit", "Cancel"} {
-				if focus && s.pick == k {
-					rows = append(rows, Focus.Render("❯ "+label))
-				} else {
-					rows = append(rows, "  "+label)
-				}
-			}
-		}
-		if room >= 0 && room < len(rows) {
-			from := min(s.pick, len(rows)-room)
-			rows = rows[from : from+room]
-		}
-		return frame{items: paneRows{all: rows}, room: len(rows)}
+		return s.submitBlock(width, room, focus)
 	}
 	if room == 0 {
 		return frame{}
