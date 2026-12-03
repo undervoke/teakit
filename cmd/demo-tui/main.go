@@ -35,6 +35,8 @@ var targets = []target{
 	{"Dependencies", "check prerequisites and try cascade or lock", demoDependencies, dependenciesSource},
 	{"Choices", "set a value per row and confirm the changes", demoChoices, choicesSource},
 	{"Containers", "move through tabs, sub-tabs, and a column of tabs", demoContainers, containersSource},
+	{"Lanes", "pick related options side by side, narrowing one another", func(ctx context.Context) (string, error) { return demoLanes(ctx, "") }, lanesSource},
+	{"LanesSubmit", "the same lanes, answered from a Submit row", func(ctx context.Context) (string, error) { return demoLanes(ctx, "Add profile") }, lanesSource},
 	{"Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
 	{"KeyBinding", "enter one key combination", demoKeyBinding, keysSource},
 	{"Groups", "jump through nested options", demoGroups, groupsSource},

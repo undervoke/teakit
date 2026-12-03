@@ -26,6 +26,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | Nested group order, pinned headers, and separators for choices and form fields | Group labels and membership, item input order, jump depth, and separator wording |
 | Option notes, read-only rows, rows the cursor passes over, and checkbox prerequisite closure | Notes, reasons, which rows the cursor passes over, prerequisites, and whether removal cascades or is locked |
 | Containers that show those screens one at a time: tabs (`Tabs`), sub-tabs, and columns of tabs (`LeftTabs`) nested in any order, frames that give way to rows of tabs on a small terminal, counts in tab labels, search boxes that narrow the rows and tabs below, a submit tab that shows the changes in place while a review runs in the background, and one submission and confirmation over every page | The pages, their labels and sections, which container holds which, which containers search and their placeholders, keywords, the submit label, the confirmation, and the review |
+| Lists side by side that each take one pick (`Lanes`): a search box in a lane, picks that narrow the other lanes and are undone once no longer offered, a value typed as it is, and one lane at a time on a narrow terminal | The lanes and their options, which lanes search and their placeholders, how a pick narrows the other lanes, whether a typed value is taken, and whether a Submit row answers |
 | Rows that each hold one of their values (`Choices`): rows turned off with their prerequisites, changed values in color, aligned columns, rows that lead to another row, and a confirmation that lists each change before and after | The values, which of them leave a row off, edit and format functions, cells, column headers and alignment, where each link leads, what a change sets in other rows, and the confirmation's wording, notes, and refusal |
 | Key combinations as macOS knows them (`Key`, `ParseKey`, `DecodeKey`, `FormatKey`), entered for a value row (`ChoiceRow.Key`) or alone (`KeyBinding`): pressed in a window on macOS, which receives Globe, Command, and system hotkeys, or typed below the list elsewhere, over SSH, or on Tab there; modifiers that keep a key from typing a character; and rows that hold the same key, marked and refused on submission | Each row's default key and scope, the check that refuses a key or warns about it, and the wording around it |
 | An input, in a select or a form: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
@@ -39,7 +40,7 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 
 | Key | Meaning |
 |---|---|
-| Up/Down, k/j | Move between options or rows, wrapping around at both ends. Only Up/Down in a select's input |
+| Up/Down, k/j | Move between options or rows, wrapping around at both ends. Only Up/Down in a select's input and in lanes |
 | Up/Down in a form | Move between the fields and the Submit row, stopping at both ends; inside an open select field, move between its options |
 | Up/Down, k/j in a diff | Scroll it one row |
 | PgUp/PgDn, Home/End, g/G in a diff | Scroll it a page; to its top or bottom |
@@ -69,6 +70,12 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | Up on tabs; Esc or Backspace on tabs or in a column of tabs | Go out to the container around. On the outermost tabs, Up wraps around to the last row, Esc does what it does on any screen, and Backspace does nothing. Up on tabs, or on the first tab of a column, with a search box above goes to the box instead |
 | / outside text | Open the nearest search box above the focus. Down from tabs stops at the box of the sub-tabs it goes into |
 | In a search box | Typing narrows the rows below and Backspace deletes. Enter goes to the rows, Down to the tabs below the box, and Up to the container around, all keeping the query. Esc clears the query and returns to where the box opened from |
+| Left/Right, Tab/Shift+Tab in lanes | Move between the lanes, around the ends and through a Submit row; each lane keeps where its focus was |
+| Enter in a lane | Pick the option at the cursor and go to the lane on the right. The pick that leaves every lane picked answers, or goes to the Submit row |
+| Space in a lane | Pick the option at the cursor, or undo its pick, and stay |
+| Backspace in a lane | Go to the lane on the left |
+| Up/Down in a lane with a search box | Pass through the box above the options, around the ends; / goes to the box |
+| In a lane's search box | Typing narrows the options and Backspace deletes. Enter and Down go to the first option, Up to the last, and Esc clears the query, or without one does what it does on any screen |
 | Up on the first item of a page in tabs; Down on its last | Go to the tabs above; wrap around to the outermost tabs |
 | Left, h in a page beside a column of tabs | Go to the column |
 | Left, h in a column of tabs inside a container | Go out to the container around, as Esc does; in the outermost column it does nothing |

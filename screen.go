@@ -6,7 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Screen is what a Step shows: a *Select, a *KeyBinding, or a Page.
+// Screen is what a Step shows: a *Select, a *Lanes, a *KeyBinding, or a Page.
 type Screen interface {
 	pane
 }
