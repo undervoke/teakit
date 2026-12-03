@@ -21,30 +21,41 @@ import (
 	"github.com/undervoke/teakit"
 )
 
-// target is what a demo shows, the demo, and the file the demo is in.
+// target is what a demo shows, the demo, the file the demo is in, and the
+// kind of demo it is, under which the list shows it.
 type target struct {
+	kind   *teakit.Group
 	name   string
 	about  string
 	demo   func(context.Context) (string, error)
 	source string
 }
 
+// Each demo shows an input element, a layout that holds them, or what a tool
+// shows besides.
+var (
+	inputs  = &teakit.Group{Label: "Input elements"}
+	layouts = &teakit.Group{Label: "Layouts and containers"}
+	display = &teakit.Group{Label: "Display and feedback"}
+	kinds   = []*teakit.Group{inputs, layouts, display}
+)
+
 var targets = []target{
-	{"Select", "pick one", demoSelect, selectSource},
-	{"MultiSelect", "pick any number", demoMultiSelect, multiSelectSource},
-	{"Dependencies", "check prerequisites and try cascade or lock", demoDependencies, dependenciesSource},
-	{"Choices", "set a value per row and confirm the changes", demoChoices, choicesSource},
-	{"Containers", "move through tabs, sub-tabs, and a column of tabs", demoContainers, containersSource},
-	{"Lanes", "pick related options side by side, narrowing one another", func(ctx context.Context) (string, error) { return demoLanes(ctx, "") }, lanesSource},
-	{"LanesSubmit", "the same lanes, answered from a Submit row", func(ctx context.Context) (string, error) { return demoLanes(ctx, "Add profile") }, lanesSource},
-	{"Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
-	{"KeyBinding", "enter one key combination", demoKeyBinding, keysSource},
-	{"Groups", "jump through nested options", demoGroups, groupsSource},
-	{"Form", "fill in several fields", demoForm, formSource},
-	{"Wait", "show work in progress", demoWait, waitSource},
-	{"Leave", "ask before leaving", demoLeave, leaveSource},
-	{"Diff", "review changes", demoDiff, diffSource},
-	{"Styles", "see what each role looks like", demoStyles, stylesSource},
+	{inputs, "Select", "pick one", demoSelect, selectSource},
+	{inputs, "MultiSelect", "pick any number", demoMultiSelect, multiSelectSource},
+	{inputs, "Dependencies", "check prerequisites and try cascade or lock", demoDependencies, dependenciesSource},
+	{inputs, "Choices", "set a value per row and confirm the changes", demoChoices, choicesSource},
+	{inputs, "Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
+	{inputs, "KeyBinding", "enter one key combination", demoKeyBinding, keysSource},
+	{inputs, "Form", "fill in several fields", demoForm, formSource},
+	{inputs, "Leave", "ask before leaving", demoLeave, leaveSource},
+	{layouts, "Groups", "jump through nested options", demoGroups, groupsSource},
+	{layouts, "Containers", "move through tabs, sub-tabs, and a column of tabs", demoContainers, containersSource},
+	{layouts, "Lanes", "pick related options side by side, narrowing one another", func(ctx context.Context) (string, error) { return demoLanes(ctx, "") }, lanesSource},
+	{layouts, "LanesSubmit", "the same lanes, answered from a Submit row", func(ctx context.Context) (string, error) { return demoLanes(ctx, "Add profile") }, lanesSource},
+	{display, "Wait", "show work in progress", demoWait, waitSource},
+	{display, "Diff", "review changes", demoDiff, diffSource},
+	{display, "Styles", "see what each role looks like", demoStyles, stylesSource},
 }
 
 // altScreen names the alternate screen in the list and as an argument.
@@ -112,7 +123,7 @@ func browseAlt(ctx context.Context) error {
 func newList(leave string) *teakit.Select {
 	list := &teakit.Select{Title: "teakit components", Hint: "↑/↓ move · enter try · " + leave}
 	for _, t := range targets {
-		list.Options = append(list.Options, teakit.Option{Label: row(t.name, t.about)})
+		list.Options = append(list.Options, teakit.Option{Label: row(t.name, t.about), Group: t.kind})
 	}
 	return list
 }
@@ -195,9 +206,13 @@ func (t target) code() string {
 
 func usage(w io.Writer) {
 	fmt.Fprintln(w, "usage: demo-tui [target] [altscreen]")
-	fmt.Fprintln(w)
-	for _, t := range targets {
-		fmt.Fprintln(w, row(strings.ToLower(t.name), t.about))
+	for _, kind := range kinds {
+		fmt.Fprintf(w, "\n%s\n", kind.Label)
+		for _, t := range targets {
+			if t.kind == kind {
+				fmt.Fprintln(w, "  "+row(strings.ToLower(t.name), t.about))
+			}
+		}
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, row(strings.ToLower(altScreen), "run on the alternate screen"))
