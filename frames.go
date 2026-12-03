@@ -220,7 +220,7 @@ func (l layout) draw() []string {
 		}
 		if v.find > 0 {
 			var box []string
-			for _, row := range v.findLines(v.width - v.indent) {
+			for _, row := range v.shelf.find.lines(v.width - v.indent) {
 				box = append(box, spaces(v.indent)+row)
 			}
 			block = append(box, block...)

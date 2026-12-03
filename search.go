@@ -9,12 +9,18 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// finder is the state of a container's search box.
-type finder struct {
+// searchBox is a box whose query narrows the rows of a list as it is typed.
+type searchBox struct {
 	query   Input
-	open    bool   // the box has the focus
-	matches int    // the rows that the queries down to the box let through
-	from    []spot // the focus on the active path when the box opened
+	open    bool // the box has the focus
+	matches int  // the rows that the query lets through
+}
+
+// finder is the state of a container's search box, whose matches count the
+// rows that the queries down to the box let through.
+type finder struct {
+	searchBox
+	from []spot // the focus on the active path when the box opened
 }
 
 // spot is where a container on the active path had the focus.
@@ -125,7 +131,7 @@ func reach(p Page, qs []query) (n int, stays bool) {
 func (s shelf) filter(outer []query) {
 	qs := outer
 	if s.search != "" {
-		if terms := strings.Fields(fold(s.find.query.Value)); len(terms) > 0 {
+		if terms := s.find.terms(); len(terms) > 0 {
 			qs = append(slices.Clone(outer), query{terms: terms})
 		}
 	}
@@ -203,8 +209,7 @@ func (s shelf) showFind() {
 		s.find.from[k] = spot{*level.active, level.bar}
 		level.bar = false
 	}
-	s.find.open = true
-	s.find.query.text.Focus()
+	s.find.focus()
 }
 
 // pressFind handles a key in s's search box: enter goes to the rows, down to
@@ -224,9 +229,7 @@ func (s shelf) pressFind(msg tea.KeyPressMsg, root bool) (outcome, tea.Cmd) {
 			return outUp, nil
 		}
 	case "esc":
-		s.find.query.text.SetValue("")
-		s.find.query.Value = ""
-		s.find.query.fit()
+		s.find.clear()
 		s.shutFind()
 		level := s
 		for _, at := range s.find.from {
@@ -241,35 +244,76 @@ func (s shelf) pressFind(msg tea.KeyPressMsg, root bool) (outcome, tea.Cmd) {
 			level = inner
 		}
 	default:
-		return kept, s.find.query.edit(msg)
+		return kept, s.find.edit(msg)
 	}
 	return kept, nil
 }
 
-func (s shelf) shutFind() {
-	s.find.open = false
-	s.find.query.text.Blur()
+func (s shelf) shutFind() { s.find.blur() }
+
+func (b *searchBox) start(placeholder string) {
+	*b = searchBox{query: Input{Placeholder: placeholder}}
+	b.query.start()
 }
 
-// findLines draws s's search box cells wide: the query, or the placeholder,
-// and while the box has the focus or a query, how many rows it lets through.
-func (s shelf) findLines(cells int) []string {
-	b := lightBox
-	if s.find.open {
-		b = heavyBox
+// terms returns the words of the query, folded.
+func (b *searchBox) terms() []string { return strings.Fields(fold(b.query.Value)) }
+
+func (b *searchBox) focus() {
+	b.open = true
+	b.query.text.Focus()
+}
+
+func (b *searchBox) blur() {
+	b.open = false
+	b.query.text.Blur()
+}
+
+func (b *searchBox) clear() {
+	b.query.text.SetValue("")
+	b.query.Value = ""
+	b.query.fit()
+}
+
+func (b *searchBox) edit(msg tea.Msg) tea.Cmd { return b.query.edit(msg) }
+
+// lines draws the box cells wide: the query, or the placeholder, and while
+// the box has the focus or a query, how many rows it lets through, where
+// that leaves room for the text.
+func (b *searchBox) lines(cells int) []string {
+	bx := lightBox
+	if b.open {
+		bx = heavyBox
 	}
 	inner := cells - 4
-	row := "⌕  " + s.find.query.view()
-	if s.find.open || s.find.query.Value != "" {
-		count := fmt.Sprintf("%d matches", s.find.matches)
-		if s.find.matches == 1 {
+	text := inner - 3 // after the magnifier
+	count := ""
+	if b.open || b.query.Value != "" {
+		count = fmt.Sprintf("%d matches", b.matches)
+		if b.matches == 1 {
 			count = "1 match"
 		}
+		shown := b.query.Value
+		if shown == "" {
+			shown = b.query.Placeholder
+		}
+		if text-ansi.StringWidth(count)-1 <= ansi.StringWidth(shown) {
+			count = ""
+		}
+	}
+	if count != "" {
+		text -= ansi.StringWidth(count) + 1
+	}
+	// The cursor takes a cell past the end of the text.
+	b.query.room = max(text-1, 1)
+	b.query.fit()
+	row := "⌕  " + b.query.view()
+	if count != "" {
 		row = padTo(row, inner-ansi.StringWidth(count)-1) + " " + Muted.Render(count)
 	}
 	return []string{
-		b.tl + b.rule(cells-2) + b.tr,
-		b.v + " " + padTo(row, inner) + " " + b.v,
-		b.bl + b.rule(cells-2) + b.br,
+		bx.tl + bx.rule(cells-2) + bx.tr,
+		bx.v + " " + padTo(row, inner) + " " + bx.v,
+		bx.bl + bx.rule(cells-2) + bx.br,
 	}
 }

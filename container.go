@@ -258,8 +258,7 @@ func (s shelf) start() {
 	s.bar = s.left && s.page() == nil
 	s.find, s.preview = finder{}, nil
 	if s.search != "" {
-		s.find.query = Input{Placeholder: s.search}
-		s.find.query.start()
+		s.find.start(s.search)
 	}
 	s.filter(nil)
 	s.shareKeys()
@@ -373,7 +372,7 @@ func (s shelf) entering() bool {
 
 func (s shelf) edit(msg tea.Msg) tea.Cmd {
 	if s.find.open {
-		return s.find.query.edit(msg)
+		return s.find.edit(msg)
 	}
 	if s.bar || s.page() == nil {
 		return nil
