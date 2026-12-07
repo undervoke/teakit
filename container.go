@@ -675,8 +675,19 @@ func (s shelf) step(dir int) {
 			level = inner
 		}
 	}
-	if path = s.path(); focus >= 0 {
+	path = s.path()
+	switch {
+	case focus >= 0:
 		path[min(focus, len(path)-1)].bar = true
+	default:
+		// Focus that was on the rows goes to the innermost column on the
+		// path, so a page beside a column opens at its left edge.
+		for k := len(path) - 1; k >= 0; k-- {
+			if path[k].left {
+				path[k].bar = true
+				break
+			}
+		}
 	}
 	if last := path[len(path)-1]; last.left && last.page() == nil {
 		last.bar = true

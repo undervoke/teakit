@@ -80,7 +80,7 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | Left, h in a page beside a column of tabs | Go to the column |
 | Left, h in a column of tabs inside a container | Go out to the container around, as Esc does; in the outermost column it does nothing |
 | Esc or Backspace in a container's page | Go out to its tabs. In an open form field, Backspace keeps its editing behavior |
-| [ / ] | Step to the page before or after, through tabs at any depth; a column inside a container counts as one |
+| [ / ] | Step to the page before or after, through tabs at any depth; a column inside a container counts as one. From the rows, the focus goes to the column beside the page, if there is one |
 | Space or Enter on Submit or Cancel of a submit tab, or on the submit item of a column | Submit every page at once: a confirmation the tool asks for shows in place above, and Submit waits for a review that runs in the background. Cancel does what Esc does on the outermost tabs |
 | PgUp/PgDn on Submit or Cancel of a submit tab | Scroll the changes shown above a page |
 | Ctrl+C | Leave at once from any screen, including during a wait and, on the alternate screen, between screens |
