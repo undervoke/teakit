@@ -2,21 +2,40 @@ package teakit
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // keyEntry is a key being entered for a row: typed below the list, or
-// pressed in a window while one is open.
+// pressed in a window while one is open. An added key follows the keys in
+// keep.
 type keyEntry struct {
 	row    int
 	text   string
 	window *keyWindow
+	keep   []string
+}
+
+// keyMenu is what e offers on a row that may hold more than one key: to
+// change its keys, add one, or remove one.
+type keyMenu struct {
+	row     int
+	at      int
+	actions []keyAction
+}
+
+// keyAction is a choice of keyMenu: change or add, or else the key to
+// remove.
+type keyAction struct {
+	label, kind, key string
 }
 
 // keyBoard holds the pages whose rows compete for their keys.
@@ -33,36 +52,164 @@ type keyRow struct {
 
 func (r ChoiceRow) edits() bool { return r.Edit != nil || r.Key }
 
+func (r ChoiceRow) maxKeys() int { return max(r.MaxKeys, 1) }
+
+// holds returns the keys of v as ParseKey writes them, and whether key row i
+// can hold them: up to its MaxKeys keys that can be entered, none twice.
+func (c *Choices) holds(i int, v string) ([]string, bool) {
+	r := c.Rows[i]
+	keys := splitKeys(v)
+	if !r.Key || len(keys) > r.maxKeys() {
+		return nil, false
+	}
+	for k, text := range keys {
+		key, err := ParseKey(text)
+		if err != nil || usable(key) != nil || slices.Contains(keys[:k], key.Value) {
+			return nil, false
+		}
+		keys[k] = key.Value
+	}
+	return keys, true
+}
+
 // fixed returns the first value of row i that is Off, and the first that
 // stands for its default; either may be empty.
 func (c *Choices) fixed(i int) (off, fixed string) {
 	for _, v := range c.Rows[i].Values {
 		if c.isOff(i, v) {
 			off = cmp.Or(off, v)
-		} else {
+		} else if _, own := c.holds(i, v); !own {
 			fixed = cmp.Or(fixed, v)
 		}
 	}
 	return off, fixed
 }
 
-// enter starts entering a key for row i: in a window where one opens, or
-// typed below the list.
-func (c *Choices) enter(i int) tea.Cmd {
-	c.entry = &keyEntry{row: i}
+// choose offers what e can do on key row i, or enters a key at once when
+// changing is all it can do. Change comes first, so enter at once changes.
+func (c *Choices) choose(i int) tea.Cmd {
+	keys, _, _ := c.held(i)
+	m := &keyMenu{row: i, actions: []keyAction{{label: "Change", kind: "change"}}}
+	if len(keys) > 0 && len(keys) < c.Rows[i].maxKeys() {
+		m.actions = append(m.actions, keyAction{label: "Add key", kind: "add"})
+	}
+	if len(keys) > 1 {
+		for _, k := range keys {
+			m.actions = append(m.actions, keyAction{label: "Remove " + FormatKey(k), key: k})
+		}
+	}
+	if len(m.actions) == 1 {
+		return c.enter(i, nil)
+	}
+	c.menu = m
+	return nil
+}
+
+// pressMenu handles a key while the choices of e are up: left and right move
+// between them, enter takes one, a digit takes its own, and esc gives up.
+func (c *Choices) pressMenu(msg tea.KeyPressMsg) tea.Cmd {
+	m := c.menu
+	key := msg.String()
+	pick := -1
+	switch key {
+	case "left":
+		m.at = max(m.at-1, 0)
+	case "right":
+		m.at = min(m.at+1, len(m.actions)-1)
+	case "enter":
+		pick = m.at
+	case "esc":
+		c.menu = nil
+	default:
+		if n, err := strconv.Atoi(key); err == nil && n >= 1 && n <= len(m.actions) {
+			pick = n - 1
+		}
+	}
+	if pick < 0 {
+		return nil
+	}
+	c.menu = nil
+	keys, _, _ := c.held(m.row)
+	switch a := m.actions[pick]; a.kind {
+	case "change":
+		return c.enter(m.row, nil)
+	case "add":
+		return c.enter(m.row, keys)
+	default:
+		c.take(m.row, strings.Join(slices.DeleteFunc(keys, func(k string) bool { return k == a.key }), keySeparator), "")
+	}
+	return nil
+}
+
+// lines draws the choices in cells: in a box, or on one line where the box
+// does not fit. < and > stand for the choices left out.
+func (m *keyMenu) lines(cells int) []string {
+	if row, ok := m.fit(cells - 4); ok {
+		b := lightBox
+		w := ansi.StringWidth(row)
+		return []string{"  " + b.tl + b.rule(w+2) + b.tr, "  " + b.v + " " + row + " " + b.v, "  " + b.bl + b.rule(w+2) + b.br}
+	}
+	row, _ := m.fit(cells)
+	return []string{"  " + clip(row, cells)}
+}
+
+// fit draws the choices from the first one on that fit in cells with the
+// current one, and reports whether the current one fits at all.
+func (m *keyMenu) fit(cells int) (string, bool) {
+	n := len(m.actions)
+	var row string
+	for first := 0; first <= m.at; first++ {
+		for last := n - 1; last >= m.at; last-- {
+			var parts []string
+			for k := first; k <= last; k++ {
+				label := "  " + m.actions[k].label
+				if k == m.at {
+					label = Focus.Render("❯ " + m.actions[k].label)
+				}
+				parts = append(parts, label)
+			}
+			row = strings.Join(parts, " ")
+			if first > 0 {
+				row = Muted.Render("<") + row
+			}
+			if last < n-1 {
+				row += " " + Muted.Render(">")
+			}
+			if ansi.StringWidth(row) <= cells {
+				return row, true
+			}
+		}
+	}
+	return row, false
+}
+
+// enter starts entering a key for row i, after the keys in keep: in a window
+// where one opens, or typed below the list.
+func (c *Choices) enter(i int, keep []string) tea.Cmd {
+	c.entry = &keyEntry{row: i, keep: keep}
 	if c.noWindow || !windowUsable() {
 		return nil
 	}
 	title := cmp.Or(c.keyTitle, c.label(i))
 	off, fixed := c.fixed(i)
+	prompt := "Press the new key in the window."
+	if keep != nil {
+		// An added key goes with the others, so there is no value to take.
+		off, fixed, prompt = "", "", "Press the key to add in the window."
+	}
 	w, err := openWindow(title, off, fixed)
 	if err != nil {
 		c.noWindow = true
 		return nil
 	}
 	c.entry.window = w
-	c.message = message{Muted, "Press the new key in the window."}
+	c.message = message{Muted, prompt}
 	return w.read
+}
+
+// joined returns the keys of the entry with k after them.
+func (e *keyEntry) joined(k Key) string {
+	return strings.Join(append(slices.Clone(e.keep), k.Value), keySeparator)
 }
 
 // pressEntry handles a key while one is entered. Only Enter, Esc, and
@@ -99,8 +246,9 @@ func (c *Choices) pressEntry(msg tea.KeyPressMsg) {
 // typed takes the text typed for the entry's row: one of its values as it
 // is, or a key it can hold.
 func (c *Choices) typed() {
-	i, text := c.entry.row, c.entry.text
-	if text != "" && slices.Contains(c.Rows[i].Values, text) {
+	e := c.entry
+	i, text := e.row, e.text
+	if text != "" && e.keep == nil && slices.Contains(c.Rows[i].Values, text) {
 		c.entry = nil
 		c.take(i, text, "")
 		return
@@ -115,13 +263,17 @@ func (c *Choices) typed() {
 		return
 	}
 	c.entry = nil
-	c.take(i, k.Value, warning)
+	c.take(i, e.joined(k), warning)
 }
 
-// admit reports whether row i can hold key k, with the check's warning.
+// admit reports whether the entry's row can hold key k, with the check's
+// warning.
 func (c *Choices) admit(i int, k Key) (string, error) {
 	if err := usable(k); err != nil {
 		return "", err
+	}
+	if slices.Contains(c.entry.keep, k.Value) {
+		return "", errors.New(FormatKey(k.Value) + " is already on this row.")
 	}
 	if c.CheckKey == nil {
 		return "", nil
@@ -154,10 +306,12 @@ func (c *Choices) heard(m windowLine) tea.Cmd {
 			return w.read
 		}
 		w.reply(true, FormatKey(k.Value))
+		value := c.entry.joined(k)
 		c.entry, c.message = nil, message{}
-		c.take(i, k.Value, warning)
+		c.take(i, value, warning)
 		return w.wait
 	}
+	keep := c.entry.keep
 	c.entry, c.message = nil, message{}
 	off, fixed := c.fixed(i)
 	switch word {
@@ -166,7 +320,7 @@ func (c *Choices) heard(m windowLine) tea.Cmd {
 	case "default":
 		c.take(i, fixed, "")
 	case "type":
-		c.entry = &keyEntry{row: i}
+		c.entry = &keyEntry{row: i, keep: keep}
 	}
 	return w.wait
 }
@@ -183,25 +337,39 @@ func (c *Choices) field() string {
 	return "Key: " + e.text + "_"
 }
 
-// held returns the key in effect on row i, and whether the row holds it
-// itself rather than through a value that stands for its default.
-func (c *Choices) held(i int) (key string, own, ok bool) {
+// held returns the keys in effect on row i, and whether the row holds them
+// itself rather than through one of its Values.
+func (c *Choices) held(i int) (keys []string, own, ok bool) {
 	r := c.Rows[i]
 	if r.Excluded || !r.Key && r.DefaultKey == "" {
-		return "", false, false
+		return nil, false, false
 	}
 	v := c.value[i]
 	if slices.Contains(r.Values, v) {
-		k, err := ParseKey(r.DefaultKey)
-		if c.isOff(i, v) || err != nil {
-			return "", false, false
+		if c.isOff(i, v) {
+			return nil, false, false
 		}
-		return k.Value, false, true
+		if keys, ok := c.holds(i, v); ok {
+			return keys, false, true
+		}
+		k, err := ParseKey(r.DefaultKey)
+		if err != nil {
+			return nil, false, false
+		}
+		return []string{k.Value}, false, true
 	}
-	if k, err := ParseKey(v); r.Key && err == nil {
-		return k.Value, true, true
+	if !r.Key {
+		return nil, false, false
 	}
-	return "", false, false
+	keys = splitKeys(v)
+	for n, text := range keys {
+		k, err := ParseKey(text)
+		if err != nil {
+			return nil, false, false
+		}
+		keys[n] = k.Value
+	}
+	return keys, true, true
 }
 
 // findClashes marks the rows that hold the same key, on this page alone or
@@ -223,23 +391,31 @@ func (b *keyBoard) find() {
 	}
 	seen := map[string][]holder{}
 	for _, c := range b.pages {
-		c.clash = make([][]keyRow, len(c.Rows))
+		c.clash, c.clashKey = make([][]keyRow, len(c.Rows)), make([]string, len(c.Rows))
+	}
+	mark := func(a, o keyRow, key string) {
+		if !slices.Contains(a.c.clash[a.i], o) {
+			a.c.clash[a.i] = append(a.c.clash[a.i], o)
+		}
+		a.c.clashKey[a.i] = cmp.Or(a.c.clashKey[a.i], key)
 	}
 	for _, c := range b.pages {
 		for i, r := range c.Rows {
-			key, own, ok := c.held(i)
+			keys, own, ok := c.held(i)
 			if !ok {
 				continue
 			}
-			tag := key + " " + r.KeyScope
 			at := keyRow{c, i}
-			for _, h := range seen[tag] {
-				if own || h.own {
-					c.clash[i] = append(c.clash[i], h.at)
-					h.at.c.clash[h.at.i] = append(h.at.c.clash[h.at.i], at)
+			for _, key := range keys {
+				tag := key + " " + r.KeyScope
+				for _, h := range seen[tag] {
+					if own || h.own {
+						mark(at, h.at, key)
+						mark(h.at, at, key)
+					}
 				}
+				seen[tag] = append(seen[tag], holder{at, own})
 			}
-			seen[tag] = append(seen[tag], holder{at, own})
 		}
 	}
 }
@@ -263,8 +439,7 @@ func clashing(pages []*Choices) (*Choices, int, string) {
 	for _, c := range pages {
 		for i := range c.Rows {
 			if len(c.clash[i]) > 0 {
-				key, _, _ := c.held(i)
-				return c, i, fmt.Sprintf("%s and %s have the same key, %s.", c.label(i), c.keyNames(i), FormatKey(key))
+				return c, i, fmt.Sprintf("%s and %s have the same key, %s.", c.label(i), c.keyNames(i), FormatKey(c.clashKey[i]))
 			}
 		}
 	}

@@ -35,6 +35,10 @@ func demoKeys(ctx context.Context) (string, error) {
 			shortcut("Browser", "ctrl+option+b"),
 			shortcut("Notes", "ctrl+option+n"),
 			{Option: teakit.Option{Label: "Dictation", Note: "its own scope"}, Key: true, Current: "f5", KeyScope: "voice"},
+			{
+				Option: teakit.Option{Label: "Switch windows"}, Key: true, MaxKeys: 2, Current: "cmd+grave | ctrl+tab",
+				Detail: []teakit.DetailLine{{Label: "works in", Marks: []string{"all", "web"}}},
+			},
 			{Option: teakit.Option{Label: "Spotlight", Note: "macOS keeps this key", Unfocusable: true}, Values: []string{"system"}, Cells: []string{teakit.FormatKey("cmd+space")}},
 		},
 		CheckKey: func(key teakit.Key, row int) (string, error) {
@@ -46,8 +50,20 @@ func demoKeys(ctx context.Context) (string, error) {
 			}
 			return "", nil
 		},
-		Hint:    "↑/↓ move · e enter a key · space off or default · enter save · esc back",
-		KeyHint: "enter take · esc stop",
+		Hint:     "↑/↓ move · e enter a key · space off or default · enter save · esc back",
+		KeyHint:  "enter take · esc stop",
+		MenuHint: "←/→ choose · enter take · esc stop",
+	}
+	// Keys that macOS keeps for itself show in red.
+	c.OnChange = func(int) {
+		for i := range c.Rows {
+			c.Rows[i].ValueErrors = nil
+			for k, key := range strings.Split(c.Result()[i], " | ") {
+				if key == "cmd+space" {
+					c.Rows[i].ValueErrors = append(c.Rows[i].ValueErrors, k)
+				}
+			}
+		}
 	}
 	if err := (&teakit.Step{Screen: c, Back: true}).Run(ctx); err != nil {
 		return "", err

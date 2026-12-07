@@ -1,6 +1,7 @@
 package teakit
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -52,6 +53,8 @@ type Choices struct {
 	Hint     string
 	// KeyHint replaces Hint while a key is typed.
 	KeyHint string
+	// MenuHint replaces Hint while e offers the choices of a row of keys.
+	MenuHint string
 
 	kept      [][]string // what an edit row moves through besides Values
 	value     []string   // the values in effect
@@ -61,9 +64,11 @@ type Choices struct {
 	message   message
 	review    *review // the confirmation while it is up
 	entry     *keyEntry
+	menu      *keyMenu   // the choices of e on a row of keys while they are up
 	noWindow  bool       // a window did not open, so keys are typed
 	keys      *keyBoard  // the pages whose rows compete for keys; nil for this one alone
 	clash     [][]keyRow // the rows that hold the same key as each row
+	clashKey  []string   // the first key each row shares
 	hidden    []bool     // the rows a search hides; nil for none
 	keyTitle  string     // the window's title in place of the row's label
 }
@@ -101,12 +106,18 @@ type ChoiceRow struct {
 	// Key makes the row hold a key combination, written as ParseKey writes it.
 	// e enters another: on macOS in a window, which receives what a terminal
 	// cannot, and otherwise, or on Tab there, typed below the list.
-	// Its Values that are Off stand for no key, and the others for DefaultKey.
+	// Its Values that are Off stand for no key, those it could hold as its
+	// keys, such as ctrl+b, hold them, and the others stand for DefaultKey.
 	Key bool
+	// MaxKeys is how many keys a key row may hold; 0 means one. Its keys are
+	// joined with " | " and shown separated by ", ". With more than one, e
+	// first offers, in a box below the row, to change the keys, add one while
+	// there is room, or remove one.
+	MaxKeys int
 	// DefaultKey is the key of the row while it stands at one of its Values
-	// that is not Off. A row with one competes for its key as a key row does:
-	// two rows that hold the same key are marked, and refused on submission,
-	// unless both stand at their default.
+	// that stands for it. A row with one competes for its keys as a key row
+	// does: two rows that hold the same key are marked, and refused on
+	// submission, unless both stand at one of their Values.
 	DefaultKey string
 	// KeyScope sets the rows that compete: only those of the same scope.
 	KeyScope string
@@ -147,7 +158,7 @@ func (r ChoiceRow) current() string {
 }
 
 func (c *Choices) start() {
-	c.message, c.review, c.entry, c.keys = message{}, nil, nil, nil
+	c.message, c.review, c.entry, c.menu, c.keys = message{}, nil, nil, nil, nil
 	for i := len(c.Picked); i < len(c.Rows); i++ {
 		c.Picked = append(c.Picked, c.Rows[i].current())
 	}
@@ -164,7 +175,7 @@ func (c *Choices) start() {
 }
 
 func (c *Choices) resize(width int)           { c.width = width }
-func (c *Choices) entering() bool             { return c.entry != nil }
+func (c *Choices) entering() bool             { return c.entry != nil || c.menu != nil }
 func (c *Choices) land(last bool)             { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Choices) loses() bool                { return c.changes() > 0 }
 func (c *Choices) options() []Option          { return optionsOf(c.Rows) }
@@ -294,14 +305,14 @@ func (c *Choices) next(i int) (string, bool) {
 	return "", false
 }
 
-// keep adds text to what edit row i moves through. A key row keeps only a
-// key it can hold.
+// keep adds text to what edit row i moves through. A key row keeps only
+// keys it can hold.
 func (c *Choices) keep(i int, text string) {
 	r := c.Rows[i]
 	if slices.Contains(r.Values, text) || slices.Contains(c.kept[i], text) {
 		return
 	}
-	if k, err := ParseKey(text); r.Key && (err != nil || usable(k) != nil) {
+	if _, ok := c.holds(i, text); r.Key && !ok {
 		return
 	}
 	c.kept[i] = append(c.kept[i], text)
@@ -338,6 +349,9 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 	if c.entry != nil {
 		c.pressEntry(msg)
 		return kept, nil
+	}
+	if c.menu != nil {
+		return kept, c.pressMenu(msg)
 	}
 	if out := paneEdge(key, e); out != kept {
 		return out, nil
@@ -406,7 +420,7 @@ func (c *Choices) change(edit bool) tea.Cmd {
 	switch {
 	case edit && len(c.missing[i]) > 0:
 	case edit && r.Key:
-		return c.enter(i)
+		return c.choose(i)
 	case edit:
 		if v, ok = r.Edit(c.value[i]); !ok {
 			return nil
@@ -501,6 +515,9 @@ func (c *Choices) submit() outcome {
 func (c *Choices) chrome() chrome {
 	if v := c.review; v != nil {
 		return chrome{title: v.Title, hint: v.Hint, keepEmpty: true}
+	}
+	if c.menu != nil {
+		return chrome{title: c.Title, body: c.Body, hint: cmp.Or(c.MenuHint, c.Hint), message: c.message, keepEmpty: true}
 	}
 	if c.entry != nil {
 		hint := c.Hint
@@ -618,8 +635,10 @@ func (c *Choices) layout(width int, t groupTree) choiceLayout {
 			values = max(values, ansi.StringWidth(c.show(i, v)))
 		}
 		if r.Key {
-			// The widest key is five modifiers with Space.
-			values = max(values, ansi.StringWidth(FormatKey("fn+ctrl+option+shift+cmd+space")))
+			// The widest key is five modifiers with Space, and keys are
+			// separated by ", ".
+			key := ansi.StringWidth(FormatKey("fn+ctrl+option+shift+cmd+space"))
+			values = max(values, (key+2)*r.maxKeys()-2)
 		}
 	}
 	l.headed = l.headed && len(c.Columns) > 0
@@ -805,8 +824,11 @@ func (c *Choices) marked(i int) string {
 }
 
 // below draws what goes below row i while it has the focus, indented by pad,
-// in room cells: its Detail.
+// in room cells: the choices of e while they are up, or else its Detail.
 func (c *Choices) below(i int, l choiceLayout, pad, room int) []string {
+	if m := c.menu; m != nil && m.row == i {
+		return m.lines(room - 2)
+	}
 	r := c.Rows[i]
 	if len(r.Detail) == 0 {
 		return nil

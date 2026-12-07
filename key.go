@@ -198,8 +198,22 @@ func DecodeKey(code, flags int) (Key, error) {
 }
 
 // FormatKey shows a key as written, or modifiers alone, with the symbols of
-// macOS, such as ⌃⌥F5; other text stays as it is.
+// macOS, such as ⌃⌥F5; other text stays as it is. Keys joined with " | "
+// show separated by ", ".
 func FormatKey(text string) string {
+	keys := splitKeys(text)
+	for k, key := range keys {
+		keys[k] = formatKey(key)
+	}
+	return strings.Join(keys, ", ")
+}
+
+// splitKeys returns the keys joined in text with " | ".
+func splitKeys(text string) []string { return strings.Split(text, keySeparator) }
+
+const keySeparator = " | "
+
+func formatKey(text string) string {
 	flags, rest := 0, text
 	for rest != "" {
 		part, after, more := strings.Cut(rest, "+")

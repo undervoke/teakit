@@ -41,7 +41,7 @@ func (k *KeyBinding) begin() tea.Cmd {
 	if k.c.value[0] != "" {
 		return nil
 	}
-	return k.c.enter(0)
+	return k.c.enter(0, nil)
 }
 
 func (k *KeyBinding) resize(width int)                     { k.c.resize(width) }
