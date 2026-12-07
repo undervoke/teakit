@@ -36,6 +36,8 @@ type Step struct {
 	Leave LeaveConfig
 	// Head is shown above the screen; nil for nothing.
 	Head func(width int) string
+	// Width is the most columns the step draws on a wider terminal; 0 for 100.
+	Width int
 }
 
 // leave returns the leave question's wording. A screen that loses its own
@@ -101,7 +103,7 @@ func (m *StepModel) SetSize(width, height int) {
 }
 
 func (m *StepModel) resize(width, height int) {
-	m.width, m.height = screenWidth(width), height
+	m.width, m.height = screenWidth(width, m.s.Width), height
 	if m.s.Screen != nil {
 		m.s.Screen.resize(m.width)
 	}
@@ -233,13 +235,17 @@ func (m *StepModel) View() string {
 	return m.frame().view()
 }
 
-// screenWidth keeps the text column readable on a wide terminal; before the
-// terminal reports its size, it assumes 80 columns.
-func screenWidth(terminal int) int {
+// screenWidth keeps the text column readable on a wide terminal, at most
+// widest columns or 100 when widest is 0; before the terminal reports its
+// size, it assumes 80 columns.
+func screenWidth(terminal, widest int) int {
 	if terminal <= 0 {
-		return 80
+		terminal = 80
 	}
-	return min(terminal, 100)
+	if widest <= 0 {
+		widest = 100
+	}
+	return min(terminal, widest)
 }
 
 // WaitConfig is what Wait shows beside its spinner.
@@ -342,5 +348,5 @@ func (m *waitModel[T]) Update(msg tea.Msg) tea.Cmd {
 
 func (m *waitModel[T]) View() string {
 	c := chrome{title: m.cfg.Title, prefix: m.spin.View() + " ", body: m.cfg.Body, hint: m.cfg.Hint}
-	return c.draw(screenWidth(m.width), nil).view()
+	return c.draw(screenWidth(m.width, 0), nil).view()
 }

@@ -188,7 +188,7 @@ func (s *leaveScreen) View() string {
 }
 
 func (s *leaveScreen) view() (string, bool) {
-	return leaveView(s.inner.cfg, s.inner.Cursor(), screenWidth(s.width), s.height)
+	return leaveView(s.inner.cfg, s.inner.Cursor(), screenWidth(s.width, 0), s.height)
 }
 
 // leaveView draws both answers or a notice that the terminal is too short
