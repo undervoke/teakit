@@ -33,7 +33,7 @@ if m.asking {
 
 ## Adopt the step runner
 
-For a wizard that runs each screen as its own program, call `(&teakit.Step{Screen: component}).Run(ctx)`. `Run` erases the screen when the user leaves it and returns `nil` when an option was picked, the form ended, or the user went on from a diff, `teakit.ErrBack` when the user went back, and `teakit.ErrLeave` when they left the flow.
+For a wizard that runs each screen as its own program, call `(&teakit.Step{Screen: component}).Run(ctx)`. `Run` erases the screen when the user leaves it and returns `nil` when an option was picked, the form ended, or the user went on from a diff, `teakit.ErrBack` when the user went back, `teakit.ErrInterrupt` on Ctrl+C, and `teakit.ErrLeave` when they otherwise left the flow. `ErrInterrupt` wraps `ErrLeave`, so check it first to end the whole flow on Ctrl+C while Esc goes up a level.
 
 | Screen | Integration |
 |---|---|
@@ -46,13 +46,13 @@ For a wizard that runs each screen as its own program, call `(&teakit.Step{Scree
 | A form | Use a `*teakit.Form` with `FormField` entries holding `*InputField`s or `*SelectField`s; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
 | The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
-| A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrLeave` on Ctrl+C. |
+| A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrInterrupt` on Ctrl+C. |
 
 Each tool sets `Back` when a previous screen exists, which Esc then returns to, so only the first screen of a flow leaves it. `Unsaved` is set when leaving the flow from such a screen loses something, such as a changed draft; a changed form or value list asks on its own. `Leave` holds the question's wording and hint. Hints such as "esc to go back" are the tool's wording too.
 
 To hide the shell's earlier text while the wizard runs, wrap the flow in `teakit.AltScreen(ctx, os.Stderr, func(ctx context.Context) error { ... })` and run every screen inside with the flow's `ctx`. The flow then runs as one Bubble Tea program on the alternate screen: each runner shows its screen in that program and ignores its own program options, so pass options such as `tea.WithInput` to `AltScreen`. Leave out `tea.WithFilter` there: the program switches screens with its own messages, which the filter would see instead of what the screens receive. The program owns the terminal until the flow returns, so show work in progress with `teakit.Wait` rather than printing. Between screens the last one stays drawn but takes no keys: clearing it would make terminals such as iTerm2 keep it in the scrollback.
 
-Ctrl+C pressed between screens, while the flow works, cancels the flow's context with `teakit.ErrLeave` as its `context.Cause`, so that work should stop on it. The next screen then answers as if Ctrl+C was pressed on it: `ErrLeave` from `Step.Run` and `Wait`, and `teakit.Interrupt` from `AskLeave`. A termination signal gives the same answers, with or without `AltScreen`.
+Ctrl+C pressed between screens, while the flow works, cancels the flow's context with `teakit.ErrInterrupt` as its `context.Cause`, so that work should stop on it. The next screen then answers as if Ctrl+C was pressed on it: `ErrInterrupt` from `Step.Run` and `Wait`, and `teakit.Interrupt` from `AskLeave`. A termination signal gives the same answers, with or without `AltScreen`.
 
 A full-screen model embeds a step as `teakit.NewStepModel(step)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not go on from a diff. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
 

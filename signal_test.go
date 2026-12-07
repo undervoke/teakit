@@ -29,14 +29,14 @@ func TestRunnersTreatTerminationAsCtrlC(t *testing.T) {
 	}{
 		{"Step", func(opts []tea.ProgramOption) (any, any) {
 			s := &Step{Screen: &Select{Title: "Pick", Options: []Option{{Label: "a"}, {Label: "b"}}}}
-			return s.Run(context.Background(), opts...), ErrLeave
+			return s.Run(context.Background(), opts...), ErrInterrupt
 		}},
 		{"Wait", func(opts []tea.ProgramOption) (any, any) {
 			_, err := Wait(context.Background(), WaitConfig{Title: "working"}, func(ctx context.Context) (int, error) {
 				<-ctx.Done()
 				return 0, ctx.Err()
 			}, opts...)
-			return err, ErrLeave
+			return err, ErrInterrupt
 		}},
 		{"AskLeave", func(opts []tea.ProgramOption) (any, any) {
 			d, _ := AskLeave(context.Background(), LeaveConfig{}, opts...)
@@ -48,7 +48,7 @@ func TestRunnersTreatTerminationAsCtrlC(t *testing.T) {
 				err = (&Step{Screen: &Select{Title: "Pick", Options: []Option{{Label: "a"}, {Label: "b"}}}}).Run(ctx)
 				return nil
 			}, opts...)
-			return err, ErrLeave
+			return err, ErrInterrupt
 		}},
 	}
 	for _, tt := range tests {

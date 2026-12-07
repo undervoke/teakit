@@ -35,7 +35,7 @@ func show(ctx context.Context, s screen, opts []tea.ProgramOption) error {
 // interrupted reports that ctx ended as if ctrl+c was pressed: AltScreen
 // caught it between screens, or its program ended before the flow did.
 func interrupted(ctx context.Context) bool {
-	return ctx.Err() != nil && errors.Is(context.Cause(ctx), ErrLeave)
+	return ctx.Err() != nil && errors.Is(context.Cause(ctx), ErrInterrupt)
 }
 
 // inline runs one screen as its own program. The answered screen renders
@@ -85,7 +85,7 @@ func screenView(content string) tea.View {
 // screen. Between screens the last one stays drawn but takes no keys, since
 // clearing the screen would make terminals such as iTerm2 save it to the
 // scrollback. Ctrl+C between screens, or the program ending early, as on a
-// termination signal, cancels flow's context with ErrLeave as its cause, and
+// termination signal, cancels flow's context with ErrInterrupt as its cause, and
 // a runner given that context returns as if ctrl+c was pressed on its screen.
 func AltScreen(ctx context.Context, out io.Writer, flow func(context.Context) error, opts ...tea.ProgramOption) error {
 	flowCtx, cancel := context.WithCancelCause(ctx)
@@ -96,7 +96,7 @@ func AltScreen(ctx context.Context, out io.Writer, flow func(context.Context) er
 	go func() {
 		_, err := h.p.Run()
 		runErr = err
-		cause := ErrLeave
+		cause := ErrInterrupt
 		if err != nil && !errors.Is(err, tea.ErrInterrupted) {
 			cause = err
 		}
@@ -221,7 +221,7 @@ func (h *flowHost) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		h.size = msg
 	case tea.KeyPressMsg:
 		if h.at == nil && msg.String() == "ctrl+c" {
-			h.cancel(ErrLeave)
+			h.cancel(ErrInterrupt)
 		}
 	}
 	if h.at == nil {

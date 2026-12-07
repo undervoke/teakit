@@ -3,6 +3,7 @@ package teakit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/spinner"
@@ -14,6 +15,10 @@ var (
 	ErrBack = errors.New("back")
 	// ErrLeave reports that the user left the flow.
 	ErrLeave = errors.New("leave")
+	// ErrInterrupt reports that the user left the flow with ctrl+c, or the
+	// program ended without an answer, as on a termination signal. It wraps
+	// ErrLeave, so a caller that tells them apart checks it first.
+	ErrInterrupt = fmt.Errorf("interrupt: %w", ErrLeave)
 )
 
 // Step is one screen of a flow. Run shows it as its own program, which
@@ -53,19 +58,19 @@ func (s *Step) leave() LeaveConfig {
 // Run shows s until the user leaves it. It returns nil when the question was
 // answered, the form submitted, or the user went on from a diff or stayed at a
 // lone leave question; ErrBack when the user went back, discarding what the
-// screen changed; and ErrLeave when they
-// left the flow or the program ended without an answer, as on a termination
-// signal.
+// screen changed; ErrInterrupt on ctrl+c or when the program ended without
+// an answer, as on a termination signal; and ErrLeave when they otherwise
+// left the flow.
 func (s *Step) Run(ctx context.Context, opts ...tea.ProgramOption) error {
 	m := NewStepModel(s)
 	if err := show(ctx, m, opts); err != nil {
 		if interrupted(ctx) {
-			return ErrLeave
+			return ErrInterrupt
 		}
 		return err
 	}
 	if !m.done {
-		return ErrLeave
+		return ErrInterrupt
 	}
 	return m.result
 }
@@ -174,7 +179,7 @@ func (m *StepModel) head() []string {
 
 func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 	if msg.String() == "ctrl+c" {
-		return m.end(ErrLeave)
+		return m.end(ErrInterrupt)
 	}
 	s, p := m.s, m.s.Screen
 	if m.quit != nil {
@@ -195,7 +200,7 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			return m.end(ErrLeave)
 		case Interrupt:
-			return m.end(ErrLeave)
+			return m.end(ErrInterrupt)
 		}
 		return nil
 	}
@@ -259,7 +264,7 @@ type WaitConfig struct {
 // Wait shows a spinner while work runs, and returns what work returns. Esc
 // cancels work's context and returns context.Canceled; ctrl+c, or the
 // program ending before work does, as on a termination signal, returns
-// ErrLeave at once. When ctx ends first, Wait returns its error without
+// ErrInterrupt at once. When ctx ends first, Wait returns its error without
 // waiting for work, which should stop on its context. A panic in work ends
 // the program as any Bubble Tea command's would, and Wait returns its error.
 func Wait[T any](ctx context.Context, cfg WaitConfig, work func(context.Context) (T, error), opts ...tea.ProgramOption) (T, error) {
@@ -278,17 +283,17 @@ func Wait[T any](ctx context.Context, cfg WaitConfig, work func(context.Context)
 	if err := show(ctx, m, opts); err != nil {
 		switch {
 		case interrupted(ctx):
-			return zero, ErrLeave
+			return zero, ErrInterrupt
 		case ctx.Err() != nil && errors.Is(err, ctx.Err()):
 			return zero, ctx.Err()
 		}
 		return zero, err
 	}
 	if !m.done {
-		return zero, ErrLeave
+		return zero, ErrInterrupt
 	}
 	if m.result.err != nil && interrupted(ctx) {
-		return zero, ErrLeave
+		return zero, ErrInterrupt
 	}
 	return m.result.v, m.result.err
 }
@@ -338,7 +343,7 @@ func (m *waitModel[T]) Update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
-			return m.end(waitResult[T]{err: ErrLeave})
+			return m.end(waitResult[T]{err: ErrInterrupt})
 		case "esc":
 			return m.end(waitResult[T]{err: context.Canceled})
 		}
