@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,17 +34,41 @@ func demoContainers(ctx context.Context) (string, error) {
 		Checked: []bool{true, false, false},
 	}
 	pages := []*teakit.Choices{general, files, display, shell, sessions, sync}
+	profiles := &teakit.LeftTabs{Favorites: "Favorites", Hint: "↑/↓ tab · → in · enter add · f favorite · [ ] page · esc back", Sections: []teakit.Section{
+		{Label: "Desktop tools", Tabs: []teakit.Tab{
+			{Label: "Editor", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Files", Page: files}, {Label: "Display", Page: display}}}},
+			{Label: "Terminal", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Shell", Page: shell}, {Label: "Sessions", Page: sessions}}}},
+		}},
+		{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync, Favorite: true}}},
+	}}
+	// The last tab of Services opens a search for a service and, once one is
+	// picked, adds its tab above itself, where the cursor then is.
+	find := teakit.Lane{Title: "Service", Search: "Search services…", Typed: "add as typed", Pick: -1,
+		Options: []teakit.Option{{Label: "Backup"}, {Label: "Calendar"}, {Label: "Mail"}}}
+	lanes := &teakit.Lanes{Title: "Add a service", Lanes: []teakit.Lane{find},
+		Hint: "type to search · ↑/↓ move · enter add · esc back", SearchHint: "type to search · enter or ↓ services · esc clear"}
+	services := &profiles.Sections[1]
+	services.Tabs = append(services.Tabs, teakit.Tab{Label: "Add a service…",
+		Opens: func() teakit.Screen {
+			lanes.Lanes[0].Pick, lanes.Lanes[0].Text = -1, ""
+			return lanes
+		},
+		Answered: func() {
+			name := lanes.Lanes[0].Text
+			if pick := lanes.Lanes[0].Pick; pick >= 0 {
+				name = lanes.Lanes[0].Options[pick].Label
+			}
+			page := &teakit.Choices{Rows: []teakit.ChoiceRow{setting(name+" sync", "off", "on")},
+				Hint: "↑/↓ move · space next · ←/esc/backspace column · [ ] page"}
+			pages = append(pages, page)
+			at := len(services.Tabs) - 1
+			services.Tabs = slices.Insert(services.Tabs, at, teakit.Tab{Label: name, Page: page})
+		}})
 	t := &teakit.Tabs{
 		Title: "Workspace settings",
 		Tabs: []teakit.Tab{
 			{Label: "General", Page: general},
-			{Label: "Profiles", Page: &teakit.LeftTabs{Favorites: "Favorites", Hint: "↑/↓ tab · → in · f favorite · [ ] page · esc back", Sections: []teakit.Section{
-				{Label: "Desktop tools", Tabs: []teakit.Tab{
-					{Label: "Editor", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Files", Page: files}, {Label: "Display", Page: display}}}},
-					{Label: "Terminal", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Shell", Page: shell}, {Label: "Sessions", Page: sessions}}}},
-				}},
-				{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync, Favorite: true}}},
-			}}},
+			{Label: "Profiles", Page: profiles},
 			{Label: "Extensions", Page: extensions},
 		},
 		Submit:     "Apply",

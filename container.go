@@ -16,6 +16,14 @@ type Tab struct {
 	// Favorite puts the tab under the Favorites subhead of a LeftTabs
 	// column, set in place.
 	Favorite bool
+	// Opens, when set in place of Page, makes the tab an action: enter or
+	// space on it shows the screen it returns in place of the container,
+	// whose pages keep what they hold, and esc there comes back.
+	Opens func() Screen
+	// Answered runs when that screen answers, before the container comes
+	// back. It may add tabs, whose pages then start, and set Active, which
+	// otherwise keeps its position.
+	Answered func()
 }
 
 // SubmitAction is a row of a submit tab. It submits every page, as Submit
@@ -138,7 +146,11 @@ type deck struct {
 	review  *review
 	hidden  []bool // the tabs that a search hides
 	find    finder
-	preview *preview // the confirmation of the submit entry
+	preview *preview      // the confirmation of the submit entry
+	seen    map[Page]bool // the pages started, so that tabs added start too
+	away    Screen        // the screen an action tab of this level shows
+	fresh   bool          // away is yet to start
+	reply   func()        // the action tab's Answered
 }
 
 // shelf is what a Tabs and a LeftTabs have in common.
@@ -162,6 +174,7 @@ type shelf struct {
 	search  string // the placeholder of a search box; empty for none
 	seek    string // the hint while the search box has the focus
 	examine func(context.Context) (Confirmation, error)
+	again   func() shelf // builds the shelf anew, after the tool changed the tabs
 }
 
 type container interface {
@@ -174,19 +187,19 @@ func (t *Tabs) shelf() shelf {
 	if len(actions) == 0 {
 		actions = []SubmitAction{{Label: "Submit"}, {Label: "Cancel", Cancel: true}}
 	}
-	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: t.Tabs,
+	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: actionPages(t.Tabs),
 		submit: t.Submit, confirm: t.Confirm, examine: t.Review, actions: actions, chosen: &t.Chosen,
-		active: &t.Active, search: t.Search, seek: t.SearchHint}
+		active: &t.Active, search: t.Search, seek: t.SearchHint, again: t.shelf}
 }
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
 		submit: l.Submit, confirm: l.Confirm, examine: l.Review, active: &l.Active, search: l.Search, seek: l.SearchHint,
-		starred: l.Favorites}
+		starred: l.Favorites, again: l.shelf}
 	var at [][2]int
 	for k, section := range l.Sections {
 		s.heads = append(s.heads, section.Label)
-		for j, tab := range section.Tabs {
+		for j, tab := range actionPages(section.Tabs) {
 			s.tabs = append(s.tabs, tab)
 			s.section = append(s.section, k)
 			at = append(at, [2]int{k, j})
@@ -197,6 +210,45 @@ func (l *LeftTabs) shelf() shelf {
 		tab.Favorite = !tab.Favorite
 	}
 	return s
+}
+
+// actionPages gives each action tab the page that stands for its screen.
+func actionPages(tabs []Tab) []Tab {
+	if !slices.ContainsFunc(tabs, func(tab Tab) bool { return tab.Opens != nil && tab.Page == nil }) {
+		return tabs
+	}
+	tabs = slices.Clone(tabs)
+	for i := range tabs {
+		if tabs[i].Opens != nil && tabs[i].Page == nil {
+			tabs[i].Page = action{}
+		}
+	}
+	return tabs
+}
+
+// action is the page of an action tab: empty, with enter and space opening
+// the tab's screen.
+type action struct{}
+
+func (action) start()                   {}
+func (action) resize(int)               {}
+func (action) chrome() chrome           { return chrome{} }
+func (action) items(int, bool) paneRows { return paneRows{window: func(int) []string { return nil }} }
+func (action) edit(tea.Msg) tea.Cmd     { return nil }
+func (action) entering() bool           { return false }
+func (action) loses() bool              { return false }
+func (action) land(bool)                {}
+func (action) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
+	switch key := msg.String(); {
+	case key == "enter" || key == "space":
+		return outOpen, nil
+	case (key == "up" || key == "k") && e.up:
+		return outUp, nil
+	case (key == "down" || key == "j") && e.down:
+		return outDown, nil
+	default:
+		return paneEdge(key, e), nil
+	}
 }
 
 func (t *Tabs) start()                           { t.shelf().start() }
@@ -211,7 +263,7 @@ func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	return t.shelf().pressRoot(msg, e, room)
 }
 func (t *Tabs) begin() tea.Cmd { return t.shelf().refresh() }
-func (t *Tabs) stop()          { t.shelf().stopPreview() }
+func (t *Tabs) stop()          { t.shelf().stop() }
 
 func (l *LeftTabs) start()                           { l.shelf().start() }
 func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, true) }
@@ -225,25 +277,118 @@ func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome
 	return l.shelf().pressRoot(msg, e, room)
 }
 func (l *LeftTabs) begin() tea.Cmd { return l.shelf().refresh() }
-func (l *LeftTabs) stop()          { l.shelf().stopPreview() }
+func (l *LeftTabs) stop()          { l.shelf().stop() }
 
 // pressRoot and editRoot are press and edit for the outermost container,
 // which narrows the rows below after each key and edit, and keeps the
 // preview of the submit entry current. A container inside another is
 // reached through its shelf, never through these.
 func (s shelf) pressRoot(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+	if at, ok := s.acting(); ok {
+		return kept, s.pressAction(at, msg, room)
+	}
 	out, cmd := s.press(msg, e, room, true)
 	s.filter(nil)
-	return out, tea.Batch(cmd, s.refresh())
+	return out, tea.Batch(cmd, s.refresh(), s.startAction())
 }
 
 func (s shelf) editRoot(msg tea.Msg) tea.Cmd {
 	if cmd, ok := s.settlePreview(msg); ok {
 		return cmd
 	}
+	if at, ok := s.acting(); ok {
+		return at.away.edit(msg)
+	}
 	cmd := s.edit(msg)
 	s.filter(nil)
 	return cmd
+}
+
+// acting returns the level on the active path whose action tab shows its
+// screen, if one does.
+func (s shelf) acting() (shelf, bool) {
+	for _, level := range s.path() {
+		if level.away != nil {
+			return level, true
+		}
+	}
+	return shelf{}, false
+}
+
+// openAction opens the screen of the active action tab.
+func (s shelf) openAction() {
+	tab := s.tabs[*s.active]
+	s.away, s.fresh, s.reply = tab.Opens(), true, tab.Answered
+}
+
+// startAction starts the screen an action tab just opened.
+func (s shelf) startAction() tea.Cmd {
+	at, ok := s.acting()
+	if !ok || !at.fresh {
+		return nil
+	}
+	at.fresh = false
+	at.away.start()
+	at.away.resize(s.width)
+	if b, ok := at.away.(interface{ begin() tea.Cmd }); ok {
+		return b.begin()
+	}
+	return nil
+}
+
+// stop stops the review of the submit entry and the screen of an action tab.
+func (s shelf) stop() {
+	s.stopPreview()
+	if at, ok := s.acting(); ok {
+		stopScreen(at.away)
+	}
+}
+
+// stopScreen stops what a screen runs in the background, if anything.
+func stopScreen(p Screen) {
+	if st, ok := p.(interface{ stop() }); ok {
+		st.stop()
+	}
+}
+
+// pressAction passes a key to the screen of the action tab at level at, and
+// comes back when it answers or is left.
+func (s shelf) pressAction(at shelf, msg tea.KeyPressMsg, room func() int) tea.Cmd {
+	out, cmd := at.away.press(msg, edges{}, room)
+	switch out {
+	case answered, outEsc, outCancel:
+	default:
+		return cmd
+	}
+	stopScreen(at.away)
+	reply := at.reply
+	at.away, at.reply, at.bar = nil, nil, true
+	if out == answered && reply != nil {
+		reply()
+		s = s.again()
+		s.adopt()
+		if *s.active >= s.entries() {
+			*s.active = 0
+		}
+		s.resize(s.width, true)
+		s.shareKeys()
+	}
+	s.filter(nil)
+	return tea.Batch(cmd, s.refresh())
+}
+
+// adopt starts the pages of tabs added since the container started.
+func (s shelf) adopt() {
+	for _, tab := range s.tabs {
+		c, nested := tab.Page.(container)
+		switch {
+		case !s.seen[tab.Page]:
+			tab.Page.start()
+			s.seen[tab.Page] = true
+		case nested:
+			c.shelf().adopt()
+		}
+	}
 }
 
 // entries counts the tabs and the submit entry.
@@ -328,8 +473,11 @@ func (s shelf) start() {
 	if *s.active < 0 || *s.active >= s.entries() {
 		*s.active = 0
 	}
+	s.away, s.fresh, s.reply = nil, false, nil
+	s.seen = map[Page]bool{}
 	for _, tab := range s.tabs {
 		tab.Page.start()
+		s.seen[tab.Page] = true
 	}
 	// The submit item of a column has no page to go into.
 	s.bar = s.left && s.page() == nil
@@ -375,6 +523,9 @@ func (s shelf) open(p Page) bool {
 // resize gives each page the width it shows at while the frames fit.
 func (s shelf) resize(width int, root bool) {
 	s.width = width
+	if at, ok := s.acting(); ok && root && !at.fresh {
+		at.away.resize(width)
+	}
 	inner := width
 	switch {
 	case !s.left:
@@ -400,6 +551,9 @@ func (s shelf) resize(width int, root bool) {
 }
 
 func (s shelf) items(width int) paneRows {
+	if at, ok := s.acting(); ok {
+		return at.away.items(width, true)
+	}
 	if v := s.review; v != nil {
 		return v.rows(width)
 	}
@@ -452,6 +606,9 @@ func (s shelf) loses() bool {
 }
 
 func (s shelf) entering() bool {
+	if at, ok := s.acting(); ok {
+		return at.away.entering()
+	}
 	if s.find.open {
 		return true
 	}
@@ -555,6 +712,9 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 			s.follow()
 			return kept, cmd
 		}
+	case outOpen:
+		s.openAction()
+		return kept, cmd
 	}
 	return out, cmd
 }
@@ -624,6 +784,10 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 	case key == "esc" || key == "backspace" && !root:
 		return outEsc, nil
 	case n == 0:
+		return kept, nil
+	}
+	if _, ok := s.page().(action); ok && (key == "enter" || key == "space") {
+		s.openAction()
 		return kept, nil
 	}
 	shown := s.shownEntries()
@@ -810,7 +974,7 @@ func (s shelf) units(prefix []int) [][]int {
 		p := s.entry(i)
 		c, nested := p.(container)
 		switch {
-		case s.skips(i), p == nil && s.left:
+		case s.skips(i), p == nil && s.left, p == action{}:
 		case nested && !c.shelf().left:
 			units = append(units, c.shelf().units(path)...)
 		default:
@@ -852,6 +1016,9 @@ func (s shelf) focused() chrome {
 }
 
 func (s shelf) chrome() chrome {
+	if at, ok := s.acting(); ok {
+		return at.away.chrome()
+	}
 	if v := s.review; v != nil {
 		return chrome{title: v.Title, hint: v.Hint, keepEmpty: true}
 	}

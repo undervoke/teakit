@@ -51,6 +51,9 @@ func typed(p pane) bool {
 		}
 	case container:
 		s := p.shelf()
+		if at, ok := s.acting(); ok {
+			return typed(at.away)
+		}
 		if s.find.open {
 			return true
 		}
@@ -81,6 +84,7 @@ const (
 	outNext   // the tab after
 	outCancel // leave, as from the Cancel of a submit tab
 	outLink   // open the page of the link at the cursor
+	outOpen   // show the screen of the action tab
 )
 
 // paneEdge is where keys leave a pane with no fields to move between or undo.
