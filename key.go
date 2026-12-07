@@ -237,13 +237,16 @@ func FormatKey(text string) string {
 }
 
 // usable reports why a key cannot be entered: one that types a character
-// needs a modifier that keeps it from doing so, and f1 to f20 stand alone.
+// needs a modifier that keeps it from doing so, and f1 to f20 stand alone,
+// as do the keys that move by page or to an end, which type nothing.
 func usable(k Key) error {
 	v := k.Value
 	switch {
 	case strings.Contains(v, "ctrl+"), strings.Contains(v, "option+"), strings.Contains(v, "cmd+"):
 		return nil
 	case function(k.Name) && (v == k.Name || v == "shift+"+k.Name):
+		return nil
+	case v == "home", v == "end", v == "pageup", v == "pagedown":
 		return nil
 	case globed(k.Name):
 		return errors.New("Hold Control, Option, or Command with this key.")
