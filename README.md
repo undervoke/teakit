@@ -83,7 +83,7 @@ A behavior becomes a tool-supplied setting only when two tools actually need it 
 | f in a column of tabs with favorites | Move the tab at the cursor under the favorites, or back to its section. The cursor stays where it was, on the tab after it |
 | Esc or Backspace in a container's page | Go out to its tabs. In an open form field, Backspace keeps its editing behavior |
 | [ / ] | Step to the page before or after, through tabs at any depth; a column inside a container counts as one. From the rows, the focus goes to the column beside the page, if there is one |
-| Space or Enter on a row of a submit tab, or on the submit item of a column | Submit every page at once: a confirmation the tool asks for shows in place above, and Submit waits for a review that runs in the background. Cancel does what Esc does on the outermost tabs. The tool's own rows act as one or the other |
+| Space or Enter on a row of a submit tab, or on the submit item of a column | Submit every page at once, once every form's fields pass their checks; a refused field gets the focus. A confirmation the tool asks for shows in place above, and Submit waits for a review that runs in the background. Cancel does what Esc does on the outermost tabs. The tool's own rows act as one or the other |
 | PgUp/PgDn on a row of a submit tab | Scroll the changes shown above a page |
 | Ctrl+C | Leave at once from any screen, including during a wait and, on the alternate screen, between screens |
 

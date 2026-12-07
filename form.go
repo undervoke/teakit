@@ -254,6 +254,9 @@ func (f *Form) submit() bool {
 	for _, i := range f.tree().order[:len(f.Fields)] {
 		if !f.Fields[i].Field.accepted() {
 			f.move(i)
+			if f.single() {
+				f.enter()
+			}
 			return false
 		}
 	}

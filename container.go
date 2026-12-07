@@ -40,10 +40,11 @@ type Section struct {
 // outside editing, and down on the last item wraps around to the outermost
 // tabs. [ and ] step through every
 // page from anywhere, opening tabs at any depth. One submission covers every
-// page: one that answers submits them all, as does Submit. Use it as a Step's
-// Screen, or as the page of another container's tab, where it shows as
-// sub-tabs in light lines. Frames give way to rows of tabs on a terminal too
-// small for them.
+// page: one that answers submits them all, as does Submit, once the fields
+// of every Form page pass their checks; the first refused gets the focus.
+// Use it as a Step's Screen, or as the page of another container's tab,
+// where it shows as sub-tabs in light lines. Frames give way to rows of tabs
+// on a terminal too small for them.
 type Tabs struct {
 	// Title is shown above the tabs; empty for none.
 	Title string
@@ -432,6 +433,20 @@ func (s shelf) reviewPages(parent *Group) []reviewPage {
 	return pages
 }
 
+// forms lists the Form pages in order, at any depth.
+func (s shelf) forms() []*Form {
+	var forms []*Form
+	for _, tab := range s.tabs {
+		switch p := tab.Page.(type) {
+		case *Form:
+			forms = append(forms, p)
+		case container:
+			forms = append(forms, p.shelf().forms()...)
+		}
+	}
+	return forms
+}
+
 func (s shelf) loses() bool {
 	return slices.ContainsFunc(s.tabs, func(tab Tab) bool { return tab.Page.loses() })
 }
@@ -565,6 +580,12 @@ func (s shelf) toTop(root bool) outcome {
 func (s shelf) finish(root bool) outcome {
 	if !root {
 		return answered
+	}
+	for _, f := range s.forms() {
+		if !f.submit() {
+			s.open(f)
+			return kept
+		}
 	}
 	var pages []*Choices
 	for _, p := range s.reviewPages(nil) {
