@@ -36,8 +36,9 @@ type Choices struct {
 	// returns to its picked value when the prerequisite is on again.
 	Picked []string
 	// OnChange runs after a row takes a value, with its index, and once with
-	// -1 before the first draw. It may change Picked and the rows' labels;
-	// the rows then settle again, without running it again.
+	// -1 before the first draw. It may change Picked and what the rows show,
+	// such as their labels, Detail, and ValueErrors; the rows then settle
+	// again, without running it again.
 	OnChange func(row int)
 	// Confirm, when set, runs on enter. Its error refuses the values, shown
 	// until the next key; otherwise its Confirmation lists the rows that
@@ -113,6 +114,22 @@ type ChoiceRow struct {
 	// instead of changing this row. A row on another page is followed only in
 	// a container that holds both pages, which opens the tabs on the way.
 	Link *ChoiceLink
+	// Detail holds lines shown in the Muted role below the row while it has
+	// the focus.
+	Detail []DetailLine
+	// ValueErrors holds positions, from 0, of the parts of the value shown
+	// to draw in the Error role. The parts are separated by ", ", as keys
+	// are.
+	ValueErrors []int
+}
+
+// DetailLine is a line below a focused row: a label in the label column,
+// then Marks, each starting under the part of the value shown at its
+// position, the parts being separated by ", ". Marks past the last part are
+// left out.
+type DetailLine struct {
+	Label string
+	Marks []string
 }
 
 // ChoiceLink names a row of a Choices page.
@@ -509,7 +526,11 @@ func (c *Choices) items(width int, focus bool) paneRows {
 	}
 	r := v.rows(width, func(i, pos, room int) ([]string, int) {
 		row, _ := c.line(i, l, width-room, room)
-		return []string{row}, 0
+		lines := []string{row}
+		if i == c.Cursor && l.focus {
+			lines = append(lines, c.below(i, l, width-room, room)...)
+		}
+		return lines, 0
 	})
 	list := paneRows{r.items, r.window}
 	if !l.headed {
@@ -580,9 +601,15 @@ func (c *Choices) layout(width int, t groupTree) choiceLayout {
 		}
 	}
 	cells := make([]int, count)
+	detail := 0
 	for _, i := range t.order {
 		r := c.Rows[i]
 		l.label = max(l.label, ansi.StringWidth(r.Label)+2+indentOf(t.paths[i]))
+		// Detail labels start a step inside the label and end two cells
+		// before the value.
+		for _, d := range r.Detail {
+			detail = max(detail, ansi.StringWidth(d.Label)+4+indentOf(t.paths[i]))
+		}
 		for k, cell := range r.Cells {
 			cells[k] = max(cells[k], ansi.StringWidth(cell))
 		}
@@ -605,6 +632,13 @@ func (c *Choices) layout(width int, t groupTree) choiceLayout {
 		}
 		values = max(values, ansi.StringWidth(column(c.Columns, count+1)))
 	}
+	// Detail labels may also take the room of the cells.
+	for _, w := range cells {
+		if w > 0 {
+			detail -= w + 2
+		}
+	}
+	l.label = max(l.label, detail)
 	rest := values + 2
 	for _, w := range cells {
 		if w > 0 {
@@ -695,7 +729,7 @@ func (c *Choices) line(i int, l choiceLayout, pad, room int) (string, string) {
 			row += l.at(k+1).place(column(r.Cells, k), w) + "  "
 		}
 	}
-	value, stuck := l.valueText(c.show(i, c.value[i])), c.stuck(i)
+	value, stuck := l.valueText(c.marked(i)), c.stuck(i)
 	switch {
 	case len(c.clash[i]) > 0:
 		value = Error.Render(value)
@@ -746,6 +780,74 @@ func (c *Choices) show(i int, v string) string {
 		return FormatKey(v)
 	}
 	return v
+}
+
+// parts splits the value row i shows into its parts, which ", " separates as
+// it does keys.
+func (c *Choices) parts(i int) []string {
+	return strings.Split(c.show(i, c.value[i]), ", ")
+}
+
+// marked returns the value row i shows, with the parts its ValueErrors name
+// in the Error role.
+func (c *Choices) marked(i int) string {
+	errs := c.Rows[i].ValueErrors
+	if len(errs) == 0 {
+		return c.show(i, c.value[i])
+	}
+	parts := c.parts(i)
+	for k := range parts {
+		if slices.Contains(errs, k) {
+			parts[k] = Error.Render(parts[k])
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// below draws what goes below row i while it has the focus, indented by pad,
+// in room cells: its Detail.
+func (c *Choices) below(i int, l choiceLayout, pad, room int) []string {
+	r := c.Rows[i]
+	if len(r.Detail) == 0 {
+		return nil
+	}
+	// The label and each cell take two cells after their column.
+	at, limit := l.value+2-pad, 1<<16
+	for _, w := range l.cells {
+		if w > 0 {
+			at += w + 2
+		}
+	}
+	shown := c.show(i, c.value[i])
+	if a := l.at(len(l.cells) + 1); a != AlignLeft {
+		gap := max(l.values-ansi.StringWidth(shown), 0)
+		if a == AlignCenter {
+			gap /= 2
+		}
+		at, limit = at+gap, l.values-gap
+	}
+	var starts []int
+	cell := 0
+	for _, part := range c.parts(i) {
+		starts = append(starts, cell)
+		cell += ansi.StringWidth(part + ", ")
+	}
+	var lines []string
+	for _, d := range r.Detail {
+		row := "    " + fit(d.Label, at-6)
+		cell := at
+		for k, mark := range d.Marks {
+			if k >= len(starts) || starts[k] >= limit {
+				break
+			}
+			row += spaces(at + starts[k] - cell)
+			cell = max(cell, at+starts[k])
+			row += mark
+			cell += ansi.StringWidth(mark)
+		}
+		lines = append(lines, Muted.Render(clip(strings.TrimRight(row, " "), room)))
+	}
+	return lines
 }
 
 // fit shortens text to cells, with an ellipsis, and pads it two cells past.
