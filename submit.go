@@ -156,14 +156,15 @@ func (s shelf) previewLines(width int) []string {
 }
 
 // submitBlock lays out the submit entry in room rows: the preview over the
-// Submit and Cancel rows of a submit tab, or alone beside a column. When the
+// action rows of a submit tab, or alone beside a column. When the
 // preview does not fit, its lines scroll and the last one shown counts
 // those below.
 func (s shelf) submitBlock(width, room int, focus bool) frame {
 	var buttons []string
 	if !s.left {
-		for k, label := range []string{"Submit", "Cancel"} {
-			if k == 0 && s.preview != nil && !s.preview.ready {
+		for k, a := range s.actions {
+			label := a.Label
+			if !a.Cancel && s.preview != nil && !s.preview.ready {
 				label = Muted.Render(label)
 			}
 			if focus && s.pick == k {

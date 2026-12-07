@@ -47,6 +47,7 @@ func demoContainers(ctx context.Context) (string, error) {
 			{Label: "Extensions", Page: extensions},
 		},
 		Submit:     "Apply",
+		Actions:    []teakit.SubmitAction{{Label: "Apply"}, {Label: "Apply and reload"}, {Label: "Discard", Cancel: true}},
 		Search:     "Search settings…",
 		SearchHint: "type to narrow · enter rows · ↓ tabs · esc clear",
 		// Review stands for a slow check, such as a dry run, that the submit
@@ -82,6 +83,9 @@ func demoContainers(ctx context.Context) (string, error) {
 		if extensions.Checked[i] {
 			changes = append(changes, option.Label)
 		}
+	}
+	if t.Chosen == 1 {
+		changes = append(changes, "reload")
 	}
 	return strings.Join(changes, ", "), nil
 }

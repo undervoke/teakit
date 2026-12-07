@@ -18,6 +18,13 @@ type Tab struct {
 	Favorite bool
 }
 
+// SubmitAction is a row of a submit tab. It submits every page, as Submit
+// does, or with Cancel leaves, as Cancel does.
+type SubmitAction struct {
+	Label  string
+	Cancel bool
+}
+
 // Section heads tabs in the column of LeftTabs.
 type Section struct {
 	Label string
@@ -46,6 +53,13 @@ type Tabs struct {
 	// Submit, when set, labels a last tab whose Submit submits every page and
 	// whose Cancel leaves.
 	Submit string
+	// Actions, when set, take the place of the submit tab's Submit and
+	// Cancel, in order. They are read at every draw, so a page's OnChange may
+	// change them.
+	Actions []SubmitAction
+	// Chosen is the position of the submit tab's row that ended the step,
+	// set in place, or -1 when a key did.
+	Chosen int
 	// Confirm, when set, runs on submission. Its error refuses the values,
 	// shown until the next key; otherwise its Confirmation lists the rows of
 	// every Choices page that change, under the labels of their tabs. The
@@ -117,7 +131,7 @@ type LeftTabs struct {
 // deck is the state of a container while it is shown.
 type deck struct {
 	bar     bool // the tabs have the focus, not the page
-	pick    int  // Cancel (1) instead of Submit (0) on the submit tab's page
+	pick    int  // the action at the cursor on the submit tab's page
 	width   int
 	message message
 	review  *review
@@ -141,6 +155,8 @@ type shelf struct {
 	frame   bool
 	submit  string
 	confirm func() (Confirmation, error)
+	actions []SubmitAction
+	chosen  *int // nil for a container without actions of its own
 	active  *int
 	search  string // the placeholder of a search box; empty for none
 	seek    string // the hint while the search box has the focus
@@ -153,8 +169,13 @@ type container interface {
 }
 
 func (t *Tabs) shelf() shelf {
+	actions := t.Actions
+	if len(actions) == 0 {
+		actions = []SubmitAction{{Label: "Submit"}, {Label: "Cancel", Cancel: true}}
+	}
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: t.Tabs,
-		submit: t.Submit, confirm: t.Confirm, examine: t.Review, active: &t.Active, search: t.Search, seek: t.SearchHint}
+		submit: t.Submit, confirm: t.Confirm, examine: t.Review, actions: actions, chosen: &t.Chosen,
+		active: &t.Active, search: t.Search, seek: t.SearchHint}
 }
 
 func (l *LeftTabs) shelf() shelf {
@@ -302,6 +323,7 @@ func (s shelf) path() []shelf {
 
 func (s shelf) start() {
 	s.bar, s.pick, s.message, s.review = false, 0, message{}, nil
+	s.choose(-1)
 	if *s.active < 0 || *s.active >= s.entries() {
 		*s.active = 0
 	}
@@ -446,7 +468,7 @@ func (s shelf) land(last bool) {
 	case s.left:
 		s.bar = true
 	case last:
-		s.pick = 1
+		s.pick = len(s.actions) - 1
 	default:
 		s.pick = 0
 	}
@@ -454,6 +476,7 @@ func (s shelf) land(last bool) {
 
 func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (outcome, tea.Cmd) {
 	key := msg.String()
+	s.choose(-1)
 	if root {
 		if v := s.review; v != nil {
 			submit, closed := v.press(msg, s.width, room)
@@ -687,20 +710,28 @@ func (s shelf) pressSubmit(key string, root bool, room func() int) (outcome, tea
 		if s.pick == 0 {
 			s.bar = true
 		}
-		s.pick = 0
+		s.pick = max(s.pick-1, 0)
 	case "down", "j":
-		if s.pick == 1 {
+		if s.pick == len(s.actions)-1 {
 			s.pick = 0
 			return s.toTop(root), nil
 		}
-		s.pick = 1
+		s.pick++
 	case "space", "enter":
-		if s.pick == 1 {
+		s.choose(s.pick)
+		if s.actions[s.pick].Cancel {
 			return outCancel, nil
 		}
 		return s.finish(root), nil
 	}
 	return kept, nil
+}
+
+// choose reports action k, or -1 for none, as the one that ended the step.
+func (s shelf) choose(k int) {
+	if s.chosen != nil {
+		*s.chosen = k
+	}
 }
 
 // step opens the page before or after the active one in a list of every
