@@ -164,7 +164,7 @@ func (s shelf) skips(i int) bool { return i != *s.active && s.skipped(i) }
 // shownEntries lists the entries that the tabs show.
 func (s shelf) shownEntries() []int {
 	var shown []int
-	for i := range s.entries() {
+	for _, i := range s.order() {
 		if !s.skips(i) {
 			shown = append(shown, i)
 		}

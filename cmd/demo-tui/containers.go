@@ -37,12 +37,12 @@ func demoContainers(ctx context.Context) (string, error) {
 		Title: "Workspace settings",
 		Tabs: []teakit.Tab{
 			{Label: "General", Page: general},
-			{Label: "Profiles", Page: &teakit.LeftTabs{Sections: []teakit.Section{
+			{Label: "Profiles", Page: &teakit.LeftTabs{Favorites: "Favorites", Hint: "↑/↓ tab · → in · f favorite · [ ] page · esc back", Sections: []teakit.Section{
 				{Label: "Desktop tools", Tabs: []teakit.Tab{
 					{Label: "Editor", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Files", Page: files}, {Label: "Display", Page: display}}}},
 					{Label: "Terminal", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Shell", Page: shell}, {Label: "Sessions", Page: sessions}}}},
 				}},
-				{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync}}},
+				{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync, Favorite: true}}},
 			}}},
 			{Label: "Extensions", Page: extensions},
 		},

@@ -13,6 +13,9 @@ import (
 type Tab struct {
 	Label string
 	Page  Page
+	// Favorite puts the tab under the Favorites subhead of a LeftTabs
+	// column, set in place.
+	Favorite bool
 }
 
 // Section heads tabs in the column of LeftTabs.
@@ -87,6 +90,10 @@ type LeftTabs struct {
 	// Frame frames the column and the panel together, with Title on the top
 	// border, where the LeftTabs is a Step's Screen.
 	Frame bool
+	// Favorites, when set, labels a subhead atop the column that holds the
+	// tabs with Favorite, in the column's order, each as "section - label".
+	// f in the column moves the tab at the cursor under it, or back.
+	Favorites string
 	// Submit, when set, labels a last item of the column that submits every
 	// page.
 	Submit string
@@ -128,6 +135,8 @@ type shelf struct {
 	tabs    []Tab
 	section []int // in a column, the section of each tab
 	heads   []string
+	starred string      // the label of the favorites subhead; empty for none
+	star    func(i int) // turns tab i's Favorite over
 	left    bool
 	frame   bool
 	submit  string
@@ -150,13 +159,20 @@ func (t *Tabs) shelf() shelf {
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
-		submit: l.Submit, confirm: l.Confirm, examine: l.Review, active: &l.Active, search: l.Search, seek: l.SearchHint}
+		submit: l.Submit, confirm: l.Confirm, examine: l.Review, active: &l.Active, search: l.Search, seek: l.SearchHint,
+		starred: l.Favorites}
+	var at [][2]int
 	for k, section := range l.Sections {
 		s.heads = append(s.heads, section.Label)
-		for _, tab := range section.Tabs {
+		for j, tab := range section.Tabs {
 			s.tabs = append(s.tabs, tab)
 			s.section = append(s.section, k)
+			at = append(at, [2]int{k, j})
 		}
+	}
+	s.star = func(i int) {
+		tab := &l.Sections[at[i][0]].Tabs[at[i][1]]
+		tab.Favorite = !tab.Favorite
 	}
 	return s
 }
@@ -214,6 +230,44 @@ func (s shelf) entries() int {
 		return len(s.tabs) + 1
 	}
 	return len(s.tabs)
+}
+
+// order lists the entries as they show: the favorites, the other tabs, and
+// the submit entry, each in input order.
+func (s shelf) order() []int {
+	var first, rest []int
+	for i := range s.entries() {
+		if i < len(s.tabs) && s.favorite(i) {
+			first = append(first, i)
+		} else {
+			rest = append(rest, i)
+		}
+	}
+	return append(first, rest...)
+}
+
+func (s shelf) favorite(i int) bool { return s.starred != "" && s.tabs[i].Favorite }
+
+// toggleFavorite moves the active tab under the favorites subhead, or back.
+// The focus stays where it was, on the entry shown after it; on the one
+// before when none follows, or when a favorite is followed by none.
+func (s shelf) toggleFavorite() {
+	i := *s.active
+	if s.starred == "" || i >= len(s.tabs) {
+		return
+	}
+	shown := s.shownEntries()
+	at, next := slices.Index(shown, i), -1
+	if at+1 < len(shown) {
+		next = shown[at+1]
+	}
+	if at > 0 && (next < 0 || s.favorite(i) && (next >= len(s.tabs) || !s.favorite(next))) {
+		next = shown[at-1]
+	}
+	s.star(i)
+	if next >= 0 {
+		*s.active = next
+	}
 }
 
 // entry returns the page of entry i: nil for the submit entry.
@@ -555,6 +609,8 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 				return s.finish(root), nil
 			}
 			s.goIn()
+		case "f":
+			s.toggleFavorite()
 		}
 		return kept, nil
 	}
@@ -697,7 +753,7 @@ func (s shelf) step(dir int) {
 // units lists the entries [ and ] step through, as paths of tab indices.
 func (s shelf) units(prefix []int) [][]int {
 	var units [][]int
-	for i := range s.entries() {
+	for _, i := range s.order() {
 		path := append(slices.Clone(prefix), i)
 		p := s.entry(i)
 		c, nested := p.(container)

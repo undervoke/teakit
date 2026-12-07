@@ -421,6 +421,7 @@ const (
 	columnTop
 	columnBottom
 	columnSubmit
+	columnFavorites
 )
 
 // columnLines lists the column's rows, and which of them the active tab, or
@@ -428,7 +429,12 @@ const (
 func (v level) columnLines() ([]columnLine, int) {
 	var lines []columnLine
 	head, active := -1, 0
-	for i := range v.entries() {
+	// Favorites head the column even when there are none.
+	if v.starred != "" {
+		lines = append(lines, columnLine{kind: columnFavorites})
+		head = -2
+	}
+	for _, i := range v.order() {
 		if v.skips(i) {
 			continue
 		}
@@ -440,12 +446,16 @@ func (v level) columnLines() ([]columnLine, int) {
 			lines = append(lines, columnLine{columnSubmit, i})
 			continue
 		}
-		if v.section[i] != head {
-			head = v.section[i]
+		section := v.section[i]
+		if v.favorite(i) {
+			section = -2
+		}
+		if section != head {
+			head = section
 			if len(lines) > 0 {
 				lines = append(lines, columnLine{kind: columnBlank})
 			}
-			if v.heads[head] != "" {
+			if head >= 0 && v.heads[head] != "" {
 				lines = append(lines, columnLine{columnHead, head})
 			}
 		}
@@ -466,14 +476,36 @@ func (v level) columnWidth() int {
 	for k, label := range v.heads {
 		cells = max(cells, 2+ansi.StringWidth(label+v.sectionTally(k, true).String())+2)
 	}
+	if v.starred != "" {
+		cells = max(cells, 2+ansi.StringWidth(v.starred)+2)
+	}
 	for i := range v.entries() {
 		indent := 4
 		if i == len(v.tabs) {
 			indent = 2
 		}
 		cells = max(cells, indent+ansi.StringWidth(v.label(i, true))+2)
+		// Any tab may become a favorite, which names its section.
+		if v.starred != "" && i < len(v.tabs) {
+			cells = max(cells, 4+ansi.StringWidth(v.favoriteLabel(i, true, 1<<16))+2)
+		}
 	}
 	return cells
+}
+
+// favoriteLabel returns tab i's label as a favorite in cells: its section's
+// label before it, since tabs of different sections may share a label. The
+// section's label gives way first, down to its first character.
+func (v level) favoriteLabel(i int, widest bool, cells int) string {
+	section, rest := v.heads[v.section[i]], " - "+v.label(i, widest)
+	if section == "" {
+		return v.label(i, widest)
+	}
+	if ansi.StringWidth(section+rest) > cells {
+		// Three cells hold any first character with the ellipsis.
+		section = clip(section, max(cells-ansi.StringWidth(rest), 3))
+	}
+	return section + rest
 }
 
 func (v level) sectionTally(k int, widest bool) tally {
@@ -537,10 +569,15 @@ func (v level) columnCell(line columnLine, bare bool) string {
 		return b.bl + b.rule(cells-1) + b.tr + " "
 	case columnHead:
 		indent, role, label = 2, Subhead, v.heads[line.i]+v.sectionTally(line.i, false).String()
+	case columnFavorites:
+		indent, role, label = 2, Subhead, v.starred
 	case columnSubmit:
 		indent, label = 2, v.label(line.i, false)
 	case columnTab, columnActive:
 		label = v.label(line.i, false)
+		if v.favorite(line.i) {
+			label = v.favoriteLabel(line.i, false, cells-indent-2)
+		}
 	default:
 		return spaces(cells) + wall + " "
 	}
