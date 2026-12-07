@@ -46,6 +46,11 @@ type FormField struct {
 	Field  Field
 	Group  *Group
 	Before []string
+	// Shows reports whether the field is shown, and may read what the other
+	// fields hold, such as the Choice of a SelectField, which is set when it
+	// is locked. A field it hides is skipped and left unchecked. Nil shows
+	// the field.
+	Shows func() bool
 }
 
 // Field is a field of a Form: an InputField or a SelectField.
@@ -127,6 +132,11 @@ func (f *Form) resize(width int) {
 	}
 }
 
+// shows reports whether field i is shown.
+func (f *Form) shows(i int) bool {
+	return f.Fields[i].Shows == nil || f.Fields[i].Shows()
+}
+
 // enter opens the field at the cursor.
 func (f *Form) enter() {
 	f.open = true
@@ -143,7 +153,7 @@ func (f *Form) move(to int) {
 }
 
 func (f *Form) tree() groupTree {
-	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, nil)
+	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, f.shows)
 	if !f.single() {
 		t.addLast()
 	}
@@ -251,8 +261,8 @@ func (f *Form) updateOpen(key string, msg tea.Msg) (bool, tea.Cmd) {
 // submit checks every answer again, since one can be rejected for what
 // another field holds, and moves to the first rejected one as displayed.
 func (f *Form) submit() bool {
-	for _, i := range f.tree().order[:len(f.Fields)] {
-		if !f.Fields[i].Field.accepted() {
+	for _, i := range f.tree().order {
+		if i < len(f.Fields) && !f.Fields[i].Field.accepted() {
 			f.move(i)
 			if f.single() {
 				f.enter()
