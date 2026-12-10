@@ -377,6 +377,7 @@ func (s shelf) pressAction(at shelf, msg tea.KeyPressMsg, room func() int) tea.C
 		}
 		s.resize(s.width, true)
 		s.shareKeys()
+		s.holdPages(false)
 	}
 	s.filter(nil)
 	return tea.Batch(cmd, s.refresh())
@@ -492,6 +493,7 @@ func (s shelf) start() {
 	}
 	s.filter(nil)
 	s.shareKeys()
+	s.holdPages(false)
 }
 
 // shareKeys lets the rows of every page below compete for their keys. The
@@ -510,6 +512,36 @@ func (s shelf) shareKeys() {
 		p.c.keys = b
 	}
 	b.find()
+}
+
+// holdPages tells the pages below a Submit item that it alone submits. The
+// outermost container starts last, so what it tells holds.
+func (s shelf) holdPages(held bool) {
+	held = held || s.submit != ""
+	for _, tab := range s.tabs {
+		switch p := tab.Page.(type) {
+		case *Choices:
+			p.outerSubmit = held
+		case *MultiSelect:
+			p.outerSubmit = held
+		case *Form:
+			p.outerSubmit = held
+		case *Diff:
+			p.outerSubmit = held
+		case container:
+			p.shelf().holdPages(held)
+		}
+	}
+}
+
+func (s shelf) containers() []shelf {
+	all := []shelf{s}
+	for _, tab := range s.tabs {
+		if c, ok := tab.Page.(container); ok {
+			all = append(all, c.shelf().containers()...)
+		}
+	}
+	return all
 }
 
 // open gives the focus to page p, opening the tabs that hold it, and reports
@@ -668,7 +700,9 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 			}
 			return kept, nil
 		}
-		s.message = message{}
+		for _, level := range s.path() {
+			level.message = message{}
+		}
 		pageRoom := room
 		room = func() int { return s.layout(s.width, pageRoom()).page.room }
 		for _, v := range s.layout(s.width, pageRoom()).levels {
@@ -713,6 +747,9 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 		s.turn(1)
 		return kept, cmd
 	case answered:
+		if c, ok := p.(container); ok && c.shelf().submit != "" {
+			return answered, cmd
+		}
 		return s.finish(root), cmd
 	case outLink:
 		if root {
@@ -745,7 +782,7 @@ func (s shelf) toTop(root bool) outcome {
 
 // finish submits every page, or passes the submission out.
 func (s shelf) finish(root bool) outcome {
-	if !root {
+	if !root && s.submit == "" {
 		return answered
 	}
 	for _, f := range s.forms() {
@@ -986,7 +1023,7 @@ func (s shelf) focused() chrome {
 	last := path[len(path)-1]
 	p := last.page()
 	if p == nil {
-		return chrome{hint: hint}
+		return chrome{hint: hint, message: last.message}
 	}
 	c := p.chrome()
 	if c.hint == "" {

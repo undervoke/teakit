@@ -18,13 +18,14 @@ type Diff struct {
 	Files []DiffFile
 	Hint  string
 
-	rows  []string
-	heads []span // the rows of each file's head
-	top   int    // the row at the top, when they do not all fit
-	past  bool   // that is below the last page, to show a file from its head
+	rows        []string
+	heads       []span // the rows of each file's head
+	top         int    // the row at the top, when they do not all fit
+	past        bool   // that is below the last page, to show a file from its head
+	outerSubmit bool   // a container's Submit item submits it, not enter
 }
 
-func (d *Diff) start() { d.top, d.past = 0, false }
+func (d *Diff) start() { d.top, d.past, d.outerSubmit = 0, false, false }
 
 func (d *Diff) resize(width int) { d.rows, d.heads = diffRows(d.Files, width) }
 
@@ -49,7 +50,7 @@ func (d *Diff) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 		return outUp, nil
 	}
 	// An enter held on the screen before must not go on from a diff unseen.
-	if key == "enter" && !msg.IsRepeat {
+	if key == "enter" && !msg.IsRepeat && !d.outerSubmit {
 		return answered, nil
 	}
 	d.scroll(key, room())

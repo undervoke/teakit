@@ -56,21 +56,22 @@ type Choices struct {
 	// MenuHint replaces Hint while e offers the choices of a row of keys.
 	MenuHint string
 
-	kept      [][]string // what an edit row moves through besides Values
-	value     []string   // the values in effect
-	missing   [][]int    // the prerequisites that are off
-	withdrawn []bool     // one of them was on when the screen opened
-	width     int
-	message   message
-	review    *review // the confirmation while it is up
-	entry     *keyEntry
-	menu      *keyMenu   // the choices of e on a row of keys while they are up
-	noWindow  bool       // a window did not open, so keys are typed
-	keys      *keyBoard  // the pages whose rows compete for keys; nil for this one alone
-	clash     [][]keyRow // the rows that hold the same key as each row
-	clashKey  []string   // the first key each row shares
-	hidden    []bool     // the rows a search hides; nil for none
-	keyTitle  string     // the window's title in place of the row's label
+	kept        [][]string // what an edit row moves through besides Values
+	value       []string   // the values in effect
+	missing     [][]int    // the prerequisites that are off
+	withdrawn   []bool     // one of them was on when the screen opened
+	width       int
+	message     message
+	review      *review // the confirmation while it is up
+	entry       *keyEntry
+	menu        *keyMenu   // the choices of e on a row of keys while they are up
+	noWindow    bool       // a window did not open, so keys are typed
+	keys        *keyBoard  // the pages whose rows compete for keys; nil for this one alone
+	clash       [][]keyRow // the rows that hold the same key as each row
+	clashKey    []string   // the first key each row shares
+	hidden      []bool     // the rows a search hides; nil for none
+	keyTitle    string     // the window's title in place of the row's label
+	outerSubmit bool       // a container's Submit item submits it; enter does what e does
 }
 
 // ChoiceRow is a row of Choices. A prerequisite in Requires is on while its
@@ -158,7 +159,7 @@ func (r ChoiceRow) current() string {
 }
 
 func (c *Choices) start() {
-	c.message, c.review, c.entry, c.menu, c.keys = message{}, nil, nil, nil, nil
+	c.message, c.review, c.entry, c.menu, c.keys, c.outerSubmit = message{}, nil, nil, nil, nil, false
 	for i := len(c.Picked); i < len(c.Rows); i++ {
 		c.Picked = append(c.Picked, c.Rows[i].current())
 	}
@@ -358,7 +359,10 @@ func (c *Choices) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome,
 	}
 	c.message = message{}
 	if key == "enter" {
-		return c.submit(), nil
+		if !c.outerSubmit {
+			return c.submit(), nil
+		}
+		key = "e"
 	}
 	c.Cursor = c.tree().visibleFocus(c.Cursor)
 	order := c.tree().stops

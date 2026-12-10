@@ -35,9 +35,10 @@ type Form struct {
 	// OpenHint replaces Hint while a field is open.
 	OpenHint string
 
-	at      int // the field at the cursor, or len(Fields) for the Submit row
-	open    bool
-	answers []string // each field's answer when the form was shown
+	at          int // the field at the cursor, or len(Fields) for the Submit row
+	open        bool
+	answers     []string // each field's answer when the form was shown
+	outerSubmit bool     // a container's Submit item submits it, in place of the Submit row
 }
 
 // FormField places a field in a form. Before draws separators before the
@@ -110,7 +111,8 @@ func (f *Form) loses() bool {
 }
 
 func (f *Form) start() {
-	f.at, f.open, f.answers = f.tree().order[0], false, nil
+	f.open, f.answers, f.outerSubmit = false, nil, false
+	f.at = f.tree().order[0]
 	for _, item := range f.Fields {
 		item.Field.start()
 		f.answers = append(f.answers, item.Field.held())
@@ -154,7 +156,7 @@ func (f *Form) move(to int) {
 
 func (f *Form) tree() groupTree {
 	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, f.shows)
-	if !f.single() {
+	if !f.single() && !f.outerSubmit {
 		t.addLast()
 	}
 	return t
@@ -166,6 +168,13 @@ func (f *Form) moveBy(delta int) {
 	f.move(order[min(max(pos+delta, 0), len(order)-1)])
 }
 
+// atFirst reports whether the cursor is on the first row shown, or none
+// shows.
+func (f *Form) atFirst() bool {
+	order := f.tree().order
+	return len(order) == 0 || f.at == order[0]
+}
+
 func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
 	switch {
@@ -175,7 +184,7 @@ func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 		if !f.editing() {
 			return outEsc, nil
 		}
-	case key == "up" && e.up && !f.open && f.at == f.tree().order[0]:
+	case key == "up" && e.up && !f.open && f.atFirst():
 		return outUp, nil
 	case (key == "left" || key == "right") && !f.open:
 		if out := paneEdge(key, e); out != kept {
@@ -211,6 +220,9 @@ func (f *Form) update(msg tea.Msg) (bool, tea.Cmd) {
 	}
 	if f.open {
 		return f.updateOpen(key, msg)
+	}
+	if len(f.tree().order) == 0 {
+		return false, nil
 	}
 	switch key {
 	case "up", "shift+tab":
@@ -248,10 +260,11 @@ func (f *Form) updateOpen(key string, msg tea.Msg) (bool, tea.Cmd) {
 	}
 	if locks && field.lock() {
 		if f.single() {
-			return true, cmd
+			return !f.outerSubmit, cmd
 		}
+		last := f.at
 		f.moveBy(1)
-		if f.at < len(f.Fields) {
+		if f.at != last && f.at < len(f.Fields) {
 			f.enter()
 		}
 	}

@@ -52,11 +52,23 @@ func held(p Page) string {
 // the background with Review, and away from the tab it stops a running
 // review.
 func (s shelf) refresh() tea.Cmd {
+	shown := map[*deck]bool{}
+	for _, level := range s.path() {
+		shown[level.deck] = true
+	}
+	var cmds []tea.Cmd
+	for _, c := range s.containers() {
+		cmds = append(cmds, c.refreshEntry(shown[c.deck]))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (s shelf) refreshEntry(shown bool) tea.Cmd {
 	if s.submit == "" || s.confirm == nil && s.examine == nil {
 		return nil
 	}
 	p := s.preview
-	if s.page() != nil {
+	if s.page() != nil || !shown {
 		if p != nil && !p.ready {
 			p.cancel()
 			s.preview = nil
@@ -94,29 +106,35 @@ func (s shelf) refresh() tea.Cmd {
 // settlePreview takes a review's result or a spinner tick, and reports
 // whether msg was one.
 func (s shelf) settlePreview(msg tea.Msg) (tea.Cmd, bool) {
-	p := s.preview
-	switch msg := msg.(type) {
-	case previewDone:
-		if p == msg.p {
-			p.conf, p.err, p.ready = msg.conf, msg.err, true
-			p.cancel()
+	if done, ok := msg.(previewDone); ok {
+		for _, c := range s.containers() {
+			if p := c.preview; p == done.p {
+				p.conf, p.err, p.ready = done.conf, done.err, true
+				p.cancel()
+			}
 		}
 		return nil, true
-	case spinner.TickMsg:
-		if p == nil || p.ready || msg.ID != p.spin.ID() {
-			return nil, false
+	}
+	tick, ok := msg.(spinner.TickMsg)
+	if !ok {
+		return nil, false
+	}
+	for _, c := range s.containers() {
+		if p := c.preview; p != nil && !p.ready && tick.ID == p.spin.ID() {
+			var cmd tea.Cmd
+			p.spin, cmd = p.spin.Update(tick)
+			return cmd, true
 		}
-		var cmd tea.Cmd
-		p.spin, cmd = p.spin.Update(msg)
-		return cmd, true
 	}
 	return nil, false
 }
 
 // stopPreview ends a running review, as the screen goes.
 func (s shelf) stopPreview() {
-	if p := s.preview; p != nil && !p.ready {
-		p.cancel()
+	for _, c := range s.containers() {
+		if p := c.preview; p != nil && !p.ready {
+			p.cancel()
+		}
 	}
 }
 

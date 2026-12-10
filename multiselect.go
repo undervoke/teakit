@@ -38,15 +38,16 @@ type MultiSelect struct {
 	Cursor int
 	Hint   string
 
-	typed   string // the first digit of a two-digit option number
-	message message
-	hidden  []bool // the options a search hides; nil for none
+	typed       string // the first digit of a two-digit option number
+	message     message
+	hidden      []bool // the options a search hides; nil for none
+	outerSubmit bool   // a container's Submit item submits it; enter does what space does
 }
 
 func (m *MultiSelect) tree() groupTree { return optionsTree(shown(m.Options, m.hidden), false) }
 
 func (m *MultiSelect) start() {
-	m.message = message{}
+	m.message, m.outerSubmit = message{}, false
 	m.Cursor = m.tree().visibleFocus(m.Cursor)
 	if len(m.Origins) != len(m.Options) {
 		origins := make([]CheckOrigin, len(m.Options))
@@ -78,6 +79,9 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outc
 		return out, nil
 	}
 	m.message = message{}
+	if key == "enter" && m.outerSubmit {
+		key = "space"
+	}
 	tree := m.tree()
 	m.Cursor = tree.visibleFocus(m.Cursor)
 	if out := listEdge(key, e, slices.Index(tree.stops, m.Cursor), len(tree.stops)); out != kept {
