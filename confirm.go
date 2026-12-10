@@ -47,7 +47,7 @@ func (v *review) press(msg tea.KeyPressMsg, width int, room func() int) (submit,
 	case "down", "j":
 		list, _ := reviewList(room())
 		v.top = min(v.top+1, max(len(v.lines(width))-list, 0))
-	case "left", "right", "h", "l", "[", "]":
+	case "left", "right", "h", "l":
 		v.back = !v.back
 	case "enter", "space":
 		// A key held down does not go through both screens.

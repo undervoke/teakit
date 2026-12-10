@@ -220,6 +220,7 @@ func (s shelf) pressFind(msg tea.KeyPressMsg, root bool) (outcome, tea.Cmd) {
 	case "enter":
 		s.shutFind()
 		s.land(false)
+		s.expand()
 	case "down":
 		s.shutFind()
 		s.bar = true

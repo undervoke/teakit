@@ -35,6 +35,7 @@ func (b box) cap(title string, cells int, role Role) string {
 type level struct {
 	shelf
 	barred     bool // a row of tabs, in place of a frame or a column
+	cursor     bool // the tabs show the cursor: they have the focus
 	box        box
 	width      int // what the level is given
 	indent     int // a row of tabs' indentation
@@ -59,8 +60,12 @@ type layout struct {
 func (s shelf) layout(width, room int) layout {
 	path := s.path()
 	l := layout{levels: make([]level, len(path)), total: room}
+	outside := false // a level outside has the focus
 	for k, p := range path {
-		l.levels[k] = level{shelf: p}
+		// A column inside keeps bar set while the tabs around it have the
+		// focus, but shows no cursor.
+		l.levels[k] = level{shelf: p, cursor: p.bar && !outside}
+		outside = outside || p.bar || p.find.open
 	}
 	for !l.fit(width, room) {
 		k := len(l.levels) - 1
@@ -76,6 +81,15 @@ func (s shelf) layout(width, room int) layout {
 		}
 		for k := range l.levels {
 			l.levels[k].barred = true
+		}
+	}
+	// The levels fit above as if every column showed its page, so that
+	// showing one does not turn a column into a row of tabs. A column without
+	// its panel ends the path.
+	for k, v := range l.levels {
+		if !v.barred && v.folded() {
+			l.levels = l.levels[:k+1]
+			return l
 		}
 	}
 	focus := !slices.ContainsFunc(path, func(level shelf) bool { return level.bar || level.find.open })
@@ -143,7 +157,7 @@ func (l *layout) fit(width, room int) bool {
 	}
 	focused := -1
 	for k, v := range l.levels {
-		if v.bar {
+		if v.cursor {
 			focused = k
 		}
 		if !take(v.find) || !v.barred && !take(v.head+v.foot) {
@@ -314,7 +328,7 @@ func (v level) barLine(cols int, framed bool) (string, int, int) {
 	for k := range n {
 		label := v.label(shown[k], false)
 		text[k] = pad + label + pad
-		if k == at && v.bar {
+		if k == at && v.cursor {
 			text[k] = spaces(len(pad)-1) + "❯ " + label + " "
 		}
 		cells[k] = ansi.StringWidth(text[k])
@@ -467,10 +481,14 @@ func (v level) columnLines() ([]columnLine, int) {
 				lines = append(lines, columnLine{columnHead, head})
 			}
 		}
-		if i == *v.active {
+		switch {
+		case i == *v.active && v.panel():
 			active = len(lines)
 			lines = append(lines, columnLine{kind: columnTop}, columnLine{columnActive, i}, columnLine{kind: columnBottom})
-		} else {
+		case i == *v.active:
+			active = len(lines)
+			lines = append(lines, columnLine{columnActive, i})
+		default:
 			lines = append(lines, columnLine{columnTab, i})
 		}
 	}
@@ -528,12 +546,13 @@ func (v level) sectionTally(k int, widest bool) tally {
 
 // column draws the column beside a panel around block, which grows to the
 // column's rows while there is room. The column scrolls to keep the active
-// tab in view. The submit item and an action tab have no panel.
+// tab in view. With no page beside it, each tab's description takes the
+// panel's place.
 func (v level) column(block []string, capacity int) []string {
 	b, cells := v.box, v.cells
 	width := v.width - cells - 4
-	_, acts := v.page().(action)
-	bare := v.page() == nil || acts
+	bare := !v.panel()
+	described := bare && v.page() != nil
 	lines, active := v.columnLines()
 	limit := len(lines)
 	if capacity >= 0 {
@@ -558,13 +577,19 @@ func (v level) column(block []string, capacity int) []string {
 		if off+r < len(lines) {
 			line = lines[off+r]
 		}
+		if described {
+			row = ""
+			if line.kind == columnTab || line.kind == columnActive {
+				row = Muted.Render(clip(v.tabs[line.i].Description, width))
+			}
+		}
 		rows = append(rows, v.columnCell(line, bare)+padTo(row, width)+" "+side)
 	}
 	return append(rows, spaces(cells)+bottom)
 }
 
-// columnCell draws a column row with the panel's wall beside it. Without the
-// panel, the active tab's box closes on its own.
+// columnCell draws a column row with the panel's wall beside it, if there is
+// a panel.
 func (v level) columnCell(line columnLine, bare bool) string {
 	b, cells := v.box, v.cells
 	wall := b.v
@@ -574,14 +599,8 @@ func (v level) columnCell(line columnLine, bare bool) string {
 	indent, role, label := 4, Role(-1), ""
 	switch line.kind {
 	case columnTop:
-		if bare {
-			return b.tl + b.rule(cells-1) + b.tr + " "
-		}
 		return b.tl + b.rule(cells-1) + b.br + " "
 	case columnBottom:
-		if bare {
-			return b.bl + b.rule(cells-1) + b.br + " "
-		}
 		return b.bl + b.rule(cells-1) + b.tr + " "
 	case columnHead:
 		indent, role, label = 2, Subhead, v.heads[line.i]+v.sectionTally(line.i, false).String()
@@ -600,12 +619,12 @@ func (v level) columnCell(line columnLine, bare bool) string {
 	label = clip(label, cells-indent-2)
 	lead, seg := spaces(indent-1), " "+label+" "
 	if line.kind == columnActive {
-		wall, lead, role = " ", b.v+lead[1:], Focus
-		if bare {
-			wall = b.v
+		role = Focus
+		if !bare {
+			wall, lead = " ", b.v+lead[1:]
 		}
 	}
-	focused := v.bar && (line.kind == columnActive || line.kind == columnSubmit && line.i == *v.active)
+	focused := v.cursor && (line.kind == columnActive || line.kind == columnSubmit && line.i == *v.active)
 	if focused {
 		lead, seg, role = lead[:len(lead)-1], "❯ "+label+" ", Focus
 	}

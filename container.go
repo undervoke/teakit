@@ -13,6 +13,9 @@ import (
 type Tab struct {
 	Label string
 	Page  Page
+	// Description is shown beside the label in a LeftTabs column while its
+	// panel is hidden.
+	Description string
 	// Favorite puts the tab under the Favorites subhead of a LeftTabs
 	// column, set in place.
 	Favorite bool
@@ -139,18 +142,20 @@ type LeftTabs struct {
 
 // deck is the state of a container while it is shown.
 type deck struct {
-	bar     bool // the tabs have the focus, not the page
-	pick    int  // the action at the cursor on the submit tab's page
-	width   int
-	message message
-	review  *review
-	hidden  []bool // the tabs that a search hides
-	find    finder
-	preview *preview      // the confirmation of the submit entry
-	seen    map[Page]bool // the pages started, so that tabs added start too
-	away    Screen        // the screen an action tab of this level shows
-	fresh   bool          // away is yet to start
-	reply   func()        // the action tab's Answered
+	bar      bool // the tabs have the focus, not the page
+	expanded bool // a column shows the active page beside it
+	narrow   bool // a column gives way to a row of tabs, its page always below
+	pick     int  // the action at the cursor on the submit tab's page
+	width    int
+	message  message
+	review   *review
+	hidden   []bool // the tabs that a search hides
+	find     finder
+	preview  *preview      // the confirmation of the submit entry
+	seen     map[Page]bool // the pages started, so that tabs added start too
+	away     Screen        // the screen an action tab of this level shows
+	fresh    bool          // away is yet to start
+	reply    func()        // the action tab's Answered
 }
 
 // shelf is what a Tabs and a LeftTabs have in common.
@@ -479,8 +484,8 @@ func (s shelf) start() {
 		tab.Page.start()
 		s.seen[tab.Page] = true
 	}
-	// The submit item of a column has no page to go into.
-	s.bar = s.left && s.page() == nil
+	// A column starts with the focus on it, its pages hidden.
+	s.bar, s.expanded = s.left, false
 	s.find, s.preview = finder{}, nil
 	if s.search != "" {
 		s.find.start(s.search)
@@ -513,7 +518,7 @@ func (s shelf) open(p Page) bool {
 	for i, tab := range s.tabs {
 		c, nested := tab.Page.(container)
 		if tab.Page == p || nested && c.shelf().open(p) {
-			*s.active, s.bar = i, false
+			*s.active, s.bar, s.expanded = i, false, true
 			return true
 		}
 	}
@@ -634,7 +639,10 @@ func (s shelf) edit(msg tea.Msg) tea.Cmd {
 // land puts the focus into the page as it wraps around into it.
 func (s shelf) land(last bool) {
 	s.bar = false
+	_, acts := s.page().(action)
 	switch p := s.page(); {
+	case acts:
+		s.bar = true
 	case p != nil:
 		p.land(last)
 	case s.left:
@@ -663,9 +671,8 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 		s.message = message{}
 		pageRoom := room
 		room = func() int { return s.layout(s.width, pageRoom()).page.room }
-		if (key == "[" || key == "]") && !s.entering() {
-			s.step(map[string]int{"[": -1, "]": 1}[key])
-			return kept, nil
+		for _, v := range s.layout(s.width, pageRoom()).levels {
+			v.narrow = v.barred
 		}
 		if key == "/" && !s.entering() && s.openFind() {
 			return kept, nil
@@ -778,16 +785,27 @@ func (s shelf) finish(root bool) outcome {
 	return kept
 }
 
+// folded reports whether a column hides its active page, and panel whether
+// it shows the page beside it. The submit item and an action tab have no page
+// to show, so neither holds.
+func (s shelf) folded() bool { return s.foldable() && !s.expanded }
+func (s shelf) panel() bool  { return s.foldable() && s.expanded }
+
+func (s shelf) foldable() bool {
+	_, acts := s.page().(action)
+	return s.left && s.page() != nil && !acts
+}
+
 func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 	n := s.entries()
+	_, acts := s.page().(action)
 	switch {
-	case key == "esc" || key == "backspace" && !root:
+	case key == "esc" && s.panel() && !s.narrow:
+		s.expanded = false
+		return kept, nil
+	case key == "esc", key == "backspace" && !root:
 		return outEsc, nil
 	case n == 0:
-		return kept, nil
-	}
-	if _, ok := s.page().(action); ok && (key == "enter" || key == "space") {
-		s.openAction()
 		return kept, nil
 	}
 	shown := s.shownEntries()
@@ -812,14 +830,31 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 				return outDown, nil
 			}
 			*s.active = s.shift(1)
-		case "right", "l", "space", "enter":
-			if s.page() == nil {
-				return s.finish(root), nil
+		case "space":
+			// A row of tabs always shows the page, so space goes into it.
+			if !s.narrow {
+				if s.foldable() {
+					s.expanded = !s.expanded
+				}
+				break
 			}
-			s.goIn()
+			fallthrough
+		case "right", "l", "enter":
+			switch {
+			case s.page() == nil:
+				return s.finish(root), nil
+			case acts:
+				s.openAction()
+			default:
+				s.goIn()
+			}
 		case "f":
 			s.toggleFavorite()
 		}
+		return kept, nil
+	}
+	if acts && (key == "enter" || key == "space") {
+		s.openAction()
 		return kept, nil
 	}
 	switch key {
@@ -854,15 +889,25 @@ func (s shelf) turn(dir int) {
 
 // goIn moves the focus from the tabs into the active entry.
 func (s shelf) goIn() {
-	s.bar, s.pick = false, 0
+	s.bar, s.pick, s.expanded = false, 0, true
 	if in, ok := s.inner(); ok {
 		in.bar = true
+	}
+}
+
+// expand shows the panel of every column the focus passes into.
+func (s shelf) expand() {
+	for _, level := range s.path() {
+		if !level.bar {
+			level.expanded = true
+		}
 	}
 }
 
 // wrapUp moves the focus from the outermost tabs around to the last row, or
 // to the last tab of the innermost column.
 func (s shelf) wrapUp() {
+	defer s.expand()
 	path := s.path()
 	for _, level := range path {
 		level.bar = false
@@ -917,71 +962,6 @@ func (s shelf) choose(k int) {
 	if s.chosen != nil {
 		*s.chosen = k
 	}
-}
-
-// step opens the page before or after the active one in a list of every
-// page, where a column inside a container counts as one.
-func (s shelf) step(dir int) {
-	units := s.units(nil)
-	if len(units) == 0 {
-		return
-	}
-	path := s.path()
-	focus := -1
-	var at []int
-	for k, level := range path {
-		at = append(at, *level.active)
-		if level.bar {
-			focus = k
-		}
-		level.bar = false
-	}
-	pos := slices.IndexFunc(units, func(u []int) bool {
-		return len(u) <= len(at) && slices.Equal(u, at[:len(u)])
-	})
-	next := units[(pos+dir+len(units))%len(units)]
-	level := s
-	for _, i := range next {
-		*level.active = i
-		if inner, ok := level.inner(); ok {
-			level = inner
-		}
-	}
-	path = s.path()
-	switch {
-	case focus >= 0:
-		path[min(focus, len(path)-1)].bar = true
-	default:
-		// Focus that was on the rows goes to the innermost column on the
-		// path, so a page beside a column opens at its left edge.
-		for k := len(path) - 1; k >= 0; k-- {
-			if path[k].left {
-				path[k].bar = true
-				break
-			}
-		}
-	}
-	if last := path[len(path)-1]; last.left && last.page() == nil {
-		last.bar = true
-	}
-}
-
-// units lists the entries [ and ] step through, as paths of tab indices.
-func (s shelf) units(prefix []int) [][]int {
-	var units [][]int
-	for _, i := range s.order() {
-		path := append(slices.Clone(prefix), i)
-		p := s.entry(i)
-		c, nested := p.(container)
-		switch {
-		case s.skips(i), p == nil && s.left, p == action{}:
-		case nested && !c.shelf().left:
-			units = append(units, c.shelf().units(path)...)
-		default:
-			units = append(units, path)
-		}
-	}
-	return units
 }
 
 // focused returns the chrome of what has the focus, with the hint of the
