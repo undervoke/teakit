@@ -10,9 +10,6 @@ import (
 )
 
 // Confirmation lists the rows that change before the values are submitted.
-// Left and right choose between Submit and Back, and enter or space runs the
-// chosen one. Up and down scroll the list; esc and backspace go back to the
-// rows as they were.
 type Confirmation struct {
 	Title string
 	// Note, when set, returns text below a row of a page, or "" for none. A

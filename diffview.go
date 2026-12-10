@@ -6,12 +6,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Diff is a screen that shows changes, one file after another. Up and down
-// scroll it, left and right go to the file before or after, and enter goes on.
-// The head of the file at the top stays there while its lines scroll. Use it
-// as a Step's Screen.
+// Diff is a screen that shows changes, one file after another; the head of
+// the file at the top stays while its lines scroll. Use it as a Step's Screen.
 type Diff struct {
-	// Title is shown above the changes; empty for none.
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body  func(width int) string
@@ -57,7 +54,6 @@ func (d *Diff) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	return kept, nil
 }
 
-// scroll moves through the changes, which show in room rows.
 func (d *Diff) scroll(key string, room int) {
 	last := len(d.rows) - room
 	if last <= 0 {
@@ -102,7 +98,6 @@ func (d *Diff) at(room int) int {
 	return min(d.top, last)
 }
 
-// file returns the file that row is of.
 func (d *Diff) file(row int) int {
 	file := 0
 	for i, head := range d.heads {

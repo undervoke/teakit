@@ -71,7 +71,6 @@ func openWindow(title, off, fixed string) (*keyWindow, error) {
 	return w, nil
 }
 
-// read waits for the window's next line.
 func (w *keyWindow) read() tea.Msg {
 	line, err := w.out.ReadString('\n')
 	if err != nil {
@@ -80,7 +79,6 @@ func (w *keyWindow) read() tea.Msg {
 	return windowLine{w: w, line: strings.TrimSuffix(line, "\n")}
 }
 
-// reply answers a key the window sent.
 func (w *keyWindow) reply(ok bool, text string) {
 	word := "no"
 	if ok {

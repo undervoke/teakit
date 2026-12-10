@@ -85,7 +85,6 @@ func hide(options []Option, qs []query) []bool {
 	return hidden
 }
 
-// shown returns options with the hidden ones excluded.
 func shown(options []Option, hidden []bool) []Option {
 	if hidden == nil {
 		return options
@@ -155,13 +154,11 @@ func (s shelf) filter(outer []query) {
 	}
 }
 
-// skipped reports that a search hides entry i.
 func (s shelf) skipped(i int) bool { return i < len(s.hidden) && s.hidden[i] }
 
 // skips reports that entry i is left out of the tabs; the active one never is.
 func (s shelf) skips(i int) bool { return i != *s.active && s.skipped(i) }
 
-// shownEntries lists the entries that the tabs show.
 func (s shelf) shownEntries() []int {
 	var shown []int
 	for _, i := range s.order() {
@@ -212,9 +209,6 @@ func (s shelf) showFind() {
 	s.find.focus()
 }
 
-// pressFind handles a key in s's search box: enter goes to the rows, down to
-// the tabs below the box, up to the container around, and esc clears the
-// query and returns to where the box opened from.
 func (s shelf) pressFind(msg tea.KeyPressMsg, root bool) (outcome, tea.Cmd) {
 	switch msg.String() {
 	case "enter":

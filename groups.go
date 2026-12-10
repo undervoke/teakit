@@ -7,7 +7,9 @@ import (
 )
 
 // Group holds items and child groups. A nil group places an item at the root;
-// an empty Label adds neither a header nor indentation.
+// an empty Label adds neither a header nor indentation, but still separates
+// its run and is a jump target. Groups and direct items show in
+// first-appearance order among siblings.
 type Group struct {
 	Label string
 	// Tail places the group after the ordinary groups and items at its level.
@@ -32,7 +34,8 @@ type Option struct {
 	// ReadOnly is why this option cannot be changed or picked anew. It can
 	// still be focused, and a select field can keep an existing choice.
 	ReadOnly string
-	// Excluded omits the option from display without shifting input indices.
+	// Excluded omits the option from display without shifting input indices,
+	// and cannot satisfy a prerequisite.
 	Excluded bool
 	// Keywords is text that a search box finds the option by besides its
 	// label, note, and groups; it is not shown.

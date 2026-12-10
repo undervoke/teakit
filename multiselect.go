@@ -8,12 +8,9 @@ import (
 )
 
 // MultiSelect is a question with numbered options, one per line, that takes
-// any number of them. Space checks or unchecks the option at the cursor, a
-// number only moves there, and enter answers. Use it as a Step's Screen;
-// after the step, Checked is the answer. PgUp and PgDn jump between groups,
-// or move a page without them.
-// a checks every option that is not read-only, and n clears direct choices.
-// Options that do not fit the terminal scroll with the cursor.
+// any number of them. n is refused where it would uncheck a prerequisite of a
+// read-only checked row. Use it as a Step's Screen; after the step, Checked is
+// the answer.
 type MultiSelect struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -21,9 +18,11 @@ type MultiSelect struct {
 	Options []Option
 	// After draws separators after the last option.
 	After []string
-	// JumpDepth is the depth PgUp/PgDn jump between; 0 means root groups.
+	// JumpDepth is the depth PgUp/PgDn jump between, counting unnamed groups;
+	// 0 means root groups.
 	JumpDepth int
-	// Checked has one entry per option in input order, set in place.
+	// Checked has one entry per option in input order, set in place. Opening
+	// or submitting does not repair it.
 	Checked []bool
 	// Origins records direct and retained automatic choices in input order,
 	// set in place. Checked seeds the showing; an already checked row with no

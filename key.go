@@ -208,7 +208,6 @@ func FormatKey(text string) string {
 	return strings.Join(keys, ", ")
 }
 
-// splitKeys returns the keys joined in text with " | ".
 func splitKeys(text string) []string { return strings.Split(text, keySeparator) }
 
 const keySeparator = " | "

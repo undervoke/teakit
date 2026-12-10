@@ -60,10 +60,8 @@ func NewLeave(cfg LeaveConfig) LeaveModel {
 // Init performs no I/O.
 func (m LeaveModel) Init() tea.Cmd { return nil }
 
-// Update answers Esc with Leave, Ctrl+C with Interrupt, Enter with the
-// highlighted option, and "1"/"2" with the matching option. Up/k selects
-// stay, Down/j selects leave. Extra configured keys answer the same way;
-// q and Q then leave as Esc does, and anything else is ignored.
+// Update answers Esc with Leave, Ctrl+C with Interrupt, and Enter or a number
+// with its option. q and Q leave as Esc does unless StayKeys holds them.
 func (m LeaveModel) Update(msg tea.Msg) (LeaveModel, tea.Cmd) {
 	if m.decision != Pending {
 		return m, nil

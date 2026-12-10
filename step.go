@@ -24,11 +24,6 @@ var (
 // Step is one screen of a flow. Run shows it as its own program, which
 // leaving it by any key erases, or under AltScreen as the flow's current
 // screen.
-//
-// Esc, or q and Q where they are not typed, goes back while there is a
-// previous screen, and otherwise leaves. Either asks the leave question first
-// when the screen's own changes would be lost, such as a changed form's, and
-// leaving asks it too when Unsaved is set. Ctrl+C leaves at once.
 type Step struct {
 	// Screen is what the step shows; nil for the leave question alone.
 	Screen Screen

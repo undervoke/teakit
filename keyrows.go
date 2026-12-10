@@ -105,8 +105,6 @@ func (c *Choices) choose(i int) tea.Cmd {
 	return nil
 }
 
-// pressMenu handles a key while the choices of e are up: left and right move
-// between them, enter takes one, a digit takes its own, and esc gives up.
 func (c *Choices) pressMenu(msg tea.KeyPressMsg) tea.Cmd {
 	m := c.menu
 	key := msg.String()
@@ -212,8 +210,6 @@ func (e *keyEntry) joined(k Key) string {
 	return strings.Join(append(slices.Clone(e.keep), k.Value), keySeparator)
 }
 
-// pressEntry handles a key while one is entered. Only Enter, Esc, and
-// Backspace act while a key is typed; letters are text.
 func (c *Choices) pressEntry(msg tea.KeyPressMsg) {
 	e := c.entry
 	if e.window != nil {

@@ -19,9 +19,9 @@ type Tab struct {
 	// Favorite puts the tab under the Favorites subhead of a LeftTabs
 	// column, set in place.
 	Favorite bool
-	// Opens, when set in place of Page, makes the tab an action: enter or
-	// space on it shows the screen it returns in place of the container,
-	// whose pages keep what they hold, and esc there comes back.
+	// Opens, when set in place of Page, makes the tab an action: going into
+	// it shows the screen it returns in place of the container, whose pages
+	// keep what they hold, and esc there comes back.
 	Opens func() Screen
 	// Answered runs when that screen answers, before the container comes
 	// back. It may add tabs, whose pages then start, and set Active, which
@@ -44,26 +44,19 @@ type Section struct {
 
 // Tabs shows one page at a time in a frame below a row of tabs, each labeled
 // with what its pages count: the values changed, or the options checked and
-// in all. On the tabs, left and right switch between them, down, space, and
-// enter go into the page, and up, esc, and backspace go out to the container
-// around. In a page, left and right switch to the page of the tab before or
-// after, up on the first item goes to the tabs, as do esc and backspace
-// outside editing, and down on the last item wraps around to the outermost
-// tabs. [ and ] step through every
-// page from anywhere, opening tabs at any depth. One submission covers every
-// page: one that answers submits them all, as does Submit, once the fields
-// of every Form page pass their checks; the first refused gets the focus.
-// Use it as a Step's Screen, or as the page of another container's tab,
-// where it shows as sub-tabs in light lines. Frames give way to rows of tabs
-// on a terminal too small for them.
+// in all. One submission covers every page: Submit, or without it a page that
+// answers, submits them all once the fields of every Form page pass their
+// checks; the first refused gets the focus. Prerequisites stay within a page.
+// Use it as a Step's Screen, or as the page of another container's tab, where
+// it shows as sub-tabs. Frames give way to rows of tabs on a terminal too
+// small for them.
 type Tabs struct {
-	// Title is shown above the tabs; empty for none.
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body func(width int) string
 	Tabs []Tab
 	// Submit, when set, labels a last tab whose Submit submits every page and
-	// whose Cancel leaves.
+	// whose Cancel leaves. It is then the only way to submit.
 	Submit string
 	// Actions, when set, take the place of the submit tab's Submit and
 	// Cancel, in order. They are read at every draw, so a page's OnChange may
@@ -80,8 +73,7 @@ type Tabs struct {
 	// Review, when set, takes Confirm's place on the submit tab: it runs in
 	// the background while the tab is shown, with a context that ends when
 	// the tab is left, and Submit waits for it. Its result stays until a
-	// value changes. A page that answers without Confirm opens the submit
-	// tab.
+	// value changes.
 	Review func(ctx context.Context) (Confirmation, error)
 	// Active is the tab shown, set in place; len(Tabs) is the submit tab.
 	Active int
@@ -91,8 +83,8 @@ type Tabs struct {
 	// It narrows the rows of the Choices and MultiSelect pages below to those
 	// that hold every typed term in their label, note, Keywords, or groups,
 	// or in the labels of the tabs and sections between, and hides the tabs
-	// left with no rows. / opens the nearest box above the focus, and up
-	// from the tabs below opens it too.
+	// left with no rows. Rows it hides keep their values and still count for
+	// prerequisites, key clashes, the confirmation, and submission.
 	Search string
 	// SearchHint is shown while the search box has the focus.
 	SearchHint string
@@ -100,15 +92,11 @@ type Tabs struct {
 	deck
 }
 
-// LeftTabs shows its tabs in a column of sections, left of a panel with the
-// active page. In the column, up and down move between the tabs, right,
-// space, and enter go into the page, and left, esc, and backspace go out to
-// the container around, as up does from the first tab of a column inside one.
-// In a page, left goes to the column. Otherwise it is like Tabs, whose page
-// it can be. The column gives way to a row of tabs on a terminal too small
-// for it.
+// LeftTabs shows its tabs in a column of sections, and the active page in a
+// panel right of it, hidden at first. Otherwise it is like Tabs, whose page it
+// can be. The column gives way to a row of tabs on a terminal too small for
+// it.
 type LeftTabs struct {
-	// Title is shown above the column; empty for none.
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body     func(width int) string
@@ -118,7 +106,6 @@ type LeftTabs struct {
 	Frame bool
 	// Favorites, when set, labels a subhead atop the column that holds the
 	// tabs with Favorite, in the column's order, each as "section - label".
-	// f in the column moves the tab at the cursor under it, or back.
 	Favorites string
 	// Submit, when set, labels a last item of the column that submits every
 	// page.
@@ -320,13 +307,11 @@ func (s shelf) acting() (shelf, bool) {
 	return shelf{}, false
 }
 
-// openAction opens the screen of the active action tab.
 func (s shelf) openAction() {
 	tab := s.tabs[*s.active]
 	s.away, s.fresh, s.reply = tab.Opens(), true, tab.Answered
 }
 
-// startAction starts the screen an action tab just opened.
 func (s shelf) startAction() tea.Cmd {
 	at, ok := s.acting()
 	if !ok || !at.fresh {
@@ -397,7 +382,6 @@ func (s shelf) adopt() {
 	}
 }
 
-// entries counts the tabs and the submit entry.
 func (s shelf) entries() int {
 	if s.submit != "" {
 		return len(s.tabs) + 1
@@ -624,7 +608,6 @@ func (s shelf) reviewPages(parent *Group) []reviewPage {
 	return pages
 }
 
-// forms lists the Form pages in order, at any depth.
 func (s shelf) forms() []*Form {
 	var forms []*Form
 	for _, tab := range s.tabs {
@@ -668,7 +651,9 @@ func (s shelf) edit(msg tea.Msg) tea.Cmd {
 	return s.page().edit(msg)
 }
 
-// land puts the focus into the page as it wraps around into it.
+// land puts the focus into the page as it wraps around into it. A column
+// keeps its panel as it was, since landing also readies a page the focus
+// leaves.
 func (s shelf) land(last bool) {
 	s.bar = false
 	_, acts := s.page().(action)
@@ -771,7 +756,6 @@ func (s shelf) follow() {
 	}
 }
 
-// toTop gives the outermost tabs the focus.
 func (s shelf) toTop(root bool) outcome {
 	if root {
 		s.bar = true
@@ -924,7 +908,6 @@ func (s shelf) turn(dir int) {
 	s.goIn()
 }
 
-// goIn moves the focus from the tabs into the active entry.
 func (s shelf) goIn() {
 	s.bar, s.pick, s.expanded = false, 0, true
 	if in, ok := s.inner(); ok {
@@ -960,7 +943,6 @@ func (s shelf) wrapUp() {
 	last.land(true)
 }
 
-// pressSubmit handles a key on the rows of the submit tab.
 func (s shelf) pressSubmit(key string, root bool, room func() int) (outcome, tea.Cmd) {
 	switch key {
 	case "pgup", "pgdown":

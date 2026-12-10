@@ -11,10 +11,7 @@ import (
 
 // Select is a question with numbered options, one per line, that takes one of
 // them. Use it as a Step's Screen; Cursor is the index in Options, even when
-// groups change their display order. PgUp and PgDn jump between groups, or
-// move a page without them, unless the cursor is on the input. Read-only
-// options can be focused but not picked. Options that do not fit the terminal
-// scroll with the cursor.
+// groups change their display order.
 type Select struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -22,7 +19,8 @@ type Select struct {
 	Options []Option
 	// After draws separators after the last option.
 	After []string
-	// JumpDepth is the depth PgUp/PgDn jump between; 0 means root groups.
+	// JumpDepth is the depth PgUp/PgDn jump between, counting unnamed groups;
+	// 0 means root groups.
 	JumpDepth int
 	Cursor    int
 	Hint      string

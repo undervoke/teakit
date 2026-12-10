@@ -2,8 +2,8 @@ package teakit
 
 import tea "charm.land/bubbletea/v2"
 
-// KeyBinding asks for one key combination, as a key row of Choices holds one:
-// e enters another, and enter answers. Use it as a Step's Screen.
+// KeyBinding asks for one key combination, as a key row of Choices holds one.
+// Use it as a Step's Screen.
 type KeyBinding struct {
 	// Title is shown above the key, and on the window it is pressed in.
 	Title string

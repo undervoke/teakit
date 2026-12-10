@@ -10,15 +10,6 @@ import (
 
 // Lanes asks for one pick in each of several lists side by side, where a
 // pick in one list can narrow the others. Use it as a Step's Screen.
-//
-// Left and Right, or Tab and Shift+Tab, move between the lanes, and each lane
-// keeps where its focus was. Enter picks the option at the cursor and goes to
-// the lane on the right; Space picks it, or undoes its pick, and stays.
-// Backspace goes to the lane on the left. In a lane with a search box, Up and
-// Down pass through the box above the options, and / goes to it; in the box,
-// keys type, Enter and Down go to the options, and Esc clears the query. The
-// focus starts at the top of the leftmost lane. Lanes too narrow for the
-// terminal give way to one lane at a time.
 type Lanes struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -51,7 +42,8 @@ type Lane struct {
 	Typed string
 	// Shows reports whether option i is offered, and may read the other
 	// lanes' Pick and Text. It runs again after every pick, and a pick it no
-	// longer offers is undone. Nil offers every option.
+	// longer offers is undone. Nil offers every option. Space undoes a pick,
+	// which two lanes that narrow each other need to change both.
 	Shows func(i int) bool
 	// Pick is the index in Options of the option picked, set in place; -1
 	// for none.
@@ -175,7 +167,6 @@ func (l *Lanes) keepCursor(i int) {
 	}
 }
 
-// picked reports whether row j of lane i holds its pick.
 func (l *Lanes) picked(i, j int) bool {
 	lane := l.Lanes[i]
 	if j == len(lane.Options) {
@@ -184,7 +175,6 @@ func (l *Lanes) picked(i, j int) bool {
 	return j == lane.Pick
 }
 
-// pickLabel returns what lane i picked, or "" for nothing.
 func (l *Lanes) pickLabel(i int) string {
 	if lane := l.Lanes[i]; lane.Pick >= 0 {
 		return ansi.Strip(lane.Options[lane.Pick].Label)
@@ -282,7 +272,6 @@ func (l *Lanes) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 	return l.pressList(msg.String(), e, room), nil
 }
 
-// pressBox handles a key in the focused lane's search box.
 func (l *Lanes) pressBox(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	i := l.active
 	sp := &l.spots[i]
@@ -311,7 +300,6 @@ func (l *Lanes) pressBox(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	return kept, cmd
 }
 
-// pressList handles a key in the focused lane's options.
 func (l *Lanes) pressList(key string, e edges, room func() int) outcome {
 	i := l.active
 	sp := &l.spots[i]
@@ -357,8 +345,6 @@ func (l *Lanes) pressList(key string, e edges, room func() int) outcome {
 	return kept
 }
 
-// pressSubmit handles a key on the Submit row: Enter answers, or goes to a
-// lane that needs a pick.
 func (l *Lanes) pressSubmit(key string, e edges) outcome {
 	switch key {
 	case "enter", "space":

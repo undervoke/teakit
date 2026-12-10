@@ -10,13 +10,9 @@ import (
 )
 
 // Choices is a list of rows that each hold one of their values, shown in a
-// column beside the labels. Up and down move between the rows, PgUp and PgDn
-// jump between groups or move a page without them, space takes the next value
-// the row allows, e edits a row with an edit function or does what space does
-// on another row, and enter answers. Use it as a Step's Screen; after the
-// step, Picked holds what was picked and Result the values in effect. A
-// changed value is shown in the Warning role. Rows that do not fit the
-// terminal scroll with the cursor.
+// column beside the labels. Use it as a Step's Screen; after the step, Picked
+// holds what was picked and Result the values in effect. A changed value is
+// shown in the Warning role.
 type Choices struct {
 	Title string
 	// Body is the explanation under the title; nil for none.

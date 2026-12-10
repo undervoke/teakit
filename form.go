@@ -11,25 +11,19 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Form is a screen of fields above a Submit row. Up and down, or shift+tab and
-// tab, move between them. Enter opens the field at the cursor, as typing does
-// for an InputField and a number for a SelectField. In an open field, enter or
-// tab locks an accepted answer and opens the next field, and esc undoes what
-// was changed and shuts it. Submitting checks every answer. A form of one
-// field keeps it open and has no Submit row: enter locks and submits it. Use
-// a form as a Step's Screen; after the step, each field holds its answer.
-// Leaving a form whose answers changed asks first. PgUp and PgDn jump between
-// field groups, or move a page without them, while the field is shut. Fields
-// that do not fit the terminal scroll with the cursor.
+// Form is a screen of fields above a Submit row. A field is opened to answer
+// it and locked once its answer is accepted; submitting checks every answer
+// again. A form of one field keeps it open and has no Submit row. Use a form
+// as a Step's Screen; after the step, each field holds its answer.
 type Form struct {
-	// Title is shown above the fields; empty for none.
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body   func(width int) string
 	Fields []FormField
 	// After draws separators at the end, after Submit if present.
 	After []string
-	// JumpDepth is the depth PgUp/PgDn jump between; 0 means root groups.
+	// JumpDepth is the depth PgUp/PgDn jump between, counting unnamed groups;
+	// 0 means root groups.
 	JumpDepth int
 	Hint      string
 	// OpenHint replaces Hint while a field is open.
@@ -134,12 +128,10 @@ func (f *Form) resize(width int) {
 	}
 }
 
-// shows reports whether field i is shown.
 func (f *Form) shows(i int) bool {
 	return f.Fields[i].Shows == nil || f.Fields[i].Shows()
 }
 
-// enter opens the field at the cursor.
 func (f *Form) enter() {
 	f.open = true
 	f.Fields[f.at].Field.open()
@@ -456,12 +448,9 @@ func (f *InputField) answer() string {
 	return text
 }
 
-// SelectField is a Form's field that takes one of its numbered options. A
-// number also locks its option; with more than nine options, a digit waits for
-// a second digit or enter. PgUp and PgDn jump between root groups, or move a
-// page without them. Choice is the index in Options, even when groups change
-// their display order.
-// A read-only option can keep an existing answer but cannot replace it.
+// SelectField is a Form's field that takes one of its numbered options.
+// Choice is the index in Options, even when groups change their display
+// order.
 type SelectField struct {
 	Title   string
 	Help    string

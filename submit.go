@@ -47,10 +47,10 @@ func held(p Page) string {
 	return strings.Join(parts, "\x1f")
 }
 
-// refresh keeps the submit tab's preview current: while the tab is shown it
-// confirms again once the values differ from what the last preview saw, in
-// the background with Review, and away from the tab it stops a running
-// review.
+// refresh keeps the preview of each submit entry below current: while the
+// entry is shown it confirms again once the values differ from what the last
+// preview saw, in the background with Review, and away from the entry it
+// stops a running review.
 func (s shelf) refresh() tea.Cmd {
 	shown := map[*deck]bool{}
 	for _, level := range s.path() {
@@ -103,8 +103,8 @@ func (s shelf) refreshEntry(shown bool) tea.Cmd {
 	}, p.spin.Tick)
 }
 
-// settlePreview takes a review's result or a spinner tick, and reports
-// whether msg was one.
+// settlePreview takes a review's result or a spinner tick for the submit
+// entry of any container below, and reports whether msg was one.
 func (s shelf) settlePreview(msg tea.Msg) (tea.Cmd, bool) {
 	if done, ok := msg.(previewDone); ok {
 		for _, c := range s.containers() {
@@ -129,7 +129,7 @@ func (s shelf) settlePreview(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// stopPreview ends a running review, as the screen goes.
+// stopPreview ends the running reviews below, as the screen goes.
 func (s shelf) stopPreview() {
 	for _, c := range s.containers() {
 		if p := c.preview; p != nil && !p.ready {
