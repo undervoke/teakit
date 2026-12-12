@@ -71,7 +71,7 @@ func demoForm(ctx context.Context) (string, error) {
 			{Field: disk},
 			{Field: fallback},
 		},
-		Hint: "↑/↓ move · enter next or submit · ←/→ or tab field · esc back",
+		Hint: "↑/↓ move · enter next or submit · ←/→ field · esc back",
 	}
 	if err := (&teakit.Step{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err

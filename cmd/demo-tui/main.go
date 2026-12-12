@@ -64,6 +64,9 @@ var targets = []target{
 	{layouts, "Tabs", "move between pages in a row of tabs, filter them, and apply them all", demoTabs, tabsSource},
 	{layouts, "LeftTabs", "show pages beside a column of tabs, in sections and favorites", demoLeftTabs, leftTabsSource},
 	{layouts, "Nested", "put sub-tabs and a column of tabs inside tabs", demoNested, nestedSource},
+	{layouts, "Split", "two pages side by side, one acting on the other", split(teakit.BorderDivider), splitSource},
+	{layouts, "SplitGrid", "the same pages in one frame joined by the line between them", split(teakit.BorderGrid), splitSource},
+	{layouts, "SplitBoxes", "the same pages, each in a box of its own", split(teakit.BorderBoxes), splitSource},
 	{display, "Wait", "show work in progress", demoWait, waitSource},
 	{display, "Diff", "review changes", demoDiff, diffSource},
 	{display, "Styles", "see what each role looks like", demoStyles, stylesSource},
@@ -72,6 +75,11 @@ var targets = []target{
 // across runs the Across demo with border.
 func across(border teakit.Border) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) { return demoAcross(ctx, border) }
+}
+
+// split runs the Split demo with border.
+func split(border teakit.Border) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) { return demoSplit(ctx, border) }
 }
 
 // altScreen names the alternate screen in the list and as an argument.

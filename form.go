@@ -13,19 +13,18 @@ import (
 
 // Form is a screen of fields above a Submit row. The cursor is on one item
 // of one field: up and down move item by item through every field as through
-// one list, left and right go to the first item of the group or the field
-// before or after, stopping at the ends, and tab and shift+tab to the field
-// before or after. Enter takes the item at the cursor where the field takes
-// one, picking an option or checking text, and once it is taken goes on to
-// the first item of the next field, and from the last to the Submit row; on
-// the Submit row it checks every answer again and submits. Esc goes back to
-// the field before, on the item its cursor was on, and from the first field
-// out of the form. / calls the search filter of a field that lists options
-// or rows, which narrows them; enter in the field releases it, whether the
-// field takes the answer or not, and esc releases it before going back. A
-// form of one field has no Submit row, and enter answers there as the same
-// control does alone. Use a form as a Step's Screen; after the step, each
-// field holds its answer.
+// one list, and left and right go to the first item of the group or the
+// field before or after, stopping at the ends. Enter takes the item at the
+// cursor where the field takes one, picking an option or checking text, and
+// once it is taken goes on to the first item of the next field, and from the
+// last to the Submit row; on the Submit row it checks every answer again and
+// submits. Esc goes back to the field before, on the item its cursor was on,
+// and from the first field out of the form. / calls the search filter of a
+// field that lists options or rows, which narrows them; enter in the field
+// releases it, whether the field takes the answer or not, and esc releases
+// it before going back. A form of one field has no Submit row, and enter
+// answers there as the same control does alone. Use a form as a Step's
+// Screen; after the step, each field holds its answer.
 type Form struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -396,15 +395,6 @@ func (f *Form) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 		if !f.entering() {
 			return f.unit(key, e), nil
 		}
-	case "tab", "shift+tab":
-		if !f.single() {
-			dir := 1
-			if key == "shift+tab" {
-				dir = -1
-			}
-			f.jump(dir)
-		}
-		return kept, nil
 	}
 	if f.at == len(f.Fields) {
 		if key == "enter" && f.submit() {

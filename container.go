@@ -46,8 +46,8 @@ type Section struct {
 // with what its pages count: the values changed, or the options checked and
 // in all. [ and ], or Home and End, switch to the tab before or after from
 // anywhere inside it, leaving the focus on the tabs, and on its tabs so do
-// left and right, and tab and shift+tab. One submission covers every page: Submit, or without it a page
-// that answers, submits them all once every page passes its checks and
+// left and right. One submission covers every page: Submit, or without it a
+// page that answers, submits them all once every page passes its checks and
 // Accept; the first refused gets the focus. Prerequisites stay within a page.
 // / on the tabs, or in a page with no search filter of its own, calls the
 // tabs' filter above them, which narrows the rows of the Rows and
@@ -922,9 +922,9 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 		return kept, nil
 	}
 	switch key {
-	case "left", "h", "shift+tab":
+	case "left", "h":
 		*s.active = s.shift(-1)
-	case "right", "l", "tab":
+	case "right", "l":
 		*s.active = s.shift(1)
 	case "down", "j", "space", "enter":
 		s.goIn()

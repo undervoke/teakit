@@ -12,9 +12,9 @@ type Screen interface {
 }
 
 // Page is what a tab of a container shows: a *MultiSelect, *Rows, *Form,
-// *Diff, or another container, a *Tabs or *LeftTabs. A Select answers on
-// enter and ends the screen, so it is a Screen of its own and no Page. A
-// container reaches its pages only through these methods.
+// *Diff, or another container, a *Tabs, *LeftTabs, or *Split. A Select
+// answers on enter and ends the screen, so it is a Screen of its own and no
+// Page. A container reaches its pages only through these methods.
 type Page interface {
 	pane
 	// land moves the cursor to the first item, or to the last, as the focus
