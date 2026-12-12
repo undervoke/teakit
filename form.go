@@ -12,21 +12,20 @@ import (
 )
 
 // Form is a screen of fields above a Submit row. The cursor is on one item
-// of one field: up and down move item by item through every field as
-// through one list, left and right go to the first item of the group or the
-// field before or after, stopping at the ends, and tab and shift+tab to the
-// field before or after. Enter takes the item at the cursor where the field
-// takes one, picking an option or checking text, and once it is taken goes
-// on to the first item of the next field, and from the last to the Submit
-// row; on the Submit row it checks every answer again and submits. Esc goes
-// back to the field before, on the item its cursor was on, and from the
-// first field out of the form. / calls the search filter of a field that
-// lists options or rows, which narrows them; enter in the field releases
-// it, whether the field takes the answer or not, and esc releases it before
-// going back. A form of one
-// field has no Submit row, and enter answers there as the same control does
-// alone. Use a form as a Step's Screen; after the step, each field holds its
-// answer.
+// of one field: up and down move item by item through every field as through
+// one list, left and right go to the first item of the group or the field
+// before or after, stopping at the ends, and tab and shift+tab to the field
+// before or after. Enter takes the item at the cursor where the field takes
+// one, picking an option or checking text, and once it is taken goes on to
+// the first item of the next field, and from the last to the Submit row; on
+// the Submit row it checks every answer again and submits. Esc goes back to
+// the field before, on the item its cursor was on, and from the first field
+// out of the form. / calls the search filter of a field that lists options
+// or rows, which narrows them; enter in the field releases it, whether the
+// field takes the answer or not, and esc releases it before going back. A
+// form of one field has no Submit row, and enter answers there as the same
+// control does alone. Use a form as a Step's Screen; after the step, each
+// field holds its answer.
 type Form struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -35,11 +34,22 @@ type Form struct {
 	// After draws separators at the end, after Submit if present.
 	After []string
 	Hint  string
+	// Across lays the fields side by side above the Submit row, each in a
+	// column that scrolls on its own below its first row, where every column
+	// is at least 20 cells wide inside its Border; elsewhere the fields
+	// stack. Groups, Before, and After show only while the fields stack.
+	Across bool
+	// Border frames the columns laid across; the zero value draws a line
+	// between them.
+	Border Border
 
-	at          int      // the field at the cursor, or len(Fields) for the Submit row
-	shown       bool     // the form was shown before
-	answers     []string // each field's answer when the form was shown
-	outerSubmit bool     // a container's Submit item submits it, in place of the Submit row
+	at          int         // the field at the cursor, or len(Fields) for the Submit row
+	shown       bool        // the form was shown before
+	answers     []string    // each field's answer when the form was shown
+	outerSubmit bool        // a container's Submit item submits it, in place of the Submit row
+	tops        map[int]int // the first row each column shows below its first, across
+	needs       map[int]int // the width each field takes as first drawn across, for the width in needsAt
+	needsAt     int
 }
 
 // FormField places a field in a form. Before draws separators before the
@@ -55,7 +65,8 @@ type FormField struct {
 }
 
 // Field is a field of a Form: an InputField, a SelectField, a CheckField,
-// or a ToggleField. A form reaches its fields only through these methods.
+// an OrderField, or a ToggleField. A form reaches its fields only through
+// these methods.
 type Field interface {
 	// start readies the field for a new showing.
 	start()
@@ -93,6 +104,10 @@ type Field interface {
 	// draw returns the field's rows, with the cursor in it when here, and
 	// which of them the cursor is on.
 	draw(width int, here bool) (rows []string, cursor int)
+	// settle offers the field's options for what the other fields hold,
+	// undoes a pick or check no longer offered, and reports whether it undid
+	// one.
+	settle() bool
 	// reviewed, tally, opened, and linked are as a Page's.
 	reviewed(g *Group) []reviewPage
 	tally(widest bool) tally
@@ -139,10 +154,13 @@ func (f *Form) start() {
 	if again && f.at < len(f.Fields) {
 		last.item, _ = f.Fields[f.at].Field.stops()
 	}
-	f.answers, f.outerSubmit, f.shown = nil, false, true
+	f.answers, f.outerSubmit, f.shown, f.tops, f.needs = nil, false, true, nil, nil
 	for _, item := range f.Fields {
 		item.Field.start()
 		item.Field.blur()
+	}
+	f.settle()
+	for _, item := range f.Fields {
 		f.answers = append(f.answers, item.Field.held())
 	}
 	shareKeys(f.reviewed(nil))
@@ -335,7 +353,25 @@ func (f *Form) jump(dir int) {
 	}
 }
 
+// settle offers each field's options for what the others hold, and undoes
+// the picks and checks no longer offered until none is.
+func (f *Form) settle() {
+	for undone := true; undone; {
+		undone = false
+		for _, item := range f.Fields {
+			undone = item.Field.settle() || undone
+		}
+	}
+}
+
 func (f *Form) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
+	out, cmd := f.key(msg, e)
+	f.settle()
+	return out, cmd
+}
+
+// key handles a key, before the fields settle.
+func (f *Form) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	if f.at < len(f.Fields) && f.Fields[f.at].Field.editing() {
 		_, cmd := f.Fields[f.at].Field.update(msg, false)
 		return kept, cmd
@@ -427,6 +463,7 @@ func (f *Form) edit(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	_, cmd := f.update(msg)
+	f.settle()
 	return cmd
 }
 
@@ -472,6 +509,12 @@ func (f *Form) chrome() chrome {
 }
 
 func (f *Form) items(width int, focus bool) paneRows {
+	if f.Across {
+		if cols := f.columns(width); cols != nil {
+			return f.across(cols, focus)
+		}
+		f.resize(width)
+	}
 	v := listView{
 		groupTree: f.tree(), cursor: f.at, after: f.After, gaps: true,
 		before: func(i int) []string {
@@ -565,6 +608,7 @@ func (f *InputField) opened() (Screen, func())     { return nil, nil }
 func (f *InputField) linked() Page                 { return nil }
 func (f *InputField) reviewed(*Group) []reviewPage { return nil }
 func (f *InputField) tally(bool) tally             { return tally{} }
+func (f *InputField) settle() bool                 { return false }
 
 func (f *InputField) resize(width int) {
 	// The cursor takes one column past the text's end, before the unit.
@@ -623,31 +667,46 @@ func (f *InputField) answer() string {
 
 // SelectField is a Form's field that takes one of its numbered options.
 // Pick is the index in Options, even when groups change their display
-// order.
+// order. Enter picks the option at the cursor and goes on; a number picks
+// its option, and space the one at the cursor or, on the pick, undoes it,
+// which two fields that narrow each other need to change both.
 type SelectField struct {
 	Title   string
 	Help    string
 	Options []Option
 	// After draws separators after the last option.
 	After []string
-	// Pick is the option picked, or -1 for none yet, which the form does
-	// not submit.
+	// Offers reports whether option i is offered, and may read what the other
+	// fields hold. It runs again after every change, from opening on, and a
+	// pick it no longer offers is undone. The search filter only narrows what
+	// is shown, and undoes nothing. Nil offers every option.
+	Offers func(i int) bool
+	// Typed, when set, notes a last row that holds the filter's text while it
+	// has any, for a value the options do not offer. Picking it sets Text.
+	Typed string
+	// Pick is the option picked, or -1 for none yet, which the form does not
+	// submit unless Text holds a typed value.
 	Pick int
+	// Text is the filter's text picked from the Typed row, while Pick is -1.
+	Text string
 
 	listState
-	at      int // the option at the cursor
+	at      int // the option at the cursor, or the Typed row past them
 	invalid string
-	refusal string
 }
 
 // list returns the field as the list it is, whose keys it takes: a number
 // or enter picks, and / calls its filter.
 func (f *SelectField) list() list {
-	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.at, one: true}
+	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.at,
+		typed: f.Typed, one: true, pick: &f.Pick, text: &f.Text}
 }
 
 func (f *SelectField) start() {
-	f.invalid, f.refusal = "", ""
+	f.invalid = ""
+	if f.Pick >= 0 {
+		f.Text = ""
+	}
 	f.list().start()
 }
 
@@ -667,7 +726,7 @@ func (f *SelectField) group(dir int) bool {
 }
 
 func (f *SelectField) types() bool                  { return false }
-func (f *SelectField) blur()                        { f.refusal = "" }
+func (f *SelectField) blur()                        { f.message = message{} }
 func (f *SelectField) resize(int)                   {}
 func (f *SelectField) reviewed(*Group) []reviewPage { return nil }
 func (f *SelectField) tally(bool) tally             { return tally{} }
@@ -676,55 +735,84 @@ func (f *SelectField) filterAt() *searchFilter      { return &f.filter }
 func (f *SelectField) opened() (Screen, func())     { return nil, nil }
 func (f *SelectField) linked() Page                 { return nil }
 
+// settle offers the options for what the other fields hold, and undoes a
+// pick no longer offered.
+func (f *SelectField) settle() bool {
+	if f.Offers == nil {
+		return false
+	}
+	f.offered = offers(f.Options, f.Offers)
+	undone := f.Pick >= 0 && f.Pick < len(f.Options) && !f.offered[f.Pick]
+	if undone {
+		f.Pick = -1
+	}
+	f.list().keepCursor()
+	return undone
+}
+
 // update picks the option at the cursor on enter, or the option a complete
-// number names. Either releases the filter, picked or not.
+// number names. Either releases the filter, picked or not; after the pick,
+// which the Typed row needs the filter's text for.
 func (f *SelectField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, f.list().edit(msg)
 	}
-	f.refusal = ""
 	r := f.list().press(m, edges{}, func() int { return 1 })
-	if r.entered {
-		f.filter.release()
+	if !r.entered {
+		return kept, r.cmd
 	}
-	if r.entered && f.pick() {
+	picked := f.pick()
+	f.list().release()
+	if picked {
 		return answered, r.cmd
 	}
 	return kept, r.cmd
 }
 
-// pick takes the option at the cursor unless it is refused.
+// pick takes the row at the cursor unless it is refused.
 func (f *SelectField) pick() bool {
-	if i := f.at; i >= 0 && i < len(f.Options) {
-		o := f.Options[i]
-		if o.Excluded || o.Unfocusable {
-			f.refusal = "Choose one."
-			return false
-		}
-		if o.ReadOnly != "" && i != f.Pick {
-			f.refusal = o.ReadOnly
-			return false
-		}
+	l := f.list()
+	if !slices.Contains(l.tree().stops, f.at) {
+		f.message = message{Error, "Choose one."}
+		return false
 	}
-	f.Pick, f.invalid, f.refusal = f.at, "", ""
+	if !l.pickAt() {
+		return false
+	}
+	f.invalid = ""
 	return true
 }
 
-func (f *SelectField) held() string { return strconv.Itoa(f.Pick) }
+func (f *SelectField) held() string { return strconv.Itoa(f.Pick) + "\x1f" + f.Text }
 
+// accepted refuses a field without a pick while it has an option to pick.
 func (f *SelectField) accepted() bool {
-	if i := f.Pick; i < 0 || i < len(f.Options) && f.Options[i].Excluded {
+	i := f.Pick
+	switch {
+	case i < 0 && f.Text == "" && f.pickable(), i >= 0 && i < len(f.Options) && f.Options[i].Excluded:
 		f.invalid = "Choose one."
 		return false
 	}
 	return true
 }
 
+// pickable reports whether an option offered can be picked.
+func (f *SelectField) pickable() bool {
+	for j, o := range f.Options {
+		if !o.Excluded && !o.Unfocusable && o.ReadOnly == "" && (f.offered == nil || f.offered[j]) {
+			return true
+		}
+	}
+	return false
+}
+
 func (f *SelectField) draw(width int, here bool) ([]string, int) {
 	lines := drawField(f.Title, f.Help, width, here)
+	l := f.list()
+	shown := l.shown()
 	at := -1
-	tree := f.list().tree()
+	tree := optionsTree(shown, false)
 	if here && !f.filter.caret && slices.Contains(tree.stops, f.at) {
 		at = f.at
 	}
@@ -737,7 +825,7 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 	}
 	v := listView{
 		groupTree: tree, cursor: at, after: f.After,
-		before: func(i int) []string { return f.Options[i].Before },
+		before: func(i int) []string { return shown[i].Before },
 	}
 	digits := len(strconv.Itoa(len(v.stops)))
 	r := v.rows(width, func(i, rank, width int) ([]string, int) {
@@ -745,10 +833,10 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		switch {
 		case i == at:
 			marker = "  ❯ "
-		case !here && i == f.Pick:
+		case !here && l.picked(i):
 			marker = "  > "
 		}
-		o := f.Options[i]
+		o := shown[i]
 		number := spaces(digits + 2)
 		if rank >= 0 {
 			number = fmt.Sprintf("%*d. ", digits, rank+1)
@@ -756,19 +844,32 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		drawn := indented(marker+number, o.annotated(o.Label, ""), width)
 		if i != at && o.ReadOnly != "" {
 			drawn = Muted.Render(drawn)
-		} else if i == f.Pick {
+		} else if l.picked(i) {
 			drawn = Chosen.Render(drawn)
 		}
 		return strings.Split(drawn, "\n"), 0
 	})
-	if at >= 0 && at < len(f.Options) && !f.Options[at].Excluded {
+	if at >= 0 {
 		cursor = len(lines) + r.row
 	}
 	lines = append(lines, r.items...)
-	if f.refusal != "" {
-		return append(lines, drawUnder(Error, f.refusal, width)...), cursor
+	// A typed pick shows below the options once its row is gone.
+	if f.Pick < 0 && f.Text != "" && l.typedText() == "" {
+		lines = append(lines, Chosen.Render(indented("    "+spaces(digits+2), f.Text, width))+"  "+Muted.Render(f.Typed))
+	}
+	if f.message.text != "" {
+		return append(lines, drawUnder(Error, f.message.text, width)...), cursor
 	}
 	return append(lines, drawUnder(Error, f.invalid, width)...), cursor
+}
+
+// offers returns which options shows offers, the Excluded ones aside.
+func offers(options []Option, shows func(i int) bool) []bool {
+	offered := make([]bool, len(options))
+	for i, o := range options {
+		offered[i] = !o.Excluded && shows(i)
+	}
+	return offered
 }
 
 // CheckField is a Form's field that checks any number of its numbered
@@ -790,6 +891,15 @@ type CheckField struct {
 	// Accept, when set, checks the answer on submission. Its error is shown
 	// under the options until the next key.
 	Accept func(checked []bool) error
+	// Offers is as in SelectField: a check of an option it no longer offers
+	// is undone, with the options that require it, whatever LockDependencies
+	// says.
+	Offers func(i int) bool
+	// Order lists the checked options by index in Options, in the order they
+	// were checked, set in place: checking appends at the end, unchecking
+	// removes, and an OrderField rearranges them. Opening appends checked
+	// options it lacks in input order.
+	Order []int
 
 	listState
 	cursor int
@@ -797,7 +907,7 @@ type CheckField struct {
 
 func (f *CheckField) list() list {
 	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor,
-		checks: &checkList{checked: f.Checked, origins: &f.Origins, lock: f.LockDependencies, accept: f.Accept}}
+		checks: &checkList{checked: f.Checked, origins: &f.Origins, order: &f.Order, lock: f.LockDependencies, accept: f.Accept}}
 }
 
 func (f *CheckField) start() {
@@ -821,6 +931,18 @@ func (f *CheckField) group(dir int) bool {
 }
 
 func (f *CheckField) types() bool { return false }
+
+// settle offers the options for what the other fields hold, and undoes the
+// checks no longer offered.
+func (f *CheckField) settle() bool {
+	if f.Offers == nil {
+		return false
+	}
+	f.offered = offers(f.Options, f.Offers)
+	undone := f.list().checks.withdraw(f.Options, f.offered)
+	f.list().keepCursor()
+	return undone
+}
 
 func (f *CheckField) filterAt() *searchFilter { return &f.filter }
 func (f *CheckField) blur()                   { f.message = message{} }
@@ -875,6 +997,92 @@ func (f *CheckField) draw(width int, here bool) ([]string, int) {
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
 
+// OrderField is a Form's field that holds the options checked in Pool, in
+// its Order, which it rearranges: shift+up and shift+down move the option at
+// the cursor, stopping at the ends, and d or delete unchecks it in Pool.
+type OrderField struct {
+	Title string
+	Help  string
+	Pool  *CheckField
+
+	cursor  int // in Pool.Order
+	message message
+}
+
+func (f *OrderField) start()                       { f.message = message{} }
+func (f *OrderField) types() bool                  { return false }
+func (f *OrderField) stops() (int, int)            { return f.cursor, len(f.Pool.Order) }
+func (f *OrderField) point(pos int)                { f.cursor = pos }
+func (f *OrderField) blur()                        { f.message = message{} }
+func (f *OrderField) group(int) bool               { return false }
+func (f *OrderField) resize(int)                   {}
+func (f *OrderField) editing() bool                { return false }
+func (f *OrderField) filterAt() *searchFilter      { return nil }
+func (f *OrderField) accepted() bool               { return true }
+func (f *OrderField) held() string                 { return fmt.Sprint(f.Pool.Order) }
+func (f *OrderField) reviewed(*Group) []reviewPage { return nil }
+func (f *OrderField) tally(bool) tally             { return tally{} }
+func (f *OrderField) opened() (Screen, func())     { return nil, nil }
+func (f *OrderField) linked() Page                 { return nil }
+
+// settle keeps the cursor on an option the pool still holds.
+func (f *OrderField) settle() bool {
+	f.cursor = max(min(f.cursor, len(f.Pool.Order)-1), 0)
+	return false
+}
+
+// update moves or unchecks the option at the cursor; enter takes nothing.
+func (f *OrderField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
+	m, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return kept, nil
+	}
+	f.message = message{}
+	order, k := f.Pool.Order, f.cursor
+	switch key := m.String(); key {
+	case "enter":
+		return answered, nil
+	case "shift+up", "shift+down":
+		to := k - 1
+		if key == "shift+down" {
+			to = k + 1
+		}
+		if to >= 0 && to < len(order) {
+			order[k], order[to] = order[to], order[k]
+			f.cursor = to
+		}
+	case "d", "delete":
+		if k < len(order) {
+			pool := f.Pool.list()
+			pool.changeChecks("space", order[k])
+			f.message, pool.message = pool.message, message{}
+		}
+	}
+	return kept, nil
+}
+
+func (f *OrderField) draw(width int, here bool) ([]string, int) {
+	lines := drawField(f.Title, f.Help, width, here)
+	var options []Option
+	for _, k := range f.Pool.Order {
+		o := f.Pool.Options[k]
+		options = append(options, Option{Label: o.Label, Note: o.Note, ReadOnly: o.ReadOnly})
+	}
+	if len(options) == 0 {
+		lines = append(lines, Muted.Render("    None checked"))
+		return append(lines, drawUnder(f.message.role, f.message.text, width)...), 0
+	}
+	r := optionList{options: options, cursor: f.cursor, blurred: !here}.rows(width - 2)
+	cursor := 0
+	if here {
+		cursor = len(lines) + r.row
+	}
+	for _, line := range r.items {
+		lines = append(lines, "  "+line)
+	}
+	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
+}
+
 // ToggleField is a Form's field that is a Rows: space and e act on the row
 // at the cursor as in Rows, such as taking a toggle row's next value,
 // editing a text row, or opening an open row's screen. Use it where the user
@@ -918,6 +1126,7 @@ func (f *ToggleField) group(dir int) bool {
 }
 
 func (f *ToggleField) types() bool      { return false }
+func (f *ToggleField) settle() bool     { return false }
 func (f *ToggleField) blur()            { f.c.message = message{} }
 func (f *ToggleField) resize(width int) { f.c.resize(width) }
 

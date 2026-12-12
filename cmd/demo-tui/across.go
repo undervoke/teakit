@@ -9,8 +9,8 @@ import (
 	"github.com/undervoke/teakit"
 )
 
-//go:embed lanes.go
-var lanesSource string
+//go:embed across.go
+var acrossSource string
 
 // offer is a model that a provider offers, with its variants; none means the
 // provider lists no variants.
@@ -36,7 +36,7 @@ var catalog = []offer{
 // as it is.
 var defaultVariants = []string{"low", "medium", "high", "xhigh", "max"}
 
-func demoLanes(ctx context.Context, submit string) (string, error) {
+func demoAcross(ctx context.Context, border teakit.Border) (string, error) {
 	var providers, models []string
 	for _, o := range catalog {
 		if !slices.Contains(providers, o.provider) {
@@ -54,16 +54,14 @@ func demoLanes(ctx context.Context, submit string) (string, error) {
 		}
 		return out
 	}
-	l := &teakit.Lanes{
-		Title:  "Add a profile",
-		Submit: submit,
-		Hint:   "home/end or tab lanes · 1-9 or enter pick → · space pick or undo · / filter · esc back",
-	}
-	picked := func(lane int, labels []string) string {
-		if p := l.Lanes[lane].Pick; p >= 0 {
-			return labels[p]
+	provider := &teakit.SelectField{Title: "Provider", Options: options(providers), Pick: -1}
+	model := &teakit.SelectField{Title: "Model", Options: options(models), Pick: -1, Typed: "as typed"}
+	variant := &teakit.SelectField{Title: "Variant", Options: options(variants), Pick: -1}
+	picked := func(f *teakit.SelectField) string {
+		if f.Pick >= 0 {
+			return f.Options[f.Pick].Label
 		}
-		return l.Lanes[lane].Text
+		return f.Text
 	}
 	// offers lists what the catalog offers for a provider and a model, either
 	// of which may be "" for any; a model it does not list was typed.
@@ -86,35 +84,30 @@ func demoLanes(ctx context.Context, submit string) (string, error) {
 	sells := func(provider, model string) bool {
 		return slices.ContainsFunc(catalog, func(o offer) bool { return o.provider == provider && o.model == model })
 	}
-	l.Lanes = []teakit.Lane{
-		{
-			Title: "Provider", Options: options(providers), Pick: -1,
-			// A model narrows the providers to those that offer it.
-			Shows: func(i int) bool {
-				m := picked(1, models)
-				return m == "" || !slices.Contains(models, m) || sells(providers[i], m)
-			},
-		},
-		{
-			Title: "Model", Options: options(models), Pick: -1,
-			Typed: "as typed",
-			// A provider narrows the models to its own.
-			Shows: func(j int) bool {
-				p := picked(0, providers)
-				return p == "" || sells(p, models[j])
-			},
-		},
-		{
-			Title: "Variant", Options: options(variants), Pick: -1,
-			// The provider and the model narrow the variants; a variant
-			// narrows neither.
-			Shows: func(k int) bool {
-				return slices.Contains(offers(picked(0, providers), picked(1, models)), variants[k])
-			},
-		},
+	// A model narrows the providers to those that offer it.
+	provider.Offers = func(i int) bool {
+		m := picked(model)
+		return m == "" || !slices.Contains(models, m) || sells(providers[i], m)
 	}
-	if err := (&teakit.Step{Screen: l, Home: hasHome}).Run(ctx); err != nil {
+	// A provider narrows the models to its own.
+	model.Offers = func(j int) bool {
+		p := picked(provider)
+		return p == "" || sells(p, models[j])
+	}
+	// The provider and the model narrow the variants; a variant narrows
+	// neither.
+	variant.Offers = func(k int) bool {
+		return slices.Contains(offers(picked(provider), picked(model)), variants[k])
+	}
+	f := &teakit.Form{
+		Title:  "Add a profile",
+		Fields: []teakit.FormField{{Field: provider}, {Field: model}, {Field: variant}},
+		Across: true,
+		Border: border,
+		Hint:   "↑/↓ move · 1-9 pick · enter pick → · space pick or undo · ←/→ field · / filter · esc back",
+	}
+	if err := (&teakit.Step{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s · %s · %s", picked(0, providers), picked(1, models), picked(2, variants)), nil
+	return fmt.Sprintf("%s · %s · %s", picked(provider), picked(model), picked(variant)), nil
 }

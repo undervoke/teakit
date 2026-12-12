@@ -17,7 +17,6 @@ type optionList struct {
 	cursor  int
 	blurred bool // the cursor is drawn like the other options
 	why     func(i int) string
-	picked  func(i int) bool // marks the picked option; nil for no marks
 }
 
 func (l optionList) items(width int) paneRows {
@@ -43,13 +42,6 @@ func (l optionList) option(i, pos, total, width int) string {
 	switch {
 	case pos < 0:
 		number = spaces(len(strconv.Itoa(total)) + 2)
-	}
-	picked := l.picked != nil && l.picked(i)
-	switch {
-	case picked:
-		number += "● "
-	case l.picked != nil:
-		number += "  "
 	}
 	switch {
 	case l.checked == nil:
@@ -84,9 +76,6 @@ func (l optionList) option(i, pos, total, width int) string {
 		return Focus.Render(indented("❯ "+number, label, width))
 	}
 	drawn := indented("  "+number, label, width)
-	if picked {
-		return Chosen.Render(drawn)
-	}
 	if o.ReadOnly != "" {
 		return Muted.Render(drawn)
 	}

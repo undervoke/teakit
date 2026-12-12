@@ -54,17 +54,24 @@ var targets = []target{
 	{sets, "Form", "fill in several fields", demoForm, formSource},
 	{sets, "FormSets", "a form of toggle and check sets, answered set by set", demoFormSets, formSetsSource},
 	{sets, "Steps", "fill in a form over two pages, going on with enter and back with esc", demoSteps, stepsSource},
+	{sets, "Across", "pick related options in fields side by side, narrowing one another", across(teakit.BorderDivider), acrossSource},
+	{sets, "AcrossFrame", "the same fields in one frame", across(teakit.BorderFrame), acrossSource},
+	{sets, "AcrossGrid", "the same fields in one frame joined by the lines between them", across(teakit.BorderGrid), acrossSource},
+	{sets, "AcrossBoxes", "the same fields, each in a box of its own", across(teakit.BorderBoxes), acrossSource},
+	{sets, "AcrossChecks", "a select field beside a check field it narrows", demoAcrossChecks, acrossChecksSource},
+	{sets, "Ordered", "check presets and set the order they are tried in", demoOrdered, orderedSource},
 	{layouts, "Groups", "jump through nested options", demoGroups, groupsSource},
 	{layouts, "Tabs", "move between pages in a row of tabs, filter them, and apply them all", demoTabs, tabsSource},
 	{layouts, "LeftTabs", "show pages beside a column of tabs, in sections and favorites", demoLeftTabs, leftTabsSource},
 	{layouts, "Nested", "put sub-tabs and a column of tabs inside tabs", demoNested, nestedSource},
-	{layouts, "Lanes", "pick related options side by side, narrowing one another", func(ctx context.Context) (string, error) { return demoLanes(ctx, "") }, lanesSource},
-	{layouts, "LanesSubmit", "the same lanes, answered from a Submit row", func(ctx context.Context) (string, error) { return demoLanes(ctx, "Add profile") }, lanesSource},
-	{layouts, "LanesChecks", "a pick lane beside a check lane it narrows", demoLanesChecks, lanesChecksSource},
-	{layouts, "Ordered", "check presets and set the order they are tried in", demoOrdered, orderedSource},
 	{display, "Wait", "show work in progress", demoWait, waitSource},
 	{display, "Diff", "review changes", demoDiff, diffSource},
 	{display, "Styles", "see what each role looks like", demoStyles, stylesSource},
+}
+
+// across runs the Across demo with border.
+func across(border teakit.Border) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) { return demoAcross(ctx, border) }
 }
 
 // altScreen names the alternate screen in the list and as an argument.

@@ -36,20 +36,20 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	}
 	// The last tab of Services opens a search for a service and, once one is
 	// picked, adds its tab above itself, where the cursor then is.
-	service := teakit.Lane{Title: "Service", Typed: "add as typed", Pick: -1,
+	service := &teakit.SelectField{Title: "Service", Typed: "add as typed",
 		Options: []teakit.Option{{Label: "Backup"}, {Label: "Calendar"}, {Label: "Mail"}}}
-	lanes := &teakit.Lanes{Title: "Add a service", Lanes: []teakit.Lane{service},
+	search := &teakit.Form{Title: "Add a service", Fields: []teakit.FormField{{Field: service}},
 		Hint: "/ filter · ↑/↓ move · enter add · esc back"}
 	services := &profiles.Sections[1]
 	services.Tabs = append(services.Tabs, teakit.Tab{Label: "Add a service…", Description: "search for a service to add",
 		Opens: func() teakit.Screen {
-			lanes.Lanes[0].Pick, lanes.Lanes[0].Text = -1, ""
-			return lanes
+			service.Pick, service.Text = -1, ""
+			return search
 		},
 		Answered: func() {
-			name := lanes.Lanes[0].Text
-			if pick := lanes.Lanes[0].Pick; pick >= 0 {
-				name = lanes.Lanes[0].Options[pick].Label
+			name := service.Text
+			if service.Pick >= 0 {
+				name = service.Options[service.Pick].Label
 			}
 			page := &teakit.Rows{Rows: []teakit.Row{setting(name+" sync", "off", "on")},
 				Hint: "↑/↓ move · space next · ← at top or esc/backspace column"}

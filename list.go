@@ -12,13 +12,13 @@ type listState struct {
 	filter  searchFilter
 	from    int    // the cursor when / called the filter
 	digit   string // the first digit of a two-digit option number
-	offered []bool // the options a lane's Shows offers; nil for all
+	offered []bool // the options a field's Offers offers; nil for all
 	message message
 }
 
 // list is one list of options that takes one pick or checks any number of
-// them, below its search filter while that is on: a Select, a MultiSelect, a
-// lane of Lanes, or a SelectField or CheckField of a Form. It is built from
+// them, below its search filter while that is on: a Select, a MultiSelect,
+// or a SelectField or CheckField of a Form. It is built from
 // the public fields for each use, over the state they keep.
 type list struct {
 	*listState
@@ -28,9 +28,9 @@ type list struct {
 	depth   int    // the depth left and right jump between
 	hidden  []bool // the options a container's filter hides; nil for none
 	input   *Input // a Select's input, in the last option's place
-	typed   string // the note of a lane's Typed row; empty for none
-	one     bool   // takes one pick: a Select or a pick lane
-	pick    *int   // a pick lane's pick; nil where enter answers with the cursor
+	typed   string // the note of a SelectField's Typed row; empty for none
+	one     bool   // takes one pick: a Select or a SelectField
+	pick    *int   // a SelectField's pick; nil where enter answers with the cursor
 	text    *string
 	checks  *checkList // nil for a list that takes one pick
 }
@@ -276,7 +276,7 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 }
 
 // picked reports whether option j, or the Typed row past the options, is
-// the lane's pick.
+// the field's pick.
 func (l list) picked(j int) bool {
 	if j == len(l.options) {
 		return *l.pick < 0 && *l.text != "" && *l.text == l.typedText()
@@ -452,9 +452,6 @@ func (l list) optionList(focus bool) optionList {
 		if checkOrder(l.options) == nil {
 			o.why = l.why
 		}
-	}
-	if l.pick != nil {
-		o.picked = l.picked
 	}
 	return o
 }
