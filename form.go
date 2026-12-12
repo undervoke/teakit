@@ -996,10 +996,16 @@ func (f *CheckField) draw(width int, here bool) ([]string, int) {
 // OrderField is a Form's field that holds the options checked in Pool, in
 // its Order, which it rearranges: shift+up and shift+down move the option at
 // the cursor, stopping at the ends, and d or delete unchecks it in Pool.
+// Enter takes the order.
 type OrderField struct {
 	Title string
 	Help  string
 	Pool  *CheckField
+	// Heads head positions of the order: each is drawn over the position of
+	// its index, and the last over every position from its own on, such as
+	// "Primary" and "Fallback". They keep their positions as the options
+	// move, and the numbers run on across them.
+	Heads []string
 
 	cursor  int // in Pool.Order
 	message message
@@ -1027,7 +1033,8 @@ func (f *OrderField) settle() bool {
 	return false
 }
 
-// update moves or unchecks the option at the cursor; enter takes nothing.
+// update moves or unchecks the option at the cursor, or takes the order on
+// enter.
 func (f *OrderField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -1059,10 +1066,18 @@ func (f *OrderField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 
 func (f *OrderField) draw(width int, here bool) ([]string, int) {
 	lines := drawField(f.Title, f.Help, width, here)
+	heads := make([]*Group, len(f.Heads))
+	for i, label := range f.Heads {
+		heads[i] = &Group{Label: label}
+	}
 	var options []Option
-	for _, k := range f.Pool.Order {
+	for pos, k := range f.Pool.Order {
 		o := f.Pool.Options[k]
-		options = append(options, Option{Label: o.Label, Note: o.Note, ReadOnly: o.ReadOnly})
+		option := Option{Label: o.Label, Note: o.Note, ReadOnly: o.ReadOnly}
+		if len(heads) > 0 {
+			option.Group = heads[min(pos, len(heads)-1)]
+		}
+		options = append(options, option)
 	}
 	if len(options) == 0 {
 		lines = append(lines, Muted.Render("    None checked"))

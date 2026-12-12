@@ -40,7 +40,7 @@ func demoOrdered(ctx context.Context) (string, error) {
 		Body: func(width int) string {
 			return teakit.Wrap("The first source is the primary; the others are tried in order when it fails.", width)
 		},
-		Fields: []teakit.FormField{{Field: &teakit.OrderField{Title: "Sources", Pool: presets}}, {Field: presets}},
+		Fields: []teakit.FormField{{Field: &teakit.OrderField{Title: "Sources", Pool: presets, Heads: []string{"Primary", "Fallback"}}}, {Field: presets}},
 		Across: true,
 		Hint:   "↑/↓ move · space/x check · shift+↑/↓ reorder · d remove · ←/→ field · / filter · enter next · esc back",
 	}
