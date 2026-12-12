@@ -1195,9 +1195,11 @@ func (s shelf) tally(widest bool) tally {
 // label returns entry i's label with its tally. The submit entry counts
 // every page.
 func (s shelf) label(i int, widest bool) string {
-	t := s.tally(widest)
+	var t tally
 	if p := s.entry(i); p != nil {
 		t = p.tally(widest)
+	} else {
+		t = s.tally(widest)
 	}
 	if i < len(s.tabs) {
 		return s.tabs[i].Label + t.String()
