@@ -38,15 +38,51 @@ For a wizard that runs each screen as its own program, call `(&teakit.Step{Scree
 | Screen | Integration |
 |---|---|
 | A question that takes one option | Use a `*teakit.Select`. After `nil`, its `Cursor` is the option picked. For a value the options do not offer, set its `Input` to a `*teakit.Input` with the unit, placeholder, and check, and read `Input.Value`, which never includes the unit. |
-| A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the choices of a user who goes back. |
-| Rows that each hold one value | Use a `*teakit.Choices` with `ChoiceRow` entries. Its `Picked` slice, one entry per row, changes in place, so it also keeps the picks of a user who goes back. After `nil`, act on `Result()`, the values in effect. |
-| Picks in several lists that narrow one another | Use a `*teakit.Lanes`. Each `Lane`'s `Pick` changes in place; after `nil`, it is the option picked, or -1 with the typed value in `Text`. |
-| A key combination | Set `Key` on a `ChoiceRow`, or use a `*teakit.KeyBinding` for one key alone, whose `Value` is set when the step answers. |
+| A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the checks of a user who goes back. |
+| Values that already exist, one on each row | Use a `*teakit.Rows` whose `Rows` holds a row of each kind: `*ToggleRow`, `*TextRow`, `*OpenRow`, `*KeyRow`, `*LinkRow`, or `*EditRow`. Its `Picked` slice, one entry per row, changes in place, so it also keeps the picks of a user who goes back. After `nil`, act on `Result()`, the values in effect. Reach a row's own fields, such as `Note`, through the pointer you built it with. |
+| Picks and checks in several lists that narrow one another | Use a `*teakit.Lanes`. Each `Lane` holds its answer in place: a pick lane's `Pick` is the option picked, or -1 with the typed value in `Text`; a check lane's `Checked` is one entry per option, and its `Order` lists the checked ones in the order the user gave them. |
+| A key combination | Use a `*teakit.KeyRow` in a `Rows`, or a `*teakit.KeyBinding` for one key alone, whose `Value` is set when the step answers. |
 | Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place; one submission covers them all. |
-| A form | Use a `*teakit.Form` with `FormField` entries holding `*InputField`s or `*SelectField`s; each `Value` or `Choice` changes in place. Set `Choice` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
+| Values the user gives, one question after another | Use a `*teakit.Form` with `FormField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
 | The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
 | A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrInterrupt` on Ctrl+C. |
+
+### A row list or a form
+
+A row list (`Rows`) shows values that already exist, such as settings, each on one line beside its label. The focus moves row by row, and each row is a control of its own kind:
+
+```
+❯ Main agent        claude-main
+  Review agent      codex-review
+  Parallel agents   3
+  Research          on
+  Terminal          Ghostty ›
+
+  Submit
+```
+
+A form (`Form`) takes values, one set after another, each under its title. The focus moves set by set and then inside the open set, and Enter goes on to the next set:
+
+```
+  Name
+  > claude-main
+
+❯ Parallel agents
+  > 3
+
+  Terminal
+      1. iTerm
+    > 2. Ghostty
+      3. Other
+
+  Submit
+```
+
+- A screen that takes one text is a form of one field, which stays open and answers on Enter.
+- Put a value the user can predict on one row that Space moves through: a `*ToggleRow`, in a row list or among the rows of a form's `*ToggleField`. List every option where the user has to see them to answer: a `*SelectField` or a `*CheckField` in a form, a `*Select` or a `*MultiSelect` alone.
+- For a row whose value has more options than Space can move through comfortably, use an `*OpenRow` that shows a `*Select`.
+- The tool decides which of the two a screen is.
 
 To hide the shell's earlier text while the wizard runs, wrap the flow in `teakit.AltScreen(ctx, os.Stderr, func(ctx context.Context) error { ... })` and run every screen inside with the flow's `ctx`. Program options, progress, and Ctrl+C between screens are covered in its doc comment.
 
@@ -54,7 +90,7 @@ A full-screen model embeds a step as `teakit.NewStepModel(step)`: call `SetSize`
 
 ### Where the details are
 
-Each type's doc comment (`go doc github.com/undervoke/teakit.Choices`) states what its fields take and hold. The demos show each in use: [groups](../cmd/demo-tui/groups.go), [dependencies](../cmd/demo-tui/dependencies.go), [choices](../cmd/demo-tui/choices.go), [keys](../cmd/demo-tui/keys.go), [tabs](../cmd/demo-tui/tabs.go), [column of tabs](../cmd/demo-tui/lefttabs.go), [nested containers](../cmd/demo-tui/nested.go), [lanes](../cmd/demo-tui/lanes.go).
+Each type's doc comment (`go doc github.com/undervoke/teakit.Rows`) states what its fields take and hold. The demos show each in use: [groups](../cmd/demo-tui/groups.go), [dependencies](../cmd/demo-tui/dependencies.go), [rows](../cmd/demo-tui/rows.go), [row kinds](../cmd/demo-tui/rowtypes.go), [keys](../cmd/demo-tui/keys.go), [form](../cmd/demo-tui/form.go), [form of toggle and check sets](../cmd/demo-tui/formsets.go), [tabs](../cmd/demo-tui/tabs.go), [column of tabs](../cmd/demo-tui/lefttabs.go), [nested containers](../cmd/demo-tui/nested.go), [lanes](../cmd/demo-tui/lanes.go), [check lanes](../cmd/demo-tui/laneschecks.go), [ordered checks](../cmd/demo-tui/ordered.go).
 
 ## Style text by its role
 
