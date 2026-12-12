@@ -24,9 +24,14 @@ type Rows struct {
 	Rows []Row
 	// After draws separators after the last row.
 	After []string
-	// Columns heads the label, each cell, and the value, where a row shown has
-	// cells or is an EditRow or a KeyRow. Missing ones are blank.
+	// Columns heads the label, each cell, and the value, in the order they
+	// are drawn, where a row shown has cells or is an EditRow or a KeyRow.
+	// Missing ones are blank.
 	Columns []string
+	// ValueColumn is the position of the value in Columns, after
+	// ValueColumn-1 cells, with the other cells after it; 0 places it after
+	// every cell.
+	ValueColumn int
 	// Align places each cell and the value in its column, with its head, at
 	// the positions of Columns; missing ones are AlignLeft. The label stays
 	// at the left. A value column not at the left is as wide as the widest
@@ -658,6 +663,7 @@ type rowLayout struct {
 	value  int   // the column the values start at
 	values int   // the widest value
 	cells  []int // the width of each cell; 0 leaves it out
+	before int   // how many cells come before the value
 	label  int   // the widest label, with its lead and indentation
 	align  []Align
 	headed bool
@@ -694,6 +700,35 @@ func (l rowLayout) at(k int) Align {
 	return AlignLeft
 }
 
+// pos returns where cell k falls, counted as Columns counts.
+func (l rowLayout) pos(k int) int {
+	if k < l.before {
+		return k + 1
+	}
+	return k + 2
+}
+
+// trailed reports that cells follow the value.
+func (l rowLayout) trailed() bool { return l.before < len(l.cells) }
+
+// columns joins the cells, as cell gives each, and value, placed in the
+// value column, in the order they are drawn.
+func (l rowLayout) columns(cell func(k int) string, value string) string {
+	row := ""
+	for k, w := range l.cells {
+		if k == l.before {
+			row += value + "  "
+		}
+		if w > 0 {
+			row += l.at(l.pos(k)).place(cell(k), w) + "  "
+		}
+	}
+	if !l.trailed() {
+		return row + value
+	}
+	return strings.TrimRight(row, " ")
+}
+
 // layout measures the rows shown. Labels are shortened so that the cells and
 // the widest value fit, but never below a third of the width; then cells give
 // way from the last one.
@@ -706,6 +741,10 @@ func (c *Rows) layout(width int, t groupTree) rowLayout {
 		}
 	}
 	cells := make([]int, count)
+	l.before = count
+	if c.ValueColumn > 0 && c.ValueColumn <= count {
+		l.before = c.ValueColumn - 1
+	}
 	detail := 0
 	for _, i := range t.order {
 		r, s := c.Rows[i], c.Rows[i].spec()
@@ -729,13 +768,13 @@ func (c *Rows) layout(width int, t groupTree) rowLayout {
 		l.label = max(l.label, ansi.StringWidth(column(c.Columns, 0))+2)
 		for k := range cells {
 			if cells[k] > 0 {
-				cells[k] = max(cells[k], ansi.StringWidth(column(c.Columns, k+1)))
+				cells[k] = max(cells[k], ansi.StringWidth(column(c.Columns, l.pos(k))))
 			}
 		}
-		values = max(values, ansi.StringWidth(column(c.Columns, count+1)))
+		values = max(values, ansi.StringWidth(column(c.Columns, l.before+1)))
 	}
-	// Detail labels may also take the room of the cells.
-	for _, w := range cells {
+	// Detail labels may also take the room of the cells before the value.
+	for _, w := range cells[:l.before] {
 		if w > 0 {
 			detail -= w + 2
 		}
@@ -785,17 +824,12 @@ func column(heads []string, k int) string {
 
 func (l rowLayout) head(heads []string) string {
 	row := "  " + fit(column(heads, 0), l.value-2)
-	for k, w := range l.cells {
-		if w > 0 {
-			row += l.at(k+1).place(column(heads, k+1), w) + "  "
-		}
-	}
-	return row + l.valueText(column(heads, len(l.cells)+1))
+	return row + l.columns(func(k int) string { return column(heads, l.pos(k)) }, l.valueText(column(heads, l.before+1)))
 }
 
 // valueText places a value, or the value's head, in the value column.
 func (l rowLayout) valueText(text string) string {
-	if a := l.at(len(l.cells) + 1); a != AlignLeft {
+	if a := l.at(l.before + 1); a != AlignLeft || l.trailed() {
 		return a.place(text, l.values)
 	}
 	return text
@@ -826,11 +860,6 @@ func (c *Rows) line(i int, l rowLayout, pad, room int) (string, string) {
 		notes = strings.TrimSuffix("same key as "+c.keyNames(i)+"; "+notes, "; ")
 	}
 	row := lead + fit(o.Label, l.value-pad-2)
-	for k, w := range l.cells {
-		if w > 0 {
-			row += l.at(k+1).place(column(r.spec().cells, k), w) + "  "
-		}
-	}
 	value, stuck := l.valueText(c.marked(i)), c.stuck(i)
 	switch {
 	case r.editing():
@@ -841,7 +870,7 @@ func (c *Rows) line(i int, l rowLayout, pad, room int) (string, string) {
 	case stuck:
 		value = Muted.Render(value)
 	}
-	row += value
+	row += l.columns(func(k int) string { return column(r.spec().cells, k) }, value)
 	if notes != "" {
 		row += "  " + Muted.Render(notes)
 	}
@@ -905,15 +934,19 @@ func (c *Rows) below(i int, l rowLayout, pad, room int) []string {
 	if len(detail) == 0 {
 		return nil
 	}
-	// The label and each cell take two cells after their column.
+	// The label and each cell before the value take two cells after their
+	// column.
 	at, limit := l.value+2-pad, 1<<16
-	for _, w := range l.cells {
+	for _, w := range l.cells[:l.before] {
 		if w > 0 {
 			at += w + 2
 		}
 	}
+	if l.trailed() {
+		limit = l.values
+	}
 	shown := c.listed(i, c.value[i])
-	if a := l.at(len(l.cells) + 1); a != AlignLeft {
+	if a := l.at(l.before + 1); a != AlignLeft {
 		gap := max(l.values-ansi.StringWidth(shown), 0)
 		if a == AlignCenter {
 			gap /= 2

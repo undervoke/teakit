@@ -138,7 +138,8 @@ type ToggleRow struct {
 	// not off. Set Current to it for a row whose prerequisite is off already.
 	// When the prerequisites are on again, the row takes its first value.
 	WhileOff string
-	// Cells are the columns between the label and the value.
+	// Cells are the columns after the label, before the value or around it
+	// as Rows.ValueColumn places it.
 	Cells []string
 	// Format shows a value; nil shows it as it is. It runs on every change,
 	// so it may show what other rows hold.
