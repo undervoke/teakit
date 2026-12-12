@@ -182,11 +182,22 @@ func (f *Form) linked() Page {
 	return nil
 }
 
+// opened returns the screen the field at the cursor asks to show; once it
+// answers, the fields settle, as after a key.
 func (f *Form) opened() (Screen, func()) {
-	if f.at < len(f.Fields) {
-		return f.Fields[f.at].Field.opened()
+	if f.at == len(f.Fields) {
+		return nil, nil
 	}
-	return nil, nil
+	screen, answered := f.Fields[f.at].Field.opened()
+	if screen == nil {
+		return nil, nil
+	}
+	return screen, func() {
+		if answered != nil {
+			answered()
+		}
+		f.settle()
+	}
 }
 func (f *Form) narrow([]query) (int, bool) { return 0, true }
 
@@ -876,7 +887,7 @@ type CheckField struct {
 	// After draws separators after the last option.
 	After []string
 	// Checked has one entry per option in input order, set in place; a
-	// missing one is unchecked.
+	// missing one is unchecked, as is an option appended while it shows.
 	Checked []bool
 	// Origins and LockDependencies are as in MultiSelect.
 	Origins          []CheckOrigin
@@ -927,9 +938,16 @@ func (f *CheckField) group(dir int) bool {
 
 func (f *CheckField) types() bool { return false }
 
-// settle offers the options for what the other fields hold, and undoes the
-// checks no longer offered.
+// settle readies options added since the last call, unchecked, offers the
+// options for what the other fields hold, and undoes the checks no longer
+// offered.
 func (f *CheckField) settle() bool {
+	for len(f.Checked) < len(f.Options) {
+		f.Checked = append(f.Checked, false)
+	}
+	for len(f.Origins) < len(f.Options) {
+		f.Origins = append(f.Origins, CheckOrigin{})
+	}
 	if f.Offers == nil {
 		return false
 	}
