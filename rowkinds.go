@@ -258,8 +258,8 @@ func (r *LinkRow) act(string) rowAction { return rowAction{kind: actFollow, link
 // OpenRow is a row whose enter, space, and e show the screen Opens returns
 // in place of the whole view, as an action tab does; esc there comes back
 // with the rows as they were. Answered runs when that screen answers, and
-// may set Picked as OnChange does; the rows then settle, and OnChange runs
-// for the row. The row shows its picked value followed by ›. Without a
+// may set Picked and append rows as OnChange does; the rows then settle,
+// and OnChange runs for the row. The row shows its picked value followed by ›. Without a
 // screen from Opens, the keys leave the row as it is.
 type OpenRow struct {
 	Option

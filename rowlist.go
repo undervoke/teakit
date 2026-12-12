@@ -37,8 +37,9 @@ type Rows struct {
 	Picked []string
 	// OnChange runs after a row takes a value, with its index, and once with
 	// -1 before the first draw. It may change Picked and what the rows show,
-	// such as their labels, Detail, and ValueErrors; the rows then settle
-	// again, without running it again.
+	// such as their labels, Detail, and ValueErrors, and append rows, whose
+	// missing Picked start as their Current; the rows then settle again,
+	// without running it again.
 	OnChange func(row int)
 	// Accept, when set, checks the values on submission, the list's own or a
 	// container's. Its error refuses them, shown until the next key.
@@ -87,18 +88,25 @@ type opening struct {
 func (c *Rows) start() {
 	c.message, c.keys, c.outerSubmit, c.linkTo, c.opening = message{}, nil, false, nil, nil
 	c.filter.start()
-	for i := len(c.Picked); i < len(c.Rows); i++ {
-		c.Picked = append(c.Picked, c.Rows[i].spec().current)
-	}
-	c.kept = make([][]string, len(c.Rows))
-	for i, r := range c.Rows {
-		r.start()
-		c.keep(i, r.spec().current)
-		c.keep(i, c.Picked[i])
-	}
+	c.kept = nil
+	c.grow()
 	c.Cursor = c.tree().visibleFocus(c.Cursor)
 	c.settle()
 	c.react(-1)
+}
+
+// grow readies the rows added since the last call, such as by an OpenRow's
+// Answered or OnChange, as start readies them all.
+func (c *Rows) grow() {
+	for i := len(c.Picked); i < len(c.Rows); i++ {
+		c.Picked = append(c.Picked, c.Rows[i].spec().current)
+	}
+	for i := len(c.kept); i < len(c.Rows); i++ {
+		c.kept = append(c.kept, nil)
+		c.Rows[i].start()
+		c.keep(i, c.Rows[i].spec().current)
+		c.keep(i, c.Picked[i])
+	}
 }
 
 func (c *Rows) resize(int)     {}
@@ -195,6 +203,7 @@ func (c *Rows) changes() int {
 // settle finds the values in effect. Prerequisites come before the rows that
 // need them, so one pass is enough.
 func (c *Rows) settle() {
+	c.grow()
 	n := len(c.Rows)
 	c.value, c.missing, c.withdrawn = make([]string, n), make([][]int, n), make([]bool, n)
 	on := make([]bool, n)
@@ -468,7 +477,7 @@ func (c *Rows) settled(i int, before []string, note string) {
 	c.settle()
 	c.react(i)
 	var also []int
-	for j := range c.Rows {
+	for j := range before {
 		if j != i && c.value[j] != before[j] {
 			also = append(also, j)
 		}
@@ -496,7 +505,7 @@ func (c *Rows) react(row int) {
 	}
 	before := slices.Clone(c.Picked)
 	c.OnChange(row)
-	for i := range c.Rows {
+	for i := range before {
 		if c.Picked[i] != before[i] {
 			c.keep(i, c.Picked[i])
 		}
