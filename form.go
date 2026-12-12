@@ -677,7 +677,7 @@ func (f *SelectField) opened() (Screen, func())     { return nil, nil }
 func (f *SelectField) linked() Page                 { return nil }
 
 // update picks the option at the cursor on enter, or the option a complete
-// number names.
+// number names. Either releases the filter, picked or not.
 func (f *SelectField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -685,6 +685,9 @@ func (f *SelectField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	}
 	f.refusal = ""
 	r := f.list().press(m, edges{}, func() int { return 1 })
+	if r.entered {
+		f.filter.release()
+	}
 	if r.entered && f.pick() {
 		return answered, r.cmd
 	}
