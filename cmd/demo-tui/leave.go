@@ -24,7 +24,7 @@ func demoLeave(ctx context.Context) (string, error) {
 	}
 	switch d {
 	case teakit.Interrupt:
-		return "interrupted", nil
+		return "", teakit.ErrInterrupt
 	case teakit.Leave:
 		return "leave", nil
 	}

@@ -137,9 +137,13 @@ func newList(leave string) *teakit.Select {
 }
 
 // pick calls picked for each option the user picks until they leave the list.
+// Ctrl+C, on the list or in what picked shows, ends the program.
 func pick(ctx context.Context, list *teakit.Select, picked func() error) error {
 	for {
 		err := (&teakit.Step{Screen: list}).Run(ctx)
+		if errors.Is(err, teakit.ErrInterrupt) {
+			return err
+		}
 		if errors.Is(err, teakit.ErrLeave) {
 			return nil
 		}
@@ -187,6 +191,8 @@ func (t target) ask(ctx context.Context) (answer string, answered bool, err erro
 		return answer, true, nil
 	case errors.Is(err, teakit.ErrBack):
 		return "went back", false, nil
+	case errors.Is(err, teakit.ErrInterrupt):
+		return "", false, err
 	case errors.Is(err, teakit.ErrLeave):
 		return "left", false, nil
 	case errors.Is(err, context.Canceled):
