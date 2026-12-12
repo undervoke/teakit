@@ -737,7 +737,7 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		before: func(i int) []string { return f.Options[i].Before },
 	}
 	digits := len(strconv.Itoa(len(v.stops)))
-	r := v.rows(width, func(i, _, width int) ([]string, int) {
+	r := v.rows(width, func(i, rank, width int) ([]string, int) {
 		marker := "    "
 		switch {
 		case i == at:
@@ -747,8 +747,8 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		}
 		o := f.Options[i]
 		number := spaces(digits + 2)
-		if pos := slices.Index(v.stops, i); pos >= 0 {
-			number = fmt.Sprintf("%*d. ", digits, pos+1)
+		if rank >= 0 {
+			number = fmt.Sprintf("%*d. ", digits, rank+1)
 		}
 		drawn := indented(marker+number, o.annotated(o.Label, ""), width)
 		if i != at && o.ReadOnly != "" {

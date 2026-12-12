@@ -617,7 +617,7 @@ func (c *Rows) rows(width int, focus bool) rows {
 			return c.Rows[i].option().Before
 		},
 	}
-	return v.rows(width, func(i, pos, room int) ([]string, int) {
+	return v.rows(width, func(i, _, room int) ([]string, int) {
 		if i == len(c.Rows) {
 			if l.focus && c.Cursor == i {
 				return []string{"", Focus.Render("❯ Submit")}, 1

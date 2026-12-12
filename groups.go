@@ -245,7 +245,9 @@ type listView struct {
 }
 
 // rows draws the tree's headers and separators around its focusable items.
-func (l listView) rows(width int, draw func(i, pos, width int) ([]string, int)) rows {
+// draw gets each item's rank among the stops, -1 for one the cursor passes
+// over.
+func (l listView) rows(width int, draw func(i, rank, width int) ([]string, int)) rows {
 	type tally struct{ checked, total int }
 	totals := make(map[*Group]tally)
 	if l.checked != nil {
@@ -262,6 +264,7 @@ func (l listView) rows(width int, draw func(i, pos, width int) ([]string, int)) 
 	}
 	var r rows
 	var previous []*Group
+	stop := 0 // stops runs through order in the same sequence
 	for pos, i := range l.order {
 		path := l.paths[i]
 		common := 0
@@ -293,7 +296,12 @@ func (l listView) rows(width int, draw func(i, pos, width int) ([]string, int)) 
 			}
 			pad += groupIndent
 		}
-		item, at := draw(i, pos, max(width-len(pad), 1))
+		rank := -1
+		if stop < len(l.stops) && l.stops[stop] == i {
+			rank = stop
+			stop++
+		}
+		item, at := draw(i, rank, max(width-len(pad), 1))
 		if i == l.cursor {
 			r.cursor, r.row = pos, len(r.items)+at
 		}

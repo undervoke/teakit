@@ -2,7 +2,6 @@ package teakit
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -32,8 +31,8 @@ func (l optionList) rows(width int) rows {
 		cursor:    l.cursor, checked: l.checked, after: l.after,
 		before: func(i int) []string { return l.options[i].Before },
 	}
-	return v.rows(width, func(i, _, width int) ([]string, int) {
-		return strings.Split(l.option(i, slices.Index(v.stops, i), len(v.stops), width), "\n"), 0
+	return v.rows(width, func(i, rank, width int) ([]string, int) {
+		return strings.Split(l.option(i, rank, len(v.stops), width), "\n"), 0
 	})
 }
 
