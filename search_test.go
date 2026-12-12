@@ -11,14 +11,15 @@ import (
 // lists rows through the tree a search narrowed, so that a change the search
 // hides is submitted without being listed. Delete it with the search box.
 func TestSearchKeepsHiddenChangesInConfirmation(t *testing.T) {
-	c := &Choices{Rows: []ChoiceRow{
-		{Option: Option{Label: "Theme"}, Values: []string{"light", "dark"}},
-		{Option: Option{Label: "Font"}, Values: []string{"mono", "sans"}},
+	c := &Rows{Rows: []Row{
+		&ToggleRow{Option: Option{Label: "Theme"}, Values: []string{"light", "dark"}},
+		&ToggleRow{Option: Option{Label: "Font"}, Values: []string{"mono", "sans"}},
 	}}
 	tabs := &Tabs{
 		Tabs:    []Tab{{Label: "General", Page: c}},
 		Search:  "Search",
-		Confirm: func() (Confirmation, error) { return Confirmation{Title: "Apply?"}, nil },
+		Submit:  "Submit",
+		Confirm: func() Confirmation { return Confirmation{Title: "Apply?"} },
 	}
 	m := NewStepModel(&Step{Screen: tabs})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
@@ -28,11 +29,11 @@ func TestSearchKeepsHiddenChangesInConfirmation(t *testing.T) {
 		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if tabs.review == nil {
-		t.Fatal("no confirmation")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	if tabs.shelf().page() != nil {
+		t.Fatal("not at the submit tab")
 	}
-	if lines := strings.Join(tabs.review.lines(80), "\n"); !strings.Contains(lines, "Font") {
+	if lines := strings.Join(tabs.shelf().previewLines(80), "\n"); !strings.Contains(lines, "Font") {
 		t.Fatalf("confirmation lists:\n%s", lines)
 	}
 }

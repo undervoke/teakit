@@ -14,7 +14,7 @@ import (
 func TestSubmitTabWaitsForReview(t *testing.T) {
 	release := make(chan struct{})
 	tabs := &Tabs{
-		Tabs:   []Tab{{Label: "General", Page: &Choices{Rows: []ChoiceRow{{Option: Option{Label: "Theme"}, Values: []string{"light", "dark"}}}}}},
+		Tabs:   []Tab{{Label: "General", Page: &Rows{Rows: []Row{&ToggleRow{Option: Option{Label: "Theme"}, Values: []string{"light", "dark"}}}}}},
 		Submit: "Apply",
 		Active: 1,
 		Review: func(context.Context) (Confirmation, error) {

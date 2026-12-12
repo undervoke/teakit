@@ -81,6 +81,8 @@ type StepModel struct {
 	sized         bool // the host set the size
 	result        error
 	done          bool
+	away          Screen // the screen a row of the screen opened, in its place
+	reply         func() // runs on away's answer
 }
 
 // NewStepModel returns s for a new showing.
@@ -107,6 +109,18 @@ func (m *StepModel) resize(width, height int) {
 	if m.s.Screen != nil {
 		m.s.Screen.resize(m.width)
 	}
+	if m.away != nil {
+		m.away.resize(m.width)
+	}
+}
+
+// shown is the screen shown: the one opened in the step's place, or else
+// its own.
+func (m *StepModel) shown() Screen {
+	if m.away != nil {
+		return m.away
+	}
+	return m.s.Screen
 }
 
 // Init starts what the screen begins with: the window of a KeyBinding with
@@ -132,9 +146,10 @@ func (m *StepModel) ask(back bool) {
 
 func (m *StepModel) end(result error) tea.Cmd {
 	m.result, m.done = result, true
-	if s, ok := m.s.Screen.(interface{ stop() }); ok {
-		s.stop()
+	if m.away != nil {
+		stopScreen(m.away)
 	}
+	stopScreen(m.s.Screen)
 	return nil
 }
 
@@ -158,8 +173,8 @@ func (m *StepModel) Update(msg tea.Msg) tea.Cmd {
 	}
 	// What is left is for the text being typed, such as what ctrl+v reads
 	// from the clipboard.
-	if m.s.Screen != nil {
-		return m.s.Screen.edit(msg)
+	if p := m.shown(); p != nil {
+		return p.edit(msg)
 	}
 	return nil
 }
@@ -199,13 +214,37 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if key := msg.String(); (key == "q" || key == "Q") && !typed(p) {
+	if key := msg.String(); (key == "q" || key == "Q") && !m.shown().entering() {
 		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
 	}
-	out, cmd := p.press(msg, edges{}, func() int { return m.frame().room })
+	room := func() int { return m.frame().room }
+	if m.away != nil {
+		out, cmd := m.away.press(msg, edges{}, room)
+		switch out {
+		case answered, outEsc, outCancel:
+			stopScreen(m.away)
+			if out == answered && m.reply != nil {
+				m.reply()
+			}
+			m.away, m.reply = nil, nil
+		}
+		return cmd
+	}
+	out, cmd := p.press(msg, edges{}, room)
 	switch out {
 	case answered:
 		return m.end(nil)
+	case outOpen:
+		if o, ok := p.(interface{ opened() (Screen, func()) }); ok {
+			if screen, reply := o.opened(); screen != nil {
+				m.away, m.reply = screen, reply
+				screen.start()
+				screen.resize(m.width)
+				if b, ok := screen.(interface{ begin() tea.Cmd }); ok {
+					return tea.Batch(cmd, b.begin())
+				}
+			}
+		}
 	case outEsc, outCancel:
 		switch {
 		case p.loses() || !s.Back && s.Unsaved:
@@ -221,7 +260,7 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *StepModel) frame() frame {
-	p := m.s.Screen
+	p := m.shown()
 	f := p.chrome().draw(m.width, func(width int) paneRows { return p.items(width, true) })
 	return f.fit(m.head(), m.height)
 }

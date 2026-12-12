@@ -11,14 +11,39 @@ type Screen interface {
 	pane
 }
 
-// Page is what a tab of a container shows: a *MultiSelect, *Choices, *Form,
+// Page is what a tab of a container shows: a *MultiSelect, *Rows, *Form,
 // *Diff, or another container, a *Tabs or *LeftTabs. A Select answers on
-// enter and ends the screen, so it is a Screen of its own and no Page.
+// enter and ends the screen, so it is a Screen of its own and no Page. A
+// container reaches its pages only through these methods.
 type Page interface {
 	pane
 	// land moves the cursor to the first item, or to the last, as the focus
 	// wraps around into the page.
 	land(last bool)
+	// hold tells the page that a container holds it, and whether the
+	// container's Submit item alone submits it.
+	hold(held bool)
+	// reviewed returns the lists whose rows a confirmation lists and whose
+	// keys compete, each under a group inside g, which stands for its tab.
+	reviewed(g *Group) []reviewPage
+	// accepted checks what the page holds again on submission, and reports
+	// whether it passes; one that does not moves the cursor to why.
+	accepted() bool
+	// linked returns the page that a link followed with outLink names.
+	linked() Page
+	// opened returns the screen that outOpen asks to show in place of the
+	// whole view, and what runs on its answer; nil for none.
+	opened() (Screen, func())
+	// tally counts what the page's tab label shows, and widest the largest
+	// count it can reach.
+	tally(widest bool) tally
+	// narrow hides the rows that miss qs, and returns how many pass, without
+	// the search boxes inside the page, and whether the page stays shown: a
+	// page that search does not narrow always does.
+	narrow(qs []query) (n int, stays bool)
+	// held returns what the page holds, to tell when a preview is out of
+	// date.
+	held() string
 }
 
 type pane interface {
@@ -32,34 +57,12 @@ type pane interface {
 	// allotted rows only for keys that need them.
 	press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd)
 	edit(tea.Msg) tea.Cmd
-	// entering reports that printable keys go into text.
+	// entering reports that printable keys go into text, so q and Q do not
+	// go out as Esc does.
 	entering() bool
 	// loses reports that leaving the pane loses changes made in it, so
 	// leaving it asks first.
 	loses() bool
-}
-
-// typed reports that a letter goes into text in p, as it does on a form's
-// shut text field, which typing opens, so q and Q do not go out as Esc does.
-func typed(p pane) bool {
-	switch p := p.(type) {
-	case *Form:
-		if p.at < len(p.Fields) {
-			if _, text := p.Fields[p.at].Field.(*InputField); text {
-				return true
-			}
-		}
-	case container:
-		s := p.shelf()
-		if at, ok := s.acting(); ok {
-			return typed(at.away)
-		}
-		if s.find.open {
-			return true
-		}
-		return !s.bar && s.review == nil && s.page() != nil && typed(s.page())
-	}
-	return p.entering()
 }
 
 // edges are the ways out of a pane that what holds it offers.
@@ -84,7 +87,7 @@ const (
 	outNext   // the tab after
 	outCancel // leave, as from the Cancel of a submit tab
 	outLink   // open the page of the link at the cursor
-	outOpen   // show the screen of the action tab
+	outOpen   // show a screen in place of the whole view: an action tab's, or the one Page.opened returns
 )
 
 // paneEdge is where keys leave a pane with no fields to move between or undo.

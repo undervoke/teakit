@@ -28,18 +28,18 @@ func TestScrolledScreenShowsCursor(t *testing.T) {
 	q := &Select{Title: "Pick", Hint: "hint"}
 	first, second := &Group{Label: "First"}, &Group{Label: "Second"}
 	form := &Form{Title: "Fill in", Hint: "hint"}
-	values := &Choices{Title: "Set", Hint: "hint", Columns: []string{"Name", "Default", "Value"}}
+	values := &Rows{Title: "Set", Hint: "hint", Columns: []string{"Name", "Default", "Value"}}
 	for i := range items {
 		g := first
 		if i >= 7 {
 			g = second
 		}
 		q.Options = append(q.Options, Option{Label: fmt.Sprint("option ", i+1), Group: g})
-		values.Rows = append(values.Rows, ChoiceRow{Option: Option{Label: fmt.Sprint("row ", i+1), Group: g}, Cells: []string{"on"}, Values: []string{"on", "off"}})
+		values.Rows = append(values.Rows, &ToggleRow{Option: Option{Label: fmt.Sprint("row ", i+1), Group: g}, Cells: []string{"on"}, Values: []string{"on", "off"}})
 		if i%2 == 0 {
 			form.Fields = append(form.Fields, FormField{Field: &InputField{Title: "Type"}})
 		} else {
-			form.Fields = append(form.Fields, FormField{Field: &SelectField{Title: "Choose", Options: []Option{{Label: "a"}, {Label: "b"}, {Label: "c"}, {Label: "d"}}, Choice: 3}})
+			form.Fields = append(form.Fields, FormField{Field: &SelectField{Title: "Choose", Options: []Option{{Label: "a"}, {Label: "b"}, {Label: "c"}, {Label: "d"}}, Pick: 3}})
 		}
 	}
 	q.Options[10].Label = long

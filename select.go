@@ -24,14 +24,20 @@ type Select struct {
 	JumpDepth int
 	Cursor    int
 	Hint      string
+	// Search, when set, is the placeholder of a search box above the options,
+	// which narrows them by their label, note, Keywords, and groups. The
+	// focus starts in it.
+	Search string
+	// SearchHint replaces Hint while the search box has the focus.
+	SearchHint string
 	// Input, when set, takes the last option's place for a value the other
-	// options do not offer. It stays at the root after all groups. InputHint
-	// replaces Hint while the cursor is on it.
+	// options do not offer. It stays at the root after all groups, and a
+	// search does not narrow it. InputHint replaces Hint while the cursor is
+	// on it.
 	Input     *Input
 	InputHint string
 
-	typed   string // the first digit of a two-digit option number
-	refusal string
+	listState
 }
 
 // Move returns the index delta steps from cursor among n options, wrapping
@@ -40,97 +46,38 @@ func Move(cursor, delta, n int) int {
 	return ((cursor+delta)%n + n) % n
 }
 
-// typing reports whether the cursor is on the input.
-func (s *Select) typing() bool {
-	n := len(s.Options)
-	return s.Input != nil && n > 0 && s.Cursor == n-1 && !s.Options[n-1].Excluded && s.Options[n-1].ReadOnly == ""
+func (s *Select) list() list {
+	return list{listState: &s.listState, options: s.Options, after: s.After, cursor: &s.Cursor,
+		search: s.Search, depth: s.JumpDepth, input: s.Input, one: true}
 }
 
-func (s *Select) start() {
-	s.refusal = ""
-	s.Cursor = optionsTree(s.Options, s.Input != nil).visibleFocus(s.Cursor)
-	if s.Input != nil {
-		s.Input.start()
-	}
-	s.focusInput()
-}
-
-func (s *Select) resize(int) {}
-
+func (s *Select) start()         { s.list().start() }
+func (s *Select) resize(int)     {}
 func (s *Select) loses() bool    { return false }
-func (s *Select) entering() bool { return s.typing() }
+func (s *Select) entering() bool { return s.list().entering() }
 
-// focusInput gives the input the keys while the cursor is on it.
-func (s *Select) focusInput() {
-	switch {
-	case s.Input == nil:
-	case s.typing():
-		s.Input.text.Focus()
-	default:
-		s.Input.text.Blur()
-		s.Input.text.invalid = ""
-	}
-}
+func (s *Select) edit(msg tea.Msg) tea.Cmd { return s.list().edit(msg) }
 
-// typeKey handles a key while the cursor is on the input, and reports
-// whether its text was accepted.
-func (s *Select) typeKey(m tea.KeyPressMsg) (bool, tea.Cmd) {
-	switch m.String() {
-	case "up", "down":
-		s.choose(m.String(), 0)
-		return false, nil
-	case "enter":
-		return s.Input.check(), nil
-	}
-	return false, s.Input.edit(m)
-}
-
-func (s *Select) edit(msg tea.Msg) tea.Cmd {
-	if s.typing() {
-		return s.Input.edit(msg)
-	}
-	return nil
-}
-
+// press answers with the option at the cursor on enter or a complete number,
+// or with the input's text once it is accepted. A number onto the input
+// moves there for typing.
 func (s *Select) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	key := msg.String()
-	if out := paneEdge(key, e); out != kept {
-		return out, nil
+	l := s.list()
+	if l.find.open {
+		return l.pressBox(msg, e)
 	}
-	s.refusal = ""
-	if s.typing() {
-		accepted, cmd := s.typeKey(msg)
-		if accepted {
+	typing := l.typing()
+	r := l.press(msg, e, room)
+	switch {
+	case !r.entered:
+	case typing:
+		if s.Input.check() {
 			return answered, nil
 		}
-		return kept, cmd
-	}
-	page := 0
-	if groupDirection(key) != 0 {
-		page = pageSize(room())
-	}
-	if s.choose(key, page) {
+	case l.pickAt():
 		return answered, nil
 	}
-	return kept, nil
-}
-
-// choose moves the cursor or picks an option, and reports whether one was
-// picked. A number picks its option at once, unless moveKey waits for its
-// second digit or it is the input's, which moves there for typing. page is
-// how many options PgUp and PgDn move past without groups.
-func (s *Select) choose(key string, page int) bool {
-	tree := optionsTree(s.Options, s.Input != nil)
-	s.Cursor = tree.visibleFocus(s.Cursor)
-	numbered := tree.navigate(key, &s.Cursor, &s.typed, s.JumpDepth, page)
-	s.focusInput()
-	if len(tree.stops) == 0 || key != "enter" && (!numbered || s.typing()) {
-		return false
-	}
-	if i := s.Cursor; i >= 0 && i < len(s.Options) {
-		s.refusal = s.Options[i].ReadOnly
-	}
-	return s.refusal == ""
+	return r.out, r.cmd
 }
 
 // moveKey moves cursor among n options for an arrow key or a number, and
@@ -168,16 +115,16 @@ func moveKey(key string, cursor *int, typed *string, n int) bool {
 
 func (s *Select) chrome() chrome {
 	hint := s.Hint
-	if s.typing() && s.InputHint != "" {
+	switch l := s.list(); {
+	case l.find.open && s.SearchHint != "":
+		hint = s.SearchHint
+	case l.typing() && s.InputHint != "":
 		hint = s.InputHint
 	}
-	return chrome{title: s.Title, body: s.Body, hint: hint, message: message{Error, s.refusal}, keepEmpty: true}
+	return chrome{title: s.Title, body: s.Body, hint: hint, message: s.message, keepEmpty: true}
 }
 
-func (s *Select) items(width int, focus bool) paneRows {
-	l := optionList{options: s.Options, after: s.After, cursor: s.Cursor, input: s.Input, blurred: !focus}
-	return l.items(width)
-}
+func (s *Select) items(width int, focus bool) paneRows { return s.list().items(width, focus) }
 
 // Wrap folds text to width at spaces, continuing each folded line at its own
 // indent. Paths such as ~/Library/Application Support/self-hosted-gha stay

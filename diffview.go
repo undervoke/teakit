@@ -31,6 +31,15 @@ func (d *Diff) typing() bool         { return false }
 func (d *Diff) entering() bool       { return false }
 func (d *Diff) loses() bool          { return false }
 
+func (d *Diff) hold(held bool)               { d.outerSubmit = held }
+func (d *Diff) reviewed(*Group) []reviewPage { return nil }
+func (d *Diff) accepted() bool               { return true }
+func (d *Diff) linked() Page                 { return nil }
+func (d *Diff) opened() (Screen, func())     { return nil, nil }
+func (d *Diff) tally(bool) tally             { return tally{} }
+func (d *Diff) narrow([]query) (int, bool)   { return 0, true }
+func (d *Diff) held() string                 { return "" }
+
 func (d *Diff) land(last bool) {
 	d.top, d.past = 0, false
 	if last {

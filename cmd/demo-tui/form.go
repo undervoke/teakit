@@ -29,7 +29,7 @@ func demoForm(ctx context.Context) (string, error) {
 	image := &teakit.SelectField{
 		Title:   "Image",
 		Options: []teakit.Option{{Label: "base"}, {Label: "xcode"}, {Label: "xcode with simulators"}},
-		Choice:  -1, // none yet
+		Pick:    -1, // none yet
 	}
 	simulators := &teakit.InputField{
 		Title: "Simulators",
@@ -67,18 +67,18 @@ func demoForm(ctx context.Context) (string, error) {
 			{Field: name},
 			{Field: image},
 			// Simulators shows once the image with them is locked.
-			{Field: simulators, Shows: func() bool { return image.Choice == 2 }},
+			{Field: simulators, Shows: func() bool { return image.Pick == 2 }},
 			{Field: disk},
 			{Field: fallback},
 		},
-		Hint:     "↑/↓ move · enter open or submit · esc back",
-		OpenHint: "enter lock · esc undo",
+		Hint:     "↑/↓ move · enter open or submit · pgup/pgdn field · esc back",
+		OpenHint: "enter lock · pgup/pgdn field · esc undo",
 	}
 	if err := (&teakit.Step{Screen: f, Back: true}).Run(ctx); err != nil {
 		return "", err
 	}
-	label := image.Options[image.Choice].Label
-	if image.Choice == 2 {
+	label := image.Options[image.Pick].Label
+	if image.Pick == 2 {
 		label += " (" + simulators.Value + ")"
 	}
 	return fmt.Sprintf("%q on %s with %s%s, then %q", name.Value, label, disk.Value, disk.Unit, fallback.Value), nil

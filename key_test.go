@@ -11,12 +11,12 @@ import (
 // container, so that the tool binds one key to two actions. Delete it with
 // key rows.
 func TestSharedKeyRefusesSubmission(t *testing.T) {
-	row := func(label string) ChoiceRow {
-		return ChoiceRow{Option: Option{Label: label}, Key: true, Current: "ctrl+option+t"}
+	row := func(label string) Row {
+		return &KeyRow{Option: Option{Label: label}, Current: "ctrl+option+t"}
 	}
 	for name, screen := range map[string]Screen{
-		"page":      &Choices{Rows: []ChoiceRow{row("Terminal"), row("Browser")}},
-		"container": &Tabs{Tabs: []Tab{{Label: "A", Page: &Choices{Rows: []ChoiceRow{row("Terminal")}}}, {Label: "B", Page: &Choices{Rows: []ChoiceRow{row("Browser")}}}}},
+		"page":      &Rows{Rows: []Row{row("Terminal"), row("Browser")}},
+		"container": &Tabs{Tabs: []Tab{{Label: "A", Page: &Rows{Rows: []Row{row("Terminal")}}}, {Label: "B", Page: &Rows{Rows: []Row{row("Browser")}}}}},
 	} {
 		m := NewStepModel(&Step{Screen: screen})
 		m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -32,7 +32,7 @@ func TestSharedKeyRefusesSubmission(t *testing.T) {
 // Delete it with key rows.
 func TestTypedKeyNeedsModifier(t *testing.T) {
 	t.Setenv("SSH_TTY", "/dev/ttys000")
-	c := &Choices{Rows: []ChoiceRow{{Option: Option{Label: "Terminal"}, Key: true}}}
+	c := &Rows{Rows: []Row{&KeyRow{Option: Option{Label: "Terminal"}}}}
 	m := NewStepModel(&Step{Screen: c})
 	for _, msg := range []tea.KeyPressMsg{{Code: 'e', Text: "e"}, {Code: 'x', Text: "x"}, {Code: tea.KeyEnter}} {
 		m.Update(msg)

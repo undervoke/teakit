@@ -27,26 +27,6 @@ type previewDone struct {
 	err  error
 }
 
-// held returns what page p holds, to tell when a preview is out of date.
-func held(p Page) string {
-	var parts []string
-	switch p := p.(type) {
-	case *Choices:
-		parts = p.value
-	case *MultiSelect:
-		parts = []string{fmt.Sprint(p.Checked)}
-	case *Form:
-		for _, f := range p.Fields {
-			parts = append(parts, f.Field.held())
-		}
-	case container:
-		for _, tab := range p.shelf().tabs {
-			parts = append(parts, held(tab.Page))
-		}
-	}
-	return strings.Join(parts, "\x1f")
-}
-
 // refresh keeps the preview of each submit entry below current: while the
 // entry is shown it confirms again once the values differ from what the last
 // preview saw, in the background with Review, and away from the entry it
@@ -77,7 +57,7 @@ func (s shelf) refreshEntry(shown bool) tea.Cmd {
 	}
 	var parts []string
 	for _, tab := range s.tabs {
-		parts = append(parts, held(tab.Page))
+		parts = append(parts, tab.Page.held())
 	}
 	values := strings.Join(parts, "\x1e")
 	if p != nil && p.values == values {
@@ -89,7 +69,7 @@ func (s shelf) refreshEntry(shown bool) tea.Cmd {
 	p = &preview{values: values}
 	s.preview = p
 	if s.examine == nil {
-		p.conf, p.err = s.confirm()
+		p.conf = s.confirm()
 		p.ready = true
 		return nil
 	}

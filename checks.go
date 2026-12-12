@@ -5,16 +5,16 @@ import (
 	"slices"
 )
 
-// CheckOrigin records an explicit and a retained automatic choice. Checking
+// CheckOrigin records an explicit and a retained automatic check. Checking
 // all may set Direct without losing Auto, so Clear can still keep that row.
 type CheckOrigin struct {
 	Direct, Auto bool
 }
 
-// CloseChecks expands direct and retained automatic choices through their
+// CloseChecks expands direct and retained automatic checks through their
 // prerequisites, updating checked and origins in place. Supply one entry per
 // option in each slice. Checked supplies the current state of read-only rows;
-// seed their origins along with the other choices. Excluded slots are left
+// seed their origins along with the other checks. Excluded slots are left
 // alone. An error leaves both slices unchanged.
 func CloseChecks(options []Option, checked []bool, origins []CheckOrigin) error {
 	if err := checkOrder(options); err != nil {
@@ -54,7 +54,7 @@ func copyChecks(checked []bool, origins []CheckOrigin) checkPlan {
 }
 
 // close expands all checked rows, or just the roots marked in expand and
-// their prerequisites. The latter leaves unrelated baseline choices alone.
+// their prerequisites. The latter leaves unrelated baseline checks alone.
 func (p checkPlan) close(options []Option, expand []bool) error {
 	for i, o := range options {
 		if !o.Excluded {

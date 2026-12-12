@@ -1,8 +1,7 @@
 package teakit
 
 import (
-	"slices"
-	"strings"
+	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -24,203 +23,97 @@ type MultiSelect struct {
 	// Checked has one entry per option in input order, set in place. Opening
 	// or submitting does not repair it.
 	Checked []bool
-	// Origins records direct and retained automatic choices in input order,
-	// set in place. Checked seeds the showing; an already checked row with no
-	// origin is direct.
+	// Origins records which options were checked directly and which
+	// automatically, in input order, set in place. Checked seeds the
+	// showing; an already checked row with no origin is direct.
 	Origins []CheckOrigin
 	// LockDependencies refuses to uncheck a required option instead of
 	// cascading the removal to its dependents.
 	LockDependencies bool
-	// Accept, when set, checks the answer on enter. Its error is shown under
-	// the options until the next key.
+	// Accept, when set, checks the answer on submission, enter's or a
+	// container's. Its error is shown under the options until the next key.
 	Accept func(checked []bool) error
 	Cursor int
 	Hint   string
+	// Search, when set, is the placeholder of a search box above the options,
+	// which narrows them by their label, note, Keywords, and groups, as a
+	// container's search box does. The focus starts in it.
+	Search string
+	// SearchHint replaces Hint while the search box has the focus.
+	SearchHint string
 
-	typed       string // the first digit of a two-digit option number
-	message     message
-	hidden      []bool // the options a search hides; nil for none
+	listState
+	hidden      []bool // the options a container's search hides; nil for none
 	outerSubmit bool   // a container's Submit item submits it; enter does what space does
+	contained   bool   // a container checks it on submission, so enter does not
 }
 
-func (m *MultiSelect) tree() groupTree { return optionsTree(shown(m.Options, m.hidden), false) }
+func (m *MultiSelect) list() list {
+	return list{listState: &m.listState, options: m.Options, after: m.After, cursor: &m.Cursor,
+		search: m.Search, depth: m.JumpDepth, hidden: m.hidden,
+		checks: &checkList{checked: m.Checked, origins: &m.Origins, lock: m.LockDependencies, accept: m.Accept}}
+}
 
 func (m *MultiSelect) start() {
-	m.message, m.outerSubmit = message{}, false
-	m.Cursor = m.tree().visibleFocus(m.Cursor)
-	if len(m.Origins) != len(m.Options) {
-		origins := make([]CheckOrigin, len(m.Options))
-		copy(origins, m.Origins)
-		m.Origins = origins
-	}
-	for i, o := range m.Options {
-		if o.Excluded {
-			continue
-		}
-		if !m.Checked[i] {
-			m.Origins[i] = CheckOrigin{}
-		} else if m.Origins[i] == (CheckOrigin{}) {
-			m.Origins[i].Direct = true
-		}
-	}
+	m.outerSubmit, m.contained = false, false
+	m.list().start()
 }
 
-func (m *MultiSelect) resize(int)           {}
-func (m *MultiSelect) edit(tea.Msg) tea.Cmd { return nil }
-func (m *MultiSelect) entering() bool       { return false }
-func (m *MultiSelect) loses() bool          { return false }
+func (m *MultiSelect) resize(int)                   {}
+func (m *MultiSelect) edit(msg tea.Msg) tea.Cmd     { return m.list().edit(msg) }
+func (m *MultiSelect) entering() bool               { return m.list().entering() }
+func (m *MultiSelect) loses() bool                  { return false }
+func (m *MultiSelect) land(last bool)               { m.list().land(last) }
+func (m *MultiSelect) seeks() bool                  { return m.Search != "" }
+func (m *MultiSelect) items(w int, f bool) paneRows { return m.list().items(w, f) }
 
-func (m *MultiSelect) land(last bool) { m.Cursor = m.tree().end(last, m.Cursor) }
+func (m *MultiSelect) hold(held bool)               { m.outerSubmit, m.contained = held, true }
+func (m *MultiSelect) reviewed(*Group) []reviewPage { return nil }
+func (m *MultiSelect) accepted() bool               { return m.list().accepted() }
+func (m *MultiSelect) linked() Page                 { return nil }
+func (m *MultiSelect) opened() (Screen, func())     { return nil, nil }
+func (m *MultiSelect) held() string                 { return fmt.Sprint(m.Checked) }
+
+func (m *MultiSelect) tally(widest bool) tally { return checkTally(m.Options, m.Checked, widest) }
+
+func (m *MultiSelect) narrow(qs []query) (int, bool) {
+	m.hidden = hide(m.Options, qs)
+	return reach(m.Options, qs)
+}
+
+// checkTally counts the options shown and those checked, or that can be.
+func checkTally(options []Option, checked []bool, widest bool) tally {
+	var t tally
+	for i, o := range options {
+		if !o.Excluded {
+			t.total++
+			if widest || checked[i] {
+				t.checked++
+			}
+		}
+	}
+	return t
+}
 
 func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	key := msg.String()
-	if out := paneEdge(key, e); out != kept {
-		return out, nil
+	l := m.list()
+	if l.find.open {
+		return l.pressBox(msg, e)
 	}
-	m.message = message{}
-	if key == "enter" && m.outerSubmit {
-		key = "space"
+	if msg.String() == "enter" && m.outerSubmit || msg.String() == "x" {
+		msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
-	tree := m.tree()
-	m.Cursor = tree.visibleFocus(m.Cursor)
-	if out := listEdge(key, e, slices.Index(tree.stops, m.Cursor), len(tree.stops)); out != kept {
-		return out, nil
-	}
-	page := 0
-	if groupDirection(key) != 0 {
-		page = pageSize(room())
-	}
-	tree.navigate(key, &m.Cursor, &m.typed, m.JumpDepth, page)
-	switch {
-	case key == "enter" && m.accepted():
+	r := l.press(msg, e, room)
+	if r.entered && (m.contained || l.accepted()) {
 		return answered, nil
-	case key == "space" && len(tree.stops) > 0, key == "a", key == "n":
-		m.changeChecks(key)
 	}
-	return kept, nil
-}
-
-func (m *MultiSelect) changeChecks(key string) {
-	i := m.Cursor
-	if key == "space" && m.Options[i].ReadOnly != "" {
-		m.message = message{Error, m.Options[i].ReadOnly}
-		return
-	}
-	if err := checkOrder(m.Options); err != nil {
-		m.message = message{Error, err.Error()}
-		return
-	}
-	p := copyChecks(m.Checked, m.Origins)
-	var err error
-	switch key {
-	case "a":
-		for j, o := range m.Options {
-			if !o.Excluded && o.ReadOnly == "" && !o.Unfocusable {
-				p.origins[j].Direct = true
-			}
-		}
-		err = p.close(m.Options, nil)
-	case "n":
-		expand := make([]bool, len(m.Options))
-		for j, o := range m.Options {
-			if !o.Excluded && o.ReadOnly == "" && !o.Unfocusable {
-				p.origins[j].Direct = false
-			}
-			expand[j] = p.origins[j].Auto
-		}
-		err = p.close(m.Options, expand)
-		if err == nil {
-			err = p.clearRefusal(m.Options, m.Checked)
-		}
-	case "space":
-		if m.Checked[i] {
-			if m.LockDependencies {
-				if names := requiredBy(m.Options, m.Checked, i); len(names) > 0 {
-					m.message = message{Error, m.Options[i].Label + " stays checked: required by " + strings.Join(names, ", ") + "."}
-					return
-				}
-			}
-			p.remove(m.Options, i, !m.LockDependencies)
-		} else {
-			p.origins[i].Direct = true
-			expand := make([]bool, len(m.Options))
-			expand[i] = true
-			err = p.close(m.Options, expand)
-		}
-	}
-	var also []string
-	if key == "space" && err == nil {
-		for j, o := range m.Options {
-			if j != i && m.Checked[j] != p.checked[j] {
-				also = append(also, o.Label)
-			}
-		}
-	}
-	if err == nil {
-		err = p.publish(m.Options, m.Checked, m.Origins)
-	}
-	if err != nil {
-		m.message = message{Error, err.Error()}
-		return
-	}
-	stays := false
-	for j, o := range m.Options {
-		stays = stays || !o.Excluded && m.Origins[j].Auto
-	}
-	switch {
-	case key == "n" && stays:
-		m.message = message{Warning, "Cleared your choices; automatic choices stay until unchecked."}
-	case len(also) > 0:
-		verb := "unchecked"
-		if m.Checked[i] {
-			verb = "checked"
-		}
-		m.message = message{Warning, "Also " + verb + " " + strings.Join(also, ", ") + "."}
-	}
-}
-
-// accepted runs Accept on the answer and keeps why it was rejected.
-func (m *MultiSelect) accepted() bool {
-	if m.Accept == nil {
-		return true
-	}
-	if err := m.Accept(m.Checked); err != nil {
-		m.message = message{Error, err.Error()}
-		return false
-	}
-	return true
+	return r.out, r.cmd
 }
 
 func (m *MultiSelect) chrome() chrome {
-	return chrome{title: m.Title, body: m.Body, hint: m.Hint, message: m.message, keepEmpty: true}
-}
-
-func (m *MultiSelect) items(width int, focus bool) paneRows {
-	l := optionList{options: shown(m.Options, m.hidden), after: m.After, checked: m.Checked, cursor: m.Cursor, blurred: !focus}
-	if checkOrder(m.Options) == nil {
-		l.why = m.why
+	hint := m.Hint
+	if m.find.open && m.SearchHint != "" {
+		hint = m.SearchHint
 	}
-	return l.items(width)
-}
-
-func (m *MultiSelect) why(i int) string {
-	if m.Checked[i] {
-		if names := requiredBy(m.Options, m.Checked, i); len(names) > 0 {
-			why := "required by " + strings.Join(names, ", ")
-			if m.LockDependencies {
-				why += "; locked"
-			}
-			return why
-		}
-		if m.Origins[i].Auto && !m.Origins[i].Direct {
-			return "auto"
-		}
-	} else if deps := m.Options[i].Requires; len(deps) > 0 {
-		names := make([]string, 0, len(deps))
-		for _, dep := range deps {
-			names = append(names, m.Options[dep].Label)
-		}
-		return "requires " + strings.Join(names, ", ")
-	}
-	return ""
+	return chrome{title: m.Title, body: m.Body, hint: hint, message: m.message, keepEmpty: true}
 }

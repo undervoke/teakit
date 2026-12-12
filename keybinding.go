@@ -2,7 +2,7 @@ package teakit
 
 import tea "charm.land/bubbletea/v2"
 
-// KeyBinding asks for one key combination, as a key row of Choices holds one.
+// KeyBinding asks for one key combination, as a KeyRow holds one.
 // Use it as a Step's Screen.
 type KeyBinding struct {
 	// Title is shown above the key, and on the window it is pressed in.
@@ -12,13 +12,14 @@ type KeyBinding struct {
 	// Value is the key as ParseKey writes it, set when the step answers. One
 	// that cannot be entered stands for none yet, and entry starts at once.
 	Value string
-	// Check is as Choices.CheckKey, for this key alone.
+	// Check is as Rows.CheckKey, for this key alone.
 	Check func(key Key) (warning string, err error)
 	Hint  string
 	// KeyHint replaces Hint while the key is typed.
 	KeyHint string
 
-	c Choices
+	c   Rows
+	row *KeyRow
 }
 
 func (k *KeyBinding) start() {
@@ -26,10 +27,8 @@ func (k *KeyBinding) start() {
 	if key, err := ParseKey(k.Value); err == nil && usable(key) == nil {
 		current = key.Value
 	}
-	k.c = Choices{
-		Title: k.Title, Body: k.Body, Hint: k.Hint, KeyHint: k.KeyHint, keyTitle: k.Title,
-		Rows: []ChoiceRow{{Option: Option{Label: "Key"}, Key: true, Current: current}},
-	}
+	k.row = &KeyRow{Option: Option{Label: "Key"}, Current: current}
+	k.c = Rows{Title: k.Title, Body: k.Body, Hint: k.Hint, KeyHint: k.KeyHint, keyTitle: k.Title, Rows: []Row{k.row}}
 	if k.Check != nil {
 		k.c.CheckKey = func(key Key, _ int) (string, error) { return k.Check(key) }
 	}
@@ -41,7 +40,7 @@ func (k *KeyBinding) begin() tea.Cmd {
 	if k.c.value[0] != "" {
 		return nil
 	}
-	return k.c.enter(0, nil)
+	return k.row.enter(rowAt{&k.c, 0}, nil)
 }
 
 func (k *KeyBinding) resize(width int)                     { k.c.resize(width) }

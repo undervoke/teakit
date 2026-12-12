@@ -31,30 +31,36 @@ type target struct {
 	source string
 }
 
-// Each demo shows an input element, a layout that holds them, or what a tool
-// shows besides.
+// Each demo shows an input element, an item set that holds controls, a
+// layout that holds pages, or what a tool shows besides.
 var (
 	inputs  = &teakit.Group{Label: "Input elements"}
+	sets    = &teakit.Group{Label: "Item sets"}
 	layouts = &teakit.Group{Label: "Layouts and containers"}
 	display = &teakit.Group{Label: "Display and feedback"}
-	kinds   = []*teakit.Group{inputs, layouts, display}
+	kinds   = []*teakit.Group{inputs, sets, layouts, display}
 )
 
 var targets = []target{
 	{inputs, "Select", "pick one", demoSelect, selectSource},
-	{inputs, "MultiSelect", "pick any number", demoMultiSelect, multiSelectSource},
+	{inputs, "SelectSearch", "pick one from a list a search box narrows", demoSelectSearch, selectSearchSource},
+	{inputs, "MultiSelect", "pick any number, narrowed by a search box", demoMultiSelect, multiSelectSource},
 	{inputs, "Dependencies", "check prerequisites and try cascade or lock", demoDependencies, dependenciesSource},
-	{inputs, "Choices", "set a value per row and confirm the changes", demoChoices, choicesSource},
-	{inputs, "Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
 	{inputs, "KeyBinding", "enter one key combination", demoKeyBinding, keysSource},
-	{inputs, "Form", "fill in several fields", demoForm, formSource},
 	{inputs, "Leave", "ask before leaving", demoLeave, leaveSource},
+	{sets, "Rows", "set a value per row and submit them", demoRows, rowsSource},
+	{sets, "RowTypes", "change settings that hold text, toggle, and open rows", demoRowTypes, rowTypesSource},
+	{sets, "Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
+	{sets, "Form", "fill in several fields", demoForm, formSource},
+	{sets, "FormSets", "a form of toggle and check sets, answered set by set", demoFormSets, formSetsSource},
 	{layouts, "Groups", "jump through nested options", demoGroups, groupsSource},
 	{layouts, "Tabs", "move between pages in a row of tabs, search them, and apply them all", demoTabs, tabsSource},
 	{layouts, "LeftTabs", "show pages beside a column of tabs, in sections and favorites", demoLeftTabs, leftTabsSource},
 	{layouts, "Nested", "put sub-tabs and a column of tabs inside tabs", demoNested, nestedSource},
 	{layouts, "Lanes", "pick related options side by side, narrowing one another", func(ctx context.Context) (string, error) { return demoLanes(ctx, "") }, lanesSource},
 	{layouts, "LanesSubmit", "the same lanes, answered from a Submit row", func(ctx context.Context) (string, error) { return demoLanes(ctx, "Add profile") }, lanesSource},
+	{layouts, "LanesChecks", "a pick lane beside a check lane it narrows", demoLanesChecks, lanesChecksSource},
+	{layouts, "Ordered", "check presets and set the order they are tried in", demoOrdered, orderedSource},
 	{display, "Wait", "show work in progress", demoWait, waitSource},
 	{display, "Diff", "review changes", demoDiff, diffSource},
 	{display, "Styles", "see what each role looks like", demoStyles, stylesSource},

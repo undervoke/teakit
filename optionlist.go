@@ -18,20 +18,23 @@ type optionList struct {
 	cursor  int
 	blurred bool // the cursor is drawn like the other options
 	why     func(i int) string
-	bare    bool             // without numbers, as in a lane
 	picked  func(i int) bool // marks the picked option; nil for no marks
 }
 
 func (l optionList) items(width int) paneRows {
+	r := l.rows(width)
+	return paneRows{r.items, r.window}
+}
+
+func (l optionList) rows(width int) rows {
 	v := listView{
 		groupTree: optionsTree(l.options, l.input != nil),
 		cursor:    l.cursor, checked: l.checked, after: l.after,
 		before: func(i int) []string { return l.options[i].Before },
 	}
-	r := v.rows(width, func(i, _, width int) ([]string, int) {
+	return v.rows(width, func(i, _, width int) ([]string, int) {
 		return strings.Split(l.option(i, slices.Index(v.stops, i), len(v.stops), width), "\n"), 0
 	})
-	return paneRows{r.items, r.window}
 }
 
 // option draws option i at position pos among the options the cursor stops
@@ -39,8 +42,6 @@ func (l optionList) items(width int) paneRows {
 func (l optionList) option(i, pos, total, width int) string {
 	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(total)), pos+1)
 	switch {
-	case l.bare:
-		number = ""
 	case pos < 0:
 		number = spaces(len(strconv.Itoa(total)) + 2)
 	}

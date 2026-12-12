@@ -23,7 +23,7 @@ func (g *Group) Child(label string) *Group { return &Group{Label: label, parent:
 
 const groupIndent = "  "
 
-// Option is a numbered choice. Before draws separators before this option
+// Option is a numbered option. Before draws separators before this option
 // and any headers it introduces; an empty string draws a line.
 type Option struct {
 	Label  string
@@ -32,7 +32,7 @@ type Option struct {
 	// Note follows the label, in the Muted role.
 	Note string
 	// ReadOnly is why this option cannot be changed or picked anew. It can
-	// still be focused, and a select field can keep an existing choice.
+	// still be focused, and a select field can keep an existing pick.
 	ReadOnly string
 	// Excluded omits the option from display without shifting input indices,
 	// and cannot satisfy a prerequisite.
@@ -44,8 +44,8 @@ type Option struct {
 	// never picked or changed, and checking all leaves it as it is. A list of
 	// only such options takes no cursor, as an empty one.
 	Unfocusable bool
-	// Requires holds indices of earlier options that a checkbox needs checked,
-	// or that a ChoiceRow needs on.
+	// Requires holds indices of earlier options that a checkbox needs
+	// checked, or that a ToggleRow, an EditRow, or a KeyRow needs on.
 	Requires []int
 }
 

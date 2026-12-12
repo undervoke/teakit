@@ -234,7 +234,7 @@ func (l layout) draw() []string {
 		}
 		if v.find > 0 {
 			var box []string
-			for _, row := range v.shelf.find.lines(v.width - v.indent) {
+			for _, row := range v.shelf.find.lines(v.width-v.indent, v.shelf.find.open) {
 				box = append(box, spaces(v.indent)+row)
 			}
 			block = append(box, block...)
@@ -538,7 +538,7 @@ func (v level) sectionTally(k int, widest bool) tally {
 	var t tally
 	for i, tab := range v.tabs {
 		if v.section[i] == k {
-			t.add(count(tab.Page, widest))
+			t.add(tab.Page.tally(widest))
 		}
 	}
 	return t

@@ -57,7 +57,7 @@ func demoLanes(ctx context.Context, submit string) (string, error) {
 	l := &teakit.Lanes{
 		Title:      "Add a profile",
 		Submit:     submit,
-		Hint:       "←/→ lanes · enter pick → · space pick or undo · / search · esc back",
+		Hint:       "←/→ lanes · 1-9 or enter pick → · space pick or undo · / search · esc back",
 		SearchHint: "type to narrow · enter/↓ to the models · esc clear",
 	}
 	picked := func(lane int, labels []string) string {

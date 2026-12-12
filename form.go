@@ -12,9 +12,11 @@ import (
 )
 
 // Form is a screen of fields above a Submit row. A field is opened to answer
-// it and locked once its answer is accepted; submitting checks every answer
-// again. A form of one field keeps it open and has no Submit row. Use a form
-// as a Step's Screen; after the step, each field holds its answer.
+// it and locked once its answer is accepted, and enter then opens the next;
+// submitting checks every answer again. PgUp and PgDn go to the field before
+// or after, at its first item, stopping at the ends. A form of one field
+// keeps it open and has no Submit row. Use a form as a Step's Screen; after
+// the step, each field holds its answer.
 type Form struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -22,10 +24,7 @@ type Form struct {
 	Fields []FormField
 	// After draws separators at the end, after Submit if present.
 	After []string
-	// JumpDepth is the depth PgUp/PgDn jump between, counting unnamed groups;
-	// 0 means root groups.
-	JumpDepth int
-	Hint      string
+	Hint  string
 	// OpenHint replaces Hint while a field is open.
 	OpenHint string
 
@@ -42,25 +41,37 @@ type FormField struct {
 	Group  *Group
 	Before []string
 	// Shows reports whether the field is shown, and may read what the other
-	// fields hold, such as the Choice of a SelectField, which is set when it
+	// fields hold, such as the Pick of a SelectField, which is set when it
 	// is locked. A field it hides is skipped and left unchecked. Nil shows
 	// the field.
 	Shows func() bool
 }
 
-// Field is a field of a Form: an InputField or a SelectField.
+// Field is a field of a Form: an InputField, a SelectField, a CheckField,
+// or a ToggleField. A form reaches its fields only through these methods.
 type Field interface {
 	// start readies the field for a new showing.
 	start()
 	// opens reports whether msg opens the field, which then handles it.
 	opens(msg tea.Msg) bool
+	// types reports that printable keys go into the field's text, shut or
+	// open; elsewhere letters act as keys.
+	types() bool
 	// open gives the field the keys, and shut takes them away.
 	open()
 	shut()
+	// openFirst opens the field as PgUp and PgDn reach it: a select field
+	// where open puts it, another at its first item. It reports false for a
+	// field without items, which stays shut.
+	openFirst() bool
 	resize(width int)
-	// update handles a message while the field is open, and reports whether
-	// it also locks the answer.
-	update(msg tea.Msg) (bool, tea.Cmd)
+	// update handles a message while the field is open. answered locks the
+	// answer; outOpen and outLink go out of the form, which then passes on
+	// what opened and linked return.
+	update(msg tea.Msg) (outcome, tea.Cmd)
+	// editing reports that a row of the field takes every key, as a text
+	// row being edited does; the form then passes it every message.
+	editing() bool
 	// lock takes the answer unless it is rejected.
 	lock() bool
 	// undo puts back the answer the field had when it was opened.
@@ -71,6 +82,11 @@ type Field interface {
 	held() string
 	// draw returns the field's rows and which of them the cursor is on.
 	draw(width int, state fieldState) (rows []string, cursor int)
+	// reviewed, tally, opened, and linked are as a Page's.
+	reviewed(g *Group) []reviewPage
+	tally(widest bool) tally
+	opened() (Screen, func())
+	linked() Page
 }
 
 type fieldState int
@@ -87,7 +103,14 @@ func (f *Form) single() bool { return len(f.Fields) == 1 }
 // editing reports whether esc undoes the open field's change.
 func (f *Form) editing() bool { return f.open && !f.single() }
 
-func (f *Form) entering() bool { return f.open }
+func (f *Form) entering() bool {
+	return f.at < len(f.Fields) && (f.Fields[f.at].Field.types() || f.rowEditing())
+}
+
+// rowEditing reports that a row of the open field takes every key.
+func (f *Form) rowEditing() bool {
+	return f.open && f.Fields[f.at].Field.editing()
+}
 
 func (f *Form) land(last bool) {
 	if !f.single() {
@@ -111,9 +134,51 @@ func (f *Form) start() {
 		item.Field.start()
 		f.answers = append(f.answers, item.Field.held())
 	}
+	shareKeys(f.reviewed(nil))
 	if f.single() {
 		f.enter()
 	}
+}
+
+func (f *Form) hold(held bool) { f.outerSubmit = held }
+func (f *Form) accepted() bool { return f.submit() }
+func (f *Form) linked() Page {
+	if f.at < len(f.Fields) {
+		return f.Fields[f.at].Field.linked()
+	}
+	return nil
+}
+
+func (f *Form) opened() (Screen, func()) {
+	if f.at < len(f.Fields) {
+		return f.Fields[f.at].Field.opened()
+	}
+	return nil, nil
+}
+func (f *Form) narrow([]query) (int, bool) { return 0, true }
+
+func (f *Form) reviewed(g *Group) []reviewPage {
+	var pages []reviewPage
+	for _, item := range f.Fields {
+		pages = append(pages, item.Field.reviewed(g)...)
+	}
+	return pages
+}
+
+func (f *Form) tally(widest bool) tally {
+	var t tally
+	for _, item := range f.Fields {
+		t.add(item.Field.tally(widest))
+	}
+	return t
+}
+
+func (f *Form) held() string {
+	var parts []string
+	for _, item := range f.Fields {
+		parts = append(parts, item.Field.held())
+	}
+	return strings.Join(parts, "\x1f")
 }
 
 func (f *Form) resize(width int) {
@@ -160,6 +225,21 @@ func (f *Form) moveBy(delta int) {
 	f.move(order[min(max(pos+delta, 0), len(order)-1)])
 }
 
+// jump goes to the field dir from the cursor, without locking the one it
+// leaves, and opens it at its first item; the Submit row past the last.
+func (f *Form) jump(dir int) {
+	order := f.tree().order
+	pos := slices.Index(order, f.at)
+	to := order[min(max(pos+dir, 0), len(order)-1)]
+	if to == f.at {
+		return
+	}
+	f.move(to)
+	if f.at < len(f.Fields) && f.Fields[f.at].Field.openFirst() {
+		f.open = true
+	}
+}
+
 // atFirst reports whether the cursor is on the first row shown, or none
 // shows.
 func (f *Form) atFirst() bool {
@@ -168,9 +248,16 @@ func (f *Form) atFirst() bool {
 }
 
 func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+	if f.rowEditing() {
+		_, cmd := f.Fields[f.at].Field.update(msg)
+		return kept, cmd
+	}
+	if !f.entering() {
+		msg = letterKey(msg)
+	}
 	key := msg.String()
 	switch {
-	case key == "backspace" && e.level && !f.entering():
+	case key == "backspace" && e.level && !f.open:
 		return outEsc, nil
 	case key == "esc":
 		if !f.editing() {
@@ -183,20 +270,26 @@ func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 			return out, nil
 		}
 		return kept, nil
-	case (key == "pgup" || key == "pgdown") && !f.open:
-		// A field takes at least its title, its answer, and the row between.
-		f.move(f.tree().jump(f.at, groupDirection(key), f.JumpDepth, pageSize(room())/3))
+	case key == "pgup" || key == "pgdown":
+		f.jump(groupDirection(key))
 		return kept, nil
-	case (key == "pgup" || key == "pgdown") && f.at < len(f.Fields):
-		if s, ok := f.Fields[f.at].Field.(*SelectField); ok {
-			s.page = pageSize(room())
-		}
 	}
-	submitted, cmd := f.update(msg)
-	if submitted {
-		return answered, nil
+	return f.update(msg)
+}
+
+// letterKey turns k, j, h, and l into the arrows they stand for.
+func letterKey(msg tea.KeyPressMsg) tea.KeyPressMsg {
+	switch msg.String() {
+	case "k":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "j":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "h":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "l":
+		return tea.KeyPressMsg{Code: tea.KeyRight}
 	}
-	return kept, cmd
+	return msg
 }
 
 func (f *Form) edit(msg tea.Msg) tea.Cmd {
@@ -204,8 +297,9 @@ func (f *Form) edit(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// update handles a message and reports whether the form was submitted.
-func (f *Form) update(msg tea.Msg) (bool, tea.Cmd) {
+// update handles a message, and returns answered once the form is
+// submitted, or what an open field passes out.
+func (f *Form) update(msg tea.Msg) (outcome, tea.Cmd) {
 	key := ""
 	if m, ok := msg.(tea.KeyPressMsg); ok {
 		key = m.String()
@@ -214,7 +308,7 @@ func (f *Form) update(msg tea.Msg) (bool, tea.Cmd) {
 		return f.updateOpen(key, msg)
 	}
 	if len(f.tree().order) == 0 {
-		return false, nil
+		return kept, nil
 	}
 	switch key {
 	case "up", "shift+tab":
@@ -223,36 +317,51 @@ func (f *Form) update(msg tea.Msg) (bool, tea.Cmd) {
 		f.moveBy(1)
 	case "enter":
 		if f.at == len(f.Fields) {
-			return f.submit(), nil
+			if f.submit() {
+				return answered, nil
+			}
+			return kept, nil
 		}
 		f.enter()
 	default:
 		if f.at < len(f.Fields) && f.Fields[f.at].Field.opens(msg) {
 			f.enter()
+			// Space only opens a field, at its first item.
+			if key == "space" {
+				return kept, nil
+			}
 			return f.updateOpen(key, msg)
 		}
 	}
-	return false, nil
+	return kept, nil
 }
 
-func (f *Form) updateOpen(key string, msg tea.Msg) (bool, tea.Cmd) {
+func (f *Form) updateOpen(key string, msg tea.Msg) (outcome, tea.Cmd) {
 	field := f.Fields[f.at].Field
 	locks := key == "enter" || key == "tab"
 	var cmd tea.Cmd
 	switch {
 	case f.single() && (key == "tab" || key == "shift+tab"):
-		return false, nil
+		return kept, nil
 	case key == "shift+tab":
 		f.moveBy(-1)
 	case key == "esc":
 		field.undo()
 		f.move(f.at)
 	case !locks:
-		locks, cmd = field.update(msg)
+		var out outcome
+		out, cmd = field.update(msg)
+		if out == outOpen || out == outLink {
+			return out, cmd
+		}
+		locks = out == answered
 	}
 	if locks && field.lock() {
 		if f.single() {
-			return !f.outerSubmit, cmd
+			if f.outerSubmit {
+				return kept, cmd
+			}
+			return answered, cmd
 		}
 		last := f.at
 		f.moveBy(1)
@@ -260,7 +369,7 @@ func (f *Form) updateOpen(key string, msg tea.Msg) (bool, tea.Cmd) {
 			f.enter()
 		}
 	}
-	return false, cmd
+	return kept, cmd
 }
 
 // submit checks every answer again, since one can be rejected for what
@@ -392,7 +501,14 @@ func (f *InputField) open() {
 	f.text.Focus()
 }
 
-func (f *InputField) shut() { f.text.Blur() }
+func (f *InputField) types() bool                  { return true }
+func (f *InputField) shut()                        { f.text.Blur() }
+func (f *InputField) openFirst() bool              { return false }
+func (f *InputField) editing() bool                { return false }
+func (f *InputField) opened() (Screen, func())     { return nil, nil }
+func (f *InputField) linked() Page                 { return nil }
+func (f *InputField) reviewed(*Group) []reviewPage { return nil }
+func (f *InputField) tally(bool) tally             { return tally{} }
 
 func (f *InputField) undo() {
 	f.Value = f.before
@@ -405,13 +521,13 @@ func (f *InputField) resize(width int) {
 	f.fit()
 }
 
-func (f *InputField) update(msg tea.Msg) (bool, tea.Cmd) {
+func (f *InputField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	before := f.Value
 	cmd := f.edit(msg)
 	if f.Value != before {
 		f.remark()
 	}
-	return false, cmd
+	return kept, cmd
 }
 
 func (f *InputField) lock() bool { return f.check() }
@@ -449,7 +565,7 @@ func (f *InputField) answer() string {
 }
 
 // SelectField is a Form's field that takes one of its numbered options.
-// Choice is the index in Options, even when groups change their display
+// Pick is the index in Options, even when groups change their display
 // order.
 type SelectField struct {
 	Title   string
@@ -457,42 +573,58 @@ type SelectField struct {
 	Options []Option
 	// After draws separators after the last option.
 	After []string
-	// Choice is the option locked, or -1 for none yet, which the form does
+	// Pick is the option locked, or -1 for none yet, which the form does
 	// not submit.
-	Choice int
+	Pick int
 
 	at      int    // the option at the cursor while the field is open
 	digit   string // the first digit of a two-digit option number
-	page    int    // how many options PgUp and PgDn move past without groups
 	invalid string
 	refusal string
 }
 
 func (f *SelectField) start() { f.invalid, f.refusal = "", "" }
 func (f *SelectField) open() {
-	f.at, f.digit = max(f.Choice, 0), ""
+	f.at, f.digit = max(f.Pick, 0), ""
 	tree := optionsTree(f.Options, false)
-	if f.Choice < 0 && len(tree.stops) > 0 {
+	if f.Pick < 0 && len(tree.stops) > 0 {
 		f.at = tree.stops[0]
 	}
 	f.at = tree.visibleFocus(f.at)
 }
-func (f *SelectField) shut()      { f.refusal = "" }
-func (f *SelectField) undo()      {}
-func (f *SelectField) resize(int) {}
+func (f *SelectField) types() bool                  { return false }
+func (f *SelectField) shut()                        { f.refusal = "" }
+func (f *SelectField) undo()                        {}
+func (f *SelectField) resize(int)                   {}
+func (f *SelectField) reviewed(*Group) []reviewPage { return nil }
+func (f *SelectField) tally(bool) tally             { return tally{} }
+func (f *SelectField) editing() bool                { return false }
+func (f *SelectField) opened() (Screen, func())     { return nil, nil }
+func (f *SelectField) linked() Page                 { return nil }
+
+func (f *SelectField) openFirst() bool {
+	if len(optionsTree(f.Options, false).stops) == 0 {
+		return false
+	}
+	f.open()
+	return true
+}
 
 func (f *SelectField) opens(msg tea.Msg) bool {
 	m, ok := msg.(tea.KeyPressMsg)
 	return ok && len(m.String()) == 1 && m.String() >= "1" && m.String() <= "9"
 }
 
-func (f *SelectField) update(msg tea.Msg) (bool, tea.Cmd) {
+func (f *SelectField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
-		return false, nil
+		return kept, nil
 	}
 	f.refusal = ""
-	return optionsTree(f.Options, false).navigate(m.String(), &f.at, &f.digit, 1, f.page), nil
+	if optionsTree(f.Options, false).pick(m.String(), &f.at, &f.digit) {
+		return answered, nil
+	}
+	return kept, nil
 }
 
 func (f *SelectField) lock() bool {
@@ -502,19 +634,19 @@ func (f *SelectField) lock() bool {
 			f.refusal = "Choose one."
 			return false
 		}
-		if o.ReadOnly != "" && i != f.Choice {
+		if o.ReadOnly != "" && i != f.Pick {
 			f.refusal = o.ReadOnly
 			return false
 		}
 	}
-	f.Choice, f.invalid, f.refusal = f.at, "", ""
+	f.Pick, f.invalid, f.refusal = f.at, "", ""
 	return true
 }
 
-func (f *SelectField) held() string { return strconv.Itoa(f.Choice) }
+func (f *SelectField) held() string { return strconv.Itoa(f.Pick) }
 
 func (f *SelectField) accepted() bool {
-	if i := f.Choice; i < 0 || i < len(f.Options) && f.Options[i].Excluded {
+	if i := f.Pick; i < 0 || i < len(f.Options) && f.Options[i].Excluded {
 		f.invalid = "Choose one."
 		return false
 	}
@@ -538,7 +670,7 @@ func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
 		switch {
 		case i == at:
 			marker = "  ❯ "
-		case state != fieldOpen && i == f.Choice:
+		case state != fieldOpen && i == f.Pick:
 			marker = "  > "
 		}
 		o := f.Options[i]
@@ -549,7 +681,7 @@ func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
 		drawn := indented(marker+number, o.annotated(o.Label, ""), width)
 		if i != at && o.ReadOnly != "" {
 			drawn = Muted.Render(drawn)
-		} else if i == f.Choice {
+		} else if i == f.Pick {
 			drawn = Chosen.Render(drawn)
 		}
 		return strings.Split(drawn, "\n"), 0
@@ -563,4 +695,192 @@ func (f *SelectField) draw(width int, state fieldState) ([]string, int) {
 		return append(lines, drawUnder(Error, f.refusal, width)...), cursor
 	}
 	return append(lines, drawUnder(Error, f.invalid, width)...), cursor
+}
+
+// CheckField is a Form's field that checks any number of its numbered
+// options, as a MultiSelect does: space checks or unchecks the option at the
+// cursor, a checks every option, and n clears the direct checks. A number
+// moves to its option, and opens a shut field there.
+type CheckField struct {
+	Title   string
+	Help    string
+	Options []Option
+	// After draws separators after the last option.
+	After []string
+	// Checked has one entry per option in input order, set in place; a
+	// missing one is unchecked.
+	Checked []bool
+	// Origins and LockDependencies are as in MultiSelect.
+	Origins          []CheckOrigin
+	LockDependencies bool
+	// Accept, when set, checks the answer when the field is locked and on
+	// submission. Its error is shown under the options until the next key.
+	Accept func(checked []bool) error
+
+	listState
+	cursor  int
+	checked []bool        // Checked when the field was opened
+	origins []CheckOrigin // Origins then
+}
+
+func (f *CheckField) list() list {
+	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor,
+		checks: &checkList{checked: f.Checked, origins: &f.Origins, lock: f.LockDependencies, accept: f.Accept}}
+}
+
+func (f *CheckField) start() {
+	for len(f.Checked) < len(f.Options) {
+		f.Checked = append(f.Checked, false)
+	}
+	f.list().start()
+}
+
+func (f *CheckField) opens(msg tea.Msg) bool {
+	m, ok := msg.(tea.KeyPressMsg)
+	key := m.String()
+	return ok && (key == "space" || len(key) == 1 && key >= "1" && key <= "9")
+}
+
+func (f *CheckField) open() {
+	f.checked, f.origins = slices.Clone(f.Checked), slices.Clone(f.Origins)
+	f.cursor = f.list().tree().end(false, f.cursor)
+}
+
+func (f *CheckField) openFirst() bool {
+	f.open()
+	return len(f.list().tree().stops) > 0
+}
+
+func (f *CheckField) types() bool { return false }
+func (f *CheckField) shut()       { f.message = message{} }
+func (f *CheckField) resize(int)  {}
+
+func (f *CheckField) undo() {
+	copy(f.Checked, f.checked)
+	copy(f.Origins, f.origins)
+}
+
+func (f *CheckField) update(msg tea.Msg) (outcome, tea.Cmd) {
+	m, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return kept, nil
+	}
+	return kept, f.list().press(m, edges{}, func() int { return 1 }).cmd
+}
+
+func (f *CheckField) lock() bool                   { return f.list().accepted() }
+func (f *CheckField) accepted() bool               { return f.list().accepted() }
+func (f *CheckField) held() string                 { return fmt.Sprint(f.Checked) }
+func (f *CheckField) reviewed(*Group) []reviewPage { return nil }
+func (f *CheckField) tally(widest bool) tally      { return checkTally(f.Options, f.Checked, widest) }
+func (f *CheckField) editing() bool                { return false }
+func (f *CheckField) opened() (Screen, func())     { return nil, nil }
+func (f *CheckField) linked() Page                 { return nil }
+
+func (f *CheckField) draw(width int, state fieldState) ([]string, int) {
+	lines := drawField(f.Title, f.Help, width, state)
+	r := f.list().optionList(state == fieldOpen).rows(width - 2)
+	cursor := 0
+	if state == fieldOpen {
+		cursor = len(lines) + r.row
+	}
+	for _, line := range r.items {
+		lines = append(lines, "  "+line)
+	}
+	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
+}
+
+// ToggleField is a Form's field that is a Rows: space and e act on the row
+// at the cursor as in Rows, such as taking a toggle row's next value,
+// editing a text row, or opening an open row's screen. Use it where the user
+// can predict the values; a SelectField or a CheckField lists them. Enter
+// locks the field, never a Submit row of its own; while a row takes every
+// key, such as a text row being edited, enter and esc go to the row. Rows
+// that hold the same key are refused as in Rows.
+type ToggleField struct {
+	Title string
+	Help  string
+	Rows  []Row
+	// Picked has one value per row in input order, set in place, as in
+	// Rows.
+	Picked []string
+
+	c      Rows
+	picked []string // Picked when the field was opened
+}
+
+// Result returns the values in effect in input order, as Rows.Result does.
+func (f *ToggleField) Result() []string { return f.c.Result() }
+
+func (f *ToggleField) start() {
+	f.c = Rows{Rows: f.Rows, Picked: f.Picked}
+	f.c.start()
+	f.c.hold(true)
+	f.Picked = f.c.Picked
+}
+
+func (f *ToggleField) opens(msg tea.Msg) bool {
+	m, ok := msg.(tea.KeyPressMsg)
+	return ok && m.String() == "space"
+}
+
+func (f *ToggleField) open() {
+	f.picked = slices.Clone(f.Picked)
+	f.c.Cursor = f.c.tree().end(false, f.c.Cursor)
+}
+
+func (f *ToggleField) openFirst() bool {
+	f.open()
+	return len(f.c.tree().stops) > 0
+}
+
+func (f *ToggleField) types() bool      { return false }
+func (f *ToggleField) shut()            { f.c.message = message{} }
+func (f *ToggleField) resize(width int) { f.c.resize(width) }
+
+func (f *ToggleField) undo() {
+	copy(f.Picked, f.picked)
+	f.c.settle()
+}
+
+func (f *ToggleField) update(msg tea.Msg) (outcome, tea.Cmd) {
+	m, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return kept, f.c.edit(msg)
+	}
+	out, cmd := f.c.press(m, edges{}, func() int { return 1 })
+	if out == outOpen || out == outLink {
+		return out, cmd
+	}
+	return kept, cmd
+}
+
+func (f *ToggleField) editing() bool            { return f.c.entering() }
+func (f *ToggleField) opened() (Screen, func()) { return f.c.opened() }
+func (f *ToggleField) linked() Page             { return f.c.linked() }
+
+func (f *ToggleField) lock() bool              { return f.c.accepted() }
+func (f *ToggleField) accepted() bool          { return f.c.accepted() }
+func (f *ToggleField) held() string            { return f.c.held() }
+func (f *ToggleField) tally(widest bool) tally { return f.c.tally(widest) }
+
+func (f *ToggleField) reviewed(g *Group) []reviewPage {
+	return []reviewPage{{&Group{Label: f.Title, parent: g}, &f.c}}
+}
+
+func (f *ToggleField) draw(width int, state fieldState) ([]string, int) {
+	lines := drawField(f.Title, f.Help, width, state)
+	r := f.c.rows(width-2, state == fieldOpen)
+	cursor := 0
+	if state == fieldOpen {
+		cursor = len(lines) + r.row
+	}
+	for _, line := range r.items {
+		lines = append(lines, "  "+line)
+	}
+	// What a key row's typed entry holds so far.
+	if field := f.c.chrome().field; field != "" {
+		lines = append(lines, "  "+field)
+	}
+	return append(lines, drawUnder(f.c.message.role, f.c.message.text, width)...), cursor
 }

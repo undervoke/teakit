@@ -13,16 +13,22 @@ import (
 var tabsSource string
 
 func demoTabs(ctx context.Context) (string, error) {
-	general := &teakit.Choices{Rows: []teakit.ChoiceRow{
-		{Option: teakit.Option{Label: "Theme", Keywords: "dark mode colors"}, Values: []string{"system", "light", "dark"}, Current: "system"},
+	general := &teakit.Rows{Rows: []teakit.Row{
+		&teakit.ToggleRow{Option: teakit.Option{Label: "Theme", Keywords: "dark mode colors"}, Values: []string{"system", "light", "dark"}, Current: "system"},
 		setting("Font size", "14", "16", "12"),
 	}}
-	editor := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
+	editor := &teakit.Rows{Rows: []teakit.Row{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
 	extensions := &teakit.MultiSelect{
-		Options: []teakit.Option{{Label: "Spell check"}, {Label: "Git blame"}, {Label: "Vim keys"}},
-		Checked: []bool{true, false, false},
+		Options: []teakit.Option{
+			{Label: "Spell check"}, {Label: "Git blame"}, {Label: "Vim keys"},
+			{Label: "Emacs keys"}, {Label: "Bracket colors"}, {Label: "Indent guides"},
+		},
+		Checked: []bool{true, false, false, false, false, false},
+		// A page's own box narrows its rows; / in the page opens it.
+		Search:     "Search extensions",
+		SearchHint: "type to narrow · enter/↓ rows · ↑ tabs · esc clear",
 	}
-	pages := []*teakit.Choices{general, editor}
+	pages := []*teakit.Rows{general, editor}
 	t := &teakit.Tabs{
 		Title: "Workspace settings",
 		Tabs: []teakit.Tab{
@@ -49,7 +55,7 @@ func demoTabs(ctx context.Context) (string, error) {
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · ←/→ tab · esc/backspace tabs"
 	}
-	extensions.Hint = "↑/↓ move · space check · ←/→ tab · esc/backspace tabs"
+	extensions.Hint = "↑/↓ move · space check · / search · ←/→ tab · esc/backspace tabs"
 	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
 		return "", err
 	}

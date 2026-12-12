@@ -96,32 +96,25 @@ func shown(options []Option, hidden []bool) []Option {
 	return options
 }
 
-// reach counts the rows of page p that pass qs, without the search boxes
-// inside p, and reports whether p stays shown: a page that search does not
-// narrow, such as a form, always does.
-func reach(p Page, qs []query) (n int, stays bool) {
-	var options []Option
-	switch p := p.(type) {
-	case *Choices:
-		options = p.options()
-	case *MultiSelect:
-		options = p.Options
-	case container:
-		s := p.shelf()
-		for i, tab := range s.tabs {
-			m, ok := reach(tab.Page, s.below(qs, i))
-			n, stays = n+m, stays || ok
-		}
-		return n, stays
-	default:
-		return 0, true
-	}
+// reach counts the options that pass qs, and reports whether any does.
+func reach(options []Option, qs []query) (n int, stays bool) {
 	for _, o := range options {
 		if !o.Excluded && passes(o, qs) {
 			n++
 		}
 	}
 	return n, n > 0
+}
+
+// narrowPages counts the rows below that pass qs, without the search boxes of
+// s and of the containers inside it, and then hides what misses them.
+func (s shelf) narrowPages(qs []query) (n int, stays bool) {
+	for i, tab := range s.tabs {
+		m, ok := tab.Page.narrow(s.below(qs, i))
+		n, stays = n+m, stays || ok
+	}
+	s.filter(qs)
+	return n, stays
 }
 
 // filter hides what misses the search boxes: the rows of the pages below
@@ -136,18 +129,9 @@ func (s shelf) filter(outer []query) {
 	}
 	s.hidden, s.find.matches = make([]bool, len(s.tabs)), 0
 	for i, tab := range s.tabs {
-		below := s.below(qs, i)
-		n, stays := reach(tab.Page, below)
+		n, stays := tab.Page.narrow(s.below(qs, i))
 		s.find.matches += n
 		s.hidden[i] = len(qs) > 0 && !stays
-		switch p := tab.Page.(type) {
-		case *Choices:
-			p.hidden = hide(p.options(), below)
-		case *MultiSelect:
-			p.hidden = hide(p.Options, below)
-		case container:
-			p.shelf().filter(below)
-		}
 	}
 	if i := slices.Index(s.hidden, false); i >= 0 && s.skipped(*s.active) {
 		*s.active = i
@@ -272,18 +256,18 @@ func (b *searchBox) clear() {
 
 func (b *searchBox) edit(msg tea.Msg) tea.Cmd { return b.query.edit(msg) }
 
-// lines draws the box cells wide: the query, or the placeholder, and while
-// the box has the focus or a query, how many rows it lets through, where
-// that leaves room for the text.
-func (b *searchBox) lines(cells int) []string {
+// lines draws the box cells wide, heavy with focus: the query, or the
+// placeholder, and while the box has the focus or a query, how many rows it
+// lets through, where that leaves room for the text.
+func (b *searchBox) lines(cells int, focus bool) []string {
 	bx := lightBox
-	if b.open {
+	if focus {
 		bx = heavyBox
 	}
 	inner := cells - 4
 	text := inner - 3 // after the magnifier
 	count := ""
-	if b.open || b.query.Value != "" {
+	if focus || b.query.Value != "" {
 		count = fmt.Sprintf("%d matches", b.matches)
 		if b.matches == 1 {
 			count = "1 match"

@@ -13,10 +13,10 @@ import (
 var leftTabsSource string
 
 func demoLeftTabs(ctx context.Context) (string, error) {
-	editor := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Format on save", "off", "on"), setting("Word wrap", "off", "on")}}
-	terminal := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Login shell", "default", "bash", "zsh"), setting("Restore sessions", "on", "off")}}
-	sync := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Sync settings", "manual", "automatic")}}
-	pages := []*teakit.Choices{editor, terminal, sync}
+	editor := &teakit.Rows{Rows: []teakit.Row{setting("Format on save", "off", "on"), setting("Word wrap", "off", "on")}}
+	terminal := &teakit.Rows{Rows: []teakit.Row{setting("Login shell", "default", "bash", "zsh"), setting("Restore sessions", "on", "off")}}
+	sync := &teakit.Rows{Rows: []teakit.Row{setting("Sync settings", "manual", "automatic")}}
+	pages := []*teakit.Rows{editor, terminal, sync}
 	profiles := &teakit.LeftTabs{
 		Title:      "Profiles",
 		Favorites:  "Favorites",
@@ -32,8 +32,8 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 			{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync, Favorite: true, Description: "when settings sync between machines"}}},
 		},
 		// Confirm lists the rows that change beside the Save item.
-		Confirm: func() (teakit.Confirmation, error) {
-			return teakit.Confirmation{Title: "Save profiles?"}, nil
+		Confirm: func() teakit.Confirmation {
+			return teakit.Confirmation{Title: "Save profiles?"}
 		},
 	}
 	// The last tab of Services opens a search for a service and, once one is
@@ -53,7 +53,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 			if pick := lanes.Lanes[0].Pick; pick >= 0 {
 				name = lanes.Lanes[0].Options[pick].Label
 			}
-			page := &teakit.Choices{Rows: []teakit.ChoiceRow{setting(name+" sync", "off", "on")},
+			page := &teakit.Rows{Rows: []teakit.Row{setting(name+" sync", "off", "on")},
 				Hint: "↑/↓ move · space next · ←/esc/backspace column"}
 			pages = append(pages, page)
 			at := len(services.Tabs) - 1

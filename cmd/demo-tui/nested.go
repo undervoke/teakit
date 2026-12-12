@@ -12,16 +12,16 @@ import (
 var nestedSource string
 
 func demoNested(ctx context.Context) (string, error) {
-	sync := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Sync settings", "manual", "automatic")}}
-	general := &teakit.Choices{Rows: []teakit.ChoiceRow{
+	sync := &teakit.Rows{Rows: []teakit.Row{setting("Sync settings", "manual", "automatic")}}
+	general := &teakit.Rows{Rows: []teakit.Row{
 		setting("Theme", "system", "light", "dark"),
-		{Option: teakit.Option{Label: "Sync settings", Note: "in Profiles"}, Values: []string{"go to"}, Link: &teakit.ChoiceLink{Page: sync}},
+		&teakit.LinkRow{Option: teakit.Option{Label: "Sync settings", Note: "in Profiles"}, Value: "go to", Link: teakit.RowLink{Page: sync}},
 	}}
-	files := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
-	display := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Line numbers", "on", "off"), setting("Word wrap", "off", "on")}}
-	shell := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Login shell", "default", "bash", "zsh")}}
-	sessions := &teakit.Choices{Rows: []teakit.ChoiceRow{setting("Restore sessions", "on", "off")}}
-	pages := []*teakit.Choices{general, files, display, shell, sessions, sync}
+	files := &teakit.Rows{Rows: []teakit.Row{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
+	display := &teakit.Rows{Rows: []teakit.Row{setting("Line numbers", "on", "off"), setting("Word wrap", "off", "on")}}
+	shell := &teakit.Rows{Rows: []teakit.Row{setting("Login shell", "default", "bash", "zsh")}}
+	sessions := &teakit.Rows{Rows: []teakit.Row{setting("Restore sessions", "on", "off")}}
+	pages := []*teakit.Rows{general, files, display, shell, sessions, sync}
 	// Tabs inside tabs show as sub-tabs; a column of tabs inside tabs holds
 	// sub-tabs of its own.
 	t := &teakit.Tabs{
