@@ -33,17 +33,32 @@ var roleStyles = [...]lipgloss.Style{
 	Error:   lipgloss.NewStyle().Foreground(lipgloss.Red),
 }
 
+// roleCodes holds what each role writes around a text: the codes that turn
+// it on and off, and resume, which turns it on again where a part of the
+// text with a style of its own resets every style, the role's too. Lip Gloss
+// downsamples only as it writes to the terminal, so the codes are the same
+// in every terminal.
+var roleCodes = func() (codes [len(roleStyles)]struct {
+	on, off string
+	resume  *strings.Replacer
+}) {
+	for r, style := range roleStyles {
+		c := &codes[r]
+		c.on, c.off, _ = strings.Cut(style.Render("x"), "x")
+		c.resume = strings.NewReplacer("\x1b[m", "\x1b[m"+c.on, "\x1b[0m", "\x1b[0m"+c.on)
+	}
+	return codes
+}()
+
 // Render draws text in the role. A part of text that has a style already
 // keeps it over the role's, so a Warning in a title is yellow and bold.
 func (r Role) Render(text string) string {
-	on, off, _ := strings.Cut(roleStyles[r].Render("x"), "x")
-	// Where such a part ends, it resets every style, the role's too.
-	resume := strings.NewReplacer("\x1b[m", "\x1b[m"+on, "\x1b[0m", "\x1b[0m"+on)
+	c := roleCodes[r]
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		// Wrap reads the indent, so it stays plain.
 		if words := strings.TrimLeft(line, " "); words != "" {
-			lines[i] = line[:len(line)-len(words)] + on + resume.Replace(words) + off
+			lines[i] = line[:len(line)-len(words)] + c.on + c.resume.Replace(words) + c.off
 		}
 	}
 	return strings.Join(lines, "\n")
