@@ -96,9 +96,11 @@ func (d *Diff) scroll(key string, room int) {
 		top = 0
 	case "end", "G":
 		top = last
-	case "left":
+	}
+	switch groupDirection(key) {
+	case -1:
 		top = d.heads[max(file-1, 0)].from
-	case "right":
+	case 1:
 		if file+1 < len(d.heads) {
 			top = d.heads[file+1].from
 		}
