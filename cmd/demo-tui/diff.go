@@ -22,7 +22,7 @@ func demoDiff(ctx context.Context) (string, error) {
 			}
 			return nil
 		},
-		Hint: "space check · enter review · esc back",
+		Hint: "space/x check · enter review · esc back",
 	}
 	for _, e := range diffExamples {
 		pick.Options = append(pick.Options, teakit.Option{Label: e.name})

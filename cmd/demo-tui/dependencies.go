@@ -34,7 +34,7 @@ func demoDependencies(ctx context.Context) (string, error) {
 		Checked:          []bool{false, false, false, true},
 		Cursor:           2,
 		LockDependencies: mode.Cursor == 1,
-		Hint:             "space check · a all · n clear · enter continue · esc back",
+		Hint:             "space/x check · a all · n clear · enter continue · esc back",
 	}
 	if err := (&teakit.Step{Screen: q, Back: true}).Run(ctx); err != nil {
 		return "", err

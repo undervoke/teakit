@@ -33,7 +33,7 @@ func demoMultiSelect(ctx context.Context) (string, error) {
 		},
 		Search:     "Search repositories",
 		SearchHint: "type to narrow · enter/↓ to the repositories · esc clear",
-		Hint:       "↑/↓ move · space check · a all · n clear · / search · enter continue · esc back",
+		Hint:       "↑/↓ move · space/x check · a all · n clear · / search · enter continue · esc back",
 	}
 	if err := (&teakit.Step{Screen: m, Back: true}).Run(ctx); err != nil {
 		return "", err

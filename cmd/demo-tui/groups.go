@@ -32,7 +32,7 @@ func demoGroups(ctx context.Context) (string, error) {
 		After:   []string{"End of projects"},
 		Cursor:  1,
 		Checked: []bool{false, true, true, false, false, true, false, false},
-		Hint:    "↑/↓ move · ←/→ group · space check · enter continue · esc back",
+		Hint:    "↑/↓ move · ←/→ group · space/x check · enter continue · esc back",
 	}
 	if err := (&teakit.Step{Screen: q, Back: true}).Run(ctx); err != nil {
 		return "", err
