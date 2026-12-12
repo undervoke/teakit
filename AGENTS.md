@@ -15,6 +15,6 @@
 
 ## Structure
 
-- `Rows` and `Form` are separate item sets. `Rows` is a list of rows, each one control of its own type. `Form` is a sequence of sets, each one question with its items. In both, Up and Down move item by item, through a form's sets as through one list, and Left and Right move by unit: a subhead's group or a set.
-- A row shows on one line a value the user can predict; a set lists every value of a question whose answers the user has to see. The tool decides which of the two a screen uses.
-- Esc is the pair of Enter. Where Enter moves the focus on, to the next set, into a page, or to the next page of a flow, Esc moves it back the same way, and asks before leaving only where nowhere is further back. An Enter that changes a value has submitted it, so Esc leaves the value as it is. Ctrl+C leaves the flow from anywhere, for the home screen where there is one, asking first where something would be lost.
+- `Rows` (one control per row) and `Form` (one question per set) stay separate item sets.
+- A row suits a value the user can predict, a set answers the user must see; the tool picks.
+- Esc reverses Enter's move but never a submitted value; details in [Keys](README.md#keys).
