@@ -92,10 +92,8 @@ func (c *Rows) start() {
 	c.kept = make([][]string, len(c.Rows))
 	for i, r := range c.Rows {
 		r.start()
-		if r.spec().keeps != nil {
-			c.keep(i, r.spec().current)
-			c.keep(i, c.Picked[i])
-		}
+		c.keep(i, r.spec().current)
+		c.keep(i, c.Picked[i])
 	}
 	c.Cursor = c.tree().visibleFocus(c.Cursor)
 	c.settle()
@@ -508,9 +506,6 @@ func (c *Rows) react(row int) {
 func (c *Rows) opened() (Screen, func()) {
 	o := c.opening
 	c.opening = nil
-	if o == nil {
-		return nil, nil
-	}
 	return o.screen, func() {
 		before := slices.Clone(c.value)
 		if o.answered != nil {

@@ -35,7 +35,7 @@ func show(ctx context.Context, s screen, opts []tea.ProgramOption) error {
 // interrupted reports that ctx ended as if ctrl+c was pressed: AltScreen
 // caught it between screens, or its program ended before the flow did.
 func interrupted(ctx context.Context) bool {
-	return ctx.Err() != nil && errors.Is(context.Cause(ctx), ErrInterrupt)
+	return errors.Is(context.Cause(ctx), ErrInterrupt)
 }
 
 // inline runs one screen as its own program. The answered screen renders

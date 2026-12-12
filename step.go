@@ -175,9 +175,7 @@ func (m *StepModel) interrupted() error {
 
 func (m *StepModel) end(result error) tea.Cmd {
 	m.result, m.done = result, true
-	if m.away != nil {
-		stopScreen(m.away)
-	}
+	stopScreen(m.away)
 	stopScreen(m.s.Screen)
 	return nil
 }
@@ -269,13 +267,12 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 		return m.end(nil)
 	case outOpen:
 		if o, ok := p.(interface{ opened() (Screen, func()) }); ok {
-			if screen, reply := o.opened(); screen != nil {
-				m.away, m.reply = screen, reply
-				screen.start()
-				screen.resize(m.width)
-				if b, ok := screen.(interface{ begin() tea.Cmd }); ok {
-					return tea.Batch(cmd, b.begin())
-				}
+			screen, reply := o.opened()
+			m.away, m.reply = screen, reply
+			screen.start()
+			screen.resize(m.width)
+			if b, ok := screen.(interface{ begin() tea.Cmd }); ok {
+				return tea.Batch(cmd, b.begin())
 			}
 		}
 	case outEsc, outCancel:

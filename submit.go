@@ -123,7 +123,7 @@ func (s shelf) stopPreview() {
 func (s shelf) submitted() bool {
 	p := s.preview
 	switch {
-	case p == nil || !p.ready:
+	case !p.ready:
 		s.message = message{Warning, "Wait for the review to finish."}
 		return false
 	case p.err != nil:

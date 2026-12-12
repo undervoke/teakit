@@ -278,9 +278,6 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 // picked reports whether option j, or the Typed row past the options, is
 // the lane's pick.
 func (l list) picked(j int) bool {
-	if l.pick == nil {
-		return false
-	}
 	if j == len(l.options) {
 		return *l.pick < 0 && *l.text != "" && *l.text == l.typedText()
 	}

@@ -345,9 +345,6 @@ func (r *TextRow) press(msg tea.KeyPressMsg, at rowAt) tea.Cmd {
 }
 
 func (r *TextRow) edit(msg tea.Msg, _ rowAt) tea.Cmd {
-	if r.typing == nil {
-		return nil
-	}
 	return r.typing.edit(msg)
 }
 

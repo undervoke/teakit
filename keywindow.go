@@ -40,11 +40,7 @@ type windowLine struct {
 // windowUsable reports whether a window can open where the user is. One
 // opened over SSH would appear on the remote machine's display.
 func windowUsable() bool {
-	if runtime.GOOS != "darwin" || os.Getenv("SSH_CONNECTION")+os.Getenv("SSH_TTY") != "" {
-		return false
-	}
-	info, err := os.Stat(osascript)
-	return err == nil && info.Mode()&0o111 != 0
+	return runtime.GOOS == "darwin" && os.Getenv("SSH_CONNECTION")+os.Getenv("SSH_TTY") == ""
 }
 
 // openWindow opens a window titled title, whose buttons take the values off

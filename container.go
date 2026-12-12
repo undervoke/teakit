@@ -810,7 +810,8 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 	case outOpen:
 		if _, acts := p.(action); acts {
 			s.openTab()
-		} else if screen, reply := p.opened(); screen != nil {
+		} else {
+			screen, reply := p.opened()
 			s.away, s.fresh, s.reply = screen, true, reply
 		}
 		return kept, cmd
