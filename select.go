@@ -10,9 +10,9 @@ import (
 )
 
 // Select is a question with numbered options, one per line, that takes one of
-// them. / calls a search filter above the options, which narrows them to
-// those that hold every typed term in their label, note, Keywords, or
-// groups; esc releases it. Use it as a Step's Screen; Cursor is the index in
+// them. With Filter, / calls a search filter above the options, which
+// narrows them to those that hold every typed term in their label, note,
+// Keywords, or groups; esc releases it. Use it as a Step's Screen; Cursor is the index in
 // Options, even when groups change their display order.
 type Select struct {
 	Title string
@@ -32,6 +32,8 @@ type Select struct {
 	// cursor is on it.
 	Input     *Input
 	InputHint string
+	// Filter lets / call the search filter.
+	Filter bool
 
 	listState
 }
@@ -44,7 +46,7 @@ func Move(cursor, delta, n int) int {
 
 func (s *Select) list() list {
 	return list{listState: &s.listState, options: s.Options, after: s.After, cursor: &s.Cursor,
-		depth: s.JumpDepth, input: s.Input, one: true}
+		depth: s.JumpDepth, input: s.Input, one: true, filters: s.Filter}
 }
 
 func (s *Select) start()         { s.list().start() }

@@ -33,6 +33,7 @@ type list struct {
 	pick    *int   // a SelectField's pick; nil where enter answers with the cursor
 	text    *string
 	checks  *checkList // nil for a list that takes one pick
+	filters bool       // / calls the search filter
 }
 
 // checkList is what a list that checks its options holds.
@@ -184,6 +185,14 @@ func (l list) land(last bool) {
 	l.focusInput()
 }
 
+// filterAt returns the list's search filter; nil without one.
+func (l list) filterAt() *searchFilter {
+	if !l.filters {
+		return nil
+	}
+	return &l.filter
+}
+
 // callFilter puts the caret in the filter, keeping the cursor for esc to
 // put back.
 func (l list) callFilter() {
@@ -245,7 +254,7 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 			return listResult{cmd: l.input.edit(msg)}
 		}
 	}
-	if key == "/" {
+	if key == "/" && l.filters {
 		l.callFilter()
 		return listResult{}
 	}

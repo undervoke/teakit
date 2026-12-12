@@ -38,9 +38,10 @@ func demoAcrossChecks(ctx context.Context) (string, error) {
 	for i, e := range engines {
 		engineOptions[i] = teakit.Option{Label: e}
 	}
-	engine := &teakit.SelectField{Title: "Engine", Options: engineOptions, Pick: -1}
+	engine := &teakit.SelectField{Title: "Engine", Options: engineOptions, Pick: -1, Filter: true}
 	toolField := &teakit.CheckField{
-		Title: "Tools", Options: options,
+		Filter: true,
+		Title:  "Tools", Options: options,
 		// The engine narrows the tools, and unchecks those it lacks.
 		Offers: func(i int) bool {
 			p := engine.Pick

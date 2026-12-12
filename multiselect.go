@@ -8,7 +8,7 @@ import (
 
 // MultiSelect is a question with numbered options, one per line, that takes
 // any number of them. n is refused where it would uncheck a prerequisite of a
-// read-only checked row. / calls a search filter, as in a Select. Use it as
+// read-only checked row. With Filter, / calls a search filter, as in a Select. Use it as
 // a Step's Screen; after the step, Checked is the answer.
 type MultiSelect struct {
 	Title string
@@ -35,6 +35,8 @@ type MultiSelect struct {
 	Accept func(checked []bool) error
 	Cursor int
 	Hint   string
+	// Filter lets / call the search filter.
+	Filter bool
 
 	listState
 	hidden      []bool // the options a container's filter hides; nil for none
@@ -44,7 +46,7 @@ type MultiSelect struct {
 
 func (m *MultiSelect) list() list {
 	return list{listState: &m.listState, options: m.Options, after: m.After, cursor: &m.Cursor,
-		depth: m.JumpDepth, hidden: m.hidden,
+		depth: m.JumpDepth, hidden: m.hidden, filters: m.Filter,
 		checks: &checkList{checked: m.Checked, origins: &m.Origins, lock: m.LockDependencies, accept: m.Accept}}
 }
 
@@ -58,7 +60,7 @@ func (m *MultiSelect) edit(msg tea.Msg) tea.Cmd     { return m.list().edit(msg) 
 func (m *MultiSelect) entering() bool               { return m.list().entering() }
 func (m *MultiSelect) loses() bool                  { return false }
 func (m *MultiSelect) land(last bool)               { m.list().land(last) }
-func (m *MultiSelect) filterAt() *searchFilter      { return &m.filter }
+func (m *MultiSelect) filterAt() *searchFilter      { return m.list().filterAt() }
 func (m *MultiSelect) items(w int, f bool) paneRows { return m.list().items(w, f) }
 
 func (m *MultiSelect) hold(held bool)               { m.outerSubmit, m.contained = held, true }

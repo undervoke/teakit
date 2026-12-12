@@ -13,8 +13,8 @@ import (
 // Picked holds what was picked and Result the values in effect. A changed
 // value is shown in the Warning role. A list that holds a TextRow or an
 // OpenRow, with no container's Submit item around it, ends with a Submit
-// row. / calls a search filter that narrows the rows, the Submit row
-// staying; esc releases it.
+// row. With Filter, / calls a search filter that narrows the rows, the
+// Submit row staying; esc releases it.
 type Rows struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -56,6 +56,8 @@ type Rows struct {
 	MenuHint string
 	// TextHint replaces Hint while a TextRow is edited.
 	TextHint string
+	// Filter lets / call the search filter.
+	Filter bool
 
 	kept        [][]string // what a row moves through besides its values
 	value       []string   // the values in effect
@@ -99,9 +101,14 @@ func (c *Rows) start() {
 	c.react(-1)
 }
 
-func (c *Rows) resize(int)                  {}
-func (c *Rows) entering() bool              { return c.editor() >= 0 || c.filter.caret }
-func (c *Rows) filterAt() *searchFilter     { return &c.filter }
+func (c *Rows) resize(int)     {}
+func (c *Rows) entering() bool { return c.editor() >= 0 || c.filter.caret }
+func (c *Rows) filterAt() *searchFilter {
+	if !c.Filter {
+		return nil
+	}
+	return &c.filter
+}
 func (c *Rows) land(last bool)              { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Rows) loses() bool                 { return c.changes() > 0 }
 func (c *Rows) options() []Option           { return optionsOf(c.Rows) }
@@ -308,7 +315,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	case key == "esc" && c.filter.on():
 		c.filter.release()
 		return kept, nil
-	case key == "/":
+	case key == "/" && c.Filter:
 		c.from = c.Cursor
 		c.filter.call()
 		return kept, nil

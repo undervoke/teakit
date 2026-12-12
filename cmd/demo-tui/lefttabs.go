@@ -18,6 +18,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	sync := &teakit.Rows{Rows: []teakit.Row{setting("Sync settings", "manual", "automatic")}}
 	pages := []*teakit.Rows{editor, terminal, sync}
 	profiles := &teakit.LeftTabs{
+		Filter:    true,
 		Title:     "Profiles",
 		Favorites: "Favorites",
 		Submit:    "Save",

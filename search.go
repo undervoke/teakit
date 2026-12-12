@@ -200,10 +200,18 @@ func (s shelf) focusLevel(path []shelf) int {
 }
 
 // callFilter puts the caret in the filter of the nearest container around
-// the focus, keeping where the focus was for esc to put back.
-func (s shelf) callFilter() {
+// the focus that has one, keeping where the focus was for esc to put back,
+// and reports whether one did.
+func (s shelf) callFilter() bool {
 	path := s.path()
-	level := path[s.focusLevel(path)]
+	k := s.focusLevel(path)
+	for k >= 0 && !path[k].filters {
+		k--
+	}
+	if k < 0 {
+		return false
+	}
+	level := path[k]
 	below := level.path()
 	level.filter.from = make([]spot, len(below))
 	for k, in := range below {
@@ -211,6 +219,7 @@ func (s shelf) callFilter() {
 	}
 	level.bar = false
 	level.filter.call()
+	return true
 }
 
 // releaseFilter releases the innermost filter on around the focus, and

@@ -20,7 +20,7 @@ import (
 // last to the Submit row; on the Submit row it checks every answer again and
 // submits. Esc goes back to the field before, on the item its cursor was on,
 // and from the first field out of the form. / calls the search filter of a
-// field that lists options or rows, which narrows them; enter in the field
+// field that has one, which narrows its options or rows; enter in the field
 // releases it, whether the field takes the answer or not, and esc releases
 // it before going back. A form of one field has no Submit row, and enter
 // answers there as the same control does alone. Use a form as a Step's
@@ -671,8 +671,11 @@ type SelectField struct {
 	// pick it no longer offers is undone. The search filter only narrows what
 	// is shown, and undoes nothing. Nil offers every option.
 	Offers func(i int) bool
+	// Filter lets / call the search filter.
+	Filter bool
 	// Typed, when set, notes a last row that holds the filter's text while it
-	// has any, for a value the options do not offer. Picking it sets Text.
+	// has any, for a value the options do not offer, and lets / call the
+	// filter without Filter. Picking it sets Text.
 	Typed string
 	// Pick is the option picked, or -1 for none yet, which the form does not
 	// submit unless Text holds a typed value.
@@ -689,7 +692,7 @@ type SelectField struct {
 // or enter picks, and / calls its filter.
 func (f *SelectField) list() list {
 	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.at,
-		typed: f.Typed, one: true, pick: &f.Pick, text: &f.Text}
+		typed: f.Typed, one: true, pick: &f.Pick, text: &f.Text, filters: f.Filter || f.Typed != ""}
 }
 
 func (f *SelectField) start() {
@@ -721,7 +724,7 @@ func (f *SelectField) resize(int)                   {}
 func (f *SelectField) reviewed(*Group) []reviewPage { return nil }
 func (f *SelectField) tally(bool) tally             { return tally{} }
 func (f *SelectField) editing() bool                { return f.filter.caret }
-func (f *SelectField) filterAt() *searchFilter      { return &f.filter }
+func (f *SelectField) filterAt() *searchFilter      { return f.list().filterAt() }
 func (f *SelectField) opened() (Screen, func())     { return nil, nil }
 func (f *SelectField) linked() Page                 { return nil }
 
@@ -890,13 +893,15 @@ type CheckField struct {
 	// removes, and an OrderField rearranges them. Opening appends checked
 	// options it lacks in input order.
 	Order []int
+	// Filter lets / call the search filter.
+	Filter bool
 
 	listState
 	cursor int
 }
 
 func (f *CheckField) list() list {
-	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor,
+	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor, filters: f.Filter,
 		checks: &checkList{checked: f.Checked, origins: &f.Origins, order: &f.Order, lock: f.LockDependencies, accept: f.Accept}}
 }
 
@@ -934,7 +939,7 @@ func (f *CheckField) settle() bool {
 	return undone
 }
 
-func (f *CheckField) filterAt() *searchFilter { return &f.filter }
+func (f *CheckField) filterAt() *searchFilter { return f.list().filterAt() }
 func (f *CheckField) blur()                   { f.message = message{} }
 func (f *CheckField) resize(int)              {}
 
@@ -1088,6 +1093,8 @@ type ToggleField struct {
 	// Picked has one value per row in input order, set in place, as in
 	// Rows.
 	Picked []string
+	// Filter lets / call the search filter.
+	Filter bool
 
 	c Rows
 }
@@ -1096,7 +1103,7 @@ type ToggleField struct {
 func (f *ToggleField) Result() []string { return f.c.Result() }
 
 func (f *ToggleField) start() {
-	f.c = Rows{Rows: f.Rows, Picked: f.Picked}
+	f.c = Rows{Rows: f.Rows, Picked: f.Picked, Filter: f.Filter}
 	f.c.start()
 	f.c.hold(true)
 	f.Picked = f.c.Picked
@@ -1141,7 +1148,7 @@ func (f *ToggleField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 }
 
 func (f *ToggleField) editing() bool            { return f.c.entering() }
-func (f *ToggleField) filterAt() *searchFilter  { return &f.c.filter }
+func (f *ToggleField) filterAt() *searchFilter  { return f.c.filterAt() }
 func (f *ToggleField) opened() (Screen, func()) { return f.c.opened() }
 func (f *ToggleField) linked() Page             { return f.c.linked() }
 

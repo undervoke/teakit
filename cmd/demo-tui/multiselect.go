@@ -17,7 +17,8 @@ func demoMultiSelect(ctx context.Context) (string, error) {
 	example := &teakit.Group{Label: "example"}
 	tools := &teakit.Group{Label: "tools"}
 	m := &teakit.MultiSelect{
-		Title: "Which repositories?",
+		Filter: true,
+		Title:  "Which repositories?",
 		Options: []teakit.Option{
 			{Label: "example/web", Group: example}, {Label: "example/api", Group: example},
 			{Label: "example/docs", Group: example}, {Label: "example/site", Group: example},

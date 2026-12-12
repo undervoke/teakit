@@ -17,7 +17,8 @@ func demoSelectSearch(ctx context.Context) (string, error) {
 	asia := &teakit.Group{Label: "Asia"}
 	america := &teakit.Group{Label: "America"}
 	s := &teakit.Select{
-		Title: "Which time zone?",
+		Filter: true,
+		Title:  "Which time zone?",
 		Options: []teakit.Option{
 			{Label: "London", Group: europe, Keywords: "gmt uk"},
 			{Label: "Berlin", Group: europe, Keywords: "cet germany"},

@@ -49,16 +49,16 @@ type Section struct {
 // left and right. One submission covers every page: Submit, or without it a
 // page that answers, submits them all once every page passes its checks and
 // Accept; the first refused gets the focus. Prerequisites stay within a page.
-// / on the tabs, or in a page with no search filter of its own, calls the
-// tabs' filter above them, which narrows the rows of the Rows and
-// MultiSelect pages below to those that hold every typed term in their
-// label, note, Keywords, or groups, or in the labels of the tabs and
-// sections between, and hides the tabs left with no rows. Rows it hides keep
-// their values and still count for prerequisites, key clashes, the
-// confirmation, and submission. Esc releases the innermost filter on around
-// the focus first. Use it as a Step's Screen, or as the page of another container's tab, where
-// it shows as sub-tabs. Frames give way to rows of tabs on a terminal too
-// small for them.
+// With Filter, / on the tabs, or in a page with no search filter of its own,
+// calls the tabs' filter above them, which narrows the rows of the Rows and
+// MultiSelect pages below to those that hold every typed term in their label,
+// note, Keywords, or groups, or in the labels of the tabs and sections
+// between, and hides the tabs left with no rows. Rows it hides keep their
+// values and still count for prerequisites, key clashes, the confirmation,
+// and submission. Esc releases the innermost filter on around the focus
+// first. Use it as a Step's Screen, or as the page of another container's
+// tab, where it shows as sub-tabs. Frames give way to rows of tabs on a
+// terminal too small for them.
 type Tabs struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -90,6 +90,8 @@ type Tabs struct {
 	Active int
 	// Hint is shown while the tabs have the focus, and in a page without one.
 	Hint string
+	// Filter lets / call the tabs' search filter.
+	Filter bool
 
 	deck
 }
@@ -127,6 +129,8 @@ type LeftTabs struct {
 	// Hint is shown while the column has the focus, and in a page without
 	// one.
 	Hint string
+	// Filter lets / call the column's search filter, as in Tabs.
+	Filter bool
 
 	deck
 }
@@ -161,6 +165,7 @@ type shelf struct {
 	star    func(i int) // turns tab i's Favorite over
 	left    bool
 	frame   bool
+	filters bool // / calls its search filter
 	submit  string
 	confirm func() Confirmation
 	accept  func() error
@@ -182,13 +187,13 @@ func (t *Tabs) shelf() shelf {
 		actions = []SubmitAction{{Label: "Submit"}, {Label: "Cancel", Cancel: true}}
 	}
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: actionPages(t.Tabs),
-		submit: t.Submit, confirm: t.Confirm, examine: t.Review, accept: t.Accept, actions: actions, chosen: &t.Chosen,
+		filters: t.Filter, submit: t.Submit, confirm: t.Confirm, examine: t.Review, accept: t.Accept, actions: actions, chosen: &t.Chosen,
 		active: &t.Active, again: t.shelf}
 }
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
-		submit: l.Submit, confirm: l.Confirm, examine: l.Review, accept: l.Accept, active: &l.Active,
+		filters: l.Filter, submit: l.Submit, confirm: l.Confirm, examine: l.Review, accept: l.Accept, active: &l.Active,
 		starred: l.Favorites, again: l.shelf}
 	var at [][2]int
 	for k, section := range l.Sections {
@@ -759,8 +764,7 @@ func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, 
 				at = p.filterAt()
 			}
 			switch {
-			case key == "/" && at == nil:
-				s.callFilter()
+			case key == "/" && at == nil && s.callFilter():
 				return kept, nil
 			case key == "esc" && (at == nil || !at.on()) && s.releaseFilter():
 				return kept, nil

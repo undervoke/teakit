@@ -19,6 +19,7 @@ func demoTabs(ctx context.Context) (string, error) {
 	}}
 	editor := &teakit.Rows{Rows: []teakit.Row{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}
 	extensions := &teakit.MultiSelect{
+		Filter: true,
 		Options: []teakit.Option{
 			{Label: "Spell check"}, {Label: "Git blame"}, {Label: "Vim keys"},
 			{Label: "Emacs keys"}, {Label: "Bracket colors"}, {Label: "Indent guides"},
@@ -27,7 +28,8 @@ func demoTabs(ctx context.Context) (string, error) {
 	}
 	pages := []*teakit.Rows{general, editor}
 	t := &teakit.Tabs{
-		Title: "Workspace settings",
+		Filter: true,
+		Title:  "Workspace settings",
 		Tabs: []teakit.Tab{
 			{Label: "General", Page: general},
 			{Label: "Editor", Page: editor},

@@ -17,7 +17,8 @@ func demoOrdered(ctx context.Context) (string, error) {
 	claude := &teakit.Group{Label: "Claude Code"}
 	pi := &teakit.Group{Label: "Pi"}
 	presets := &teakit.CheckField{
-		Title: "Presets",
+		Filter: true,
+		Title:  "Presets",
 		Options: []teakit.Option{
 			{Label: "fast", Note: "claude · sonnet · low", Group: claude},
 			{Label: "deep", Note: "claude · opus · high", Group: claude},
