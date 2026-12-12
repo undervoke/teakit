@@ -56,7 +56,6 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | In a row list or a toggle field | Space | Take the row's next value, or do what e does on a row that has no values to move through |
 | In a row list or a toggle field | e | Edit a row that has an edit function, enter a key for a key row, edit a text row in place, or show the screen of a row that opens one; on another row, the same as Space |
 | In a row list or a toggle field | Enter | On a row that e edits or opens, do what e does, and the answer waits. On another row, answer: a row list submits unless a submit item in view does, and a toggle field takes its answer |
-| In a multi-select with a submit item in view | Enter | Check or uncheck the option at the cursor, as Space does |
 | In a form | Up/Down, k/j | Move through the items of every set as through one list, then the Submit row |
 | In a form | Left/Right, h/l | Go to the first item of the group or the set before or after, stopping at the ends |
 | In a form | Enter | Do what the set does with it. Once a set takes its answer, by Enter or a number, go on to the first item of the next set, and from the last set to the Submit row |

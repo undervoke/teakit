@@ -40,7 +40,7 @@ type MultiSelect struct {
 
 	listState
 	hidden      []bool // the options a container's filter hides; nil for none
-	outerSubmit bool   // a container's Submit item submits it; enter does what space does
+	outerSubmit bool   // a container's Submit item submits it, not enter
 	contained   bool   // a container checks it on submission, so enter does not
 }
 
@@ -93,7 +93,11 @@ func checkTally(options []Option, checked []bool, widest bool) tally {
 
 func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	l := m.list()
-	if !l.filter.caret && (msg.String() == "enter" && m.outerSubmit || msg.String() == "x") {
+	switch {
+	case l.filter.caret:
+	case msg.String() == "enter" && m.outerSubmit:
+		return kept, nil
+	case msg.String() == "x":
 		msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
 	r := l.press(msg, e, room)
