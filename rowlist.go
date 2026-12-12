@@ -326,7 +326,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 			delta = -1
 		}
 		c.Cursor = order[Move(slices.Index(order, c.Cursor), delta, len(order))]
-	case "pgup", "pgdown":
+	case "left", "h", "right", "l":
 		c.Cursor = t.jump(c.Cursor, groupDirection(key), 1, pageSize(room()))
 	case "space", "e":
 		if c.Cursor < len(c.Rows) {

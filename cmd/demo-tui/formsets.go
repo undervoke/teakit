@@ -50,10 +50,9 @@ func demoFormSets(ctx context.Context) (string, error) {
 		},
 	}
 	f := &teakit.Form{
-		Title:    "Access rules",
-		Fields:   []teakit.FormField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}},
-		Hint:     "↑/↓ move · enter or space open · pgup/pgdn set · enter submit · esc back",
-		OpenHint: "↑/↓ move · space change or check · enter next set · pgup/pgdn set · esc undo",
+		Title:  "Access rules",
+		Fields: []teakit.FormField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}},
+		Hint:   "↑/↓ move · space change or check · enter edit, change, check, or submit · ←/→ or tab set · esc back",
 	}
 	if err := (&teakit.Step{Screen: f, Back: true}).Run(ctx); err != nil {
 		return "", err

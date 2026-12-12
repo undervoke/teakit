@@ -158,8 +158,8 @@ func (t groupTree) pick(key string, cursor *int, typed *string) bool {
 	return numbered
 }
 
-// navigate moves the cursor for a key, as pick does, or jumps for PgUp and
-// PgDn, where page is how many items a page holds.
+// navigate moves the cursor for a key, as pick does, or jumps for left and
+// right, where page is how many items a page holds.
 func (t groupTree) navigate(key string, cursor *int, typed *string, depth, page int) bool {
 	if dir := groupDirection(key); dir != 0 {
 		*typed = ""
@@ -169,7 +169,19 @@ func (t groupTree) navigate(key string, cursor *int, typed *string, depth, page 
 	return t.pick(key, cursor, typed)
 }
 
+// groupDirection is the way left and right, and h and l, move by group.
 func groupDirection(key string) int {
+	switch key {
+	case "left", "h":
+		return -1
+	case "right", "l":
+		return 1
+	}
+	return 0
+}
+
+// pageDirection is the way PgUp and PgDn move.
+func pageDirection(key string) int {
 	switch key {
 	case "pgup":
 		return -1
@@ -182,9 +194,22 @@ func groupDirection(key string) int {
 // jump returns the first item of the group before or after item's at depth.
 // Without such a group, it moves page items instead, stopping at the ends.
 func (t groupTree) jump(item, dir, depth, page int) int {
+	if to, ok := t.group(item, dir, depth); ok {
+		return to
+	}
 	pos := slices.Index(t.stops, item)
 	if pos < 0 {
 		return item
+	}
+	return t.stops[min(max(pos+dir*max(page, 1), 0), len(t.stops)-1)]
+}
+
+// group returns the first item of the group before or after item's at
+// depth, and false when there is no such group.
+func (t groupTree) group(item, dir, depth int) (int, bool) {
+	pos := slices.Index(t.stops, item)
+	if pos < 0 {
+		return item, false
 	}
 	depth = max(depth, 1)
 	ref := func(pos int) *Group {
@@ -200,10 +225,10 @@ func (t groupTree) jump(item, dir, depth, page int) int {
 			for i > 0 && ref(i-1) == g {
 				i--
 			}
-			return t.stops[i]
+			return t.stops[i], true
 		}
 	}
-	return t.stops[min(max(pos+dir*max(page, 1), 0), len(t.stops)-1)]
+	return item, false
 }
 
 // pageSize is how many one-row items a page of room rows moves past, keeping

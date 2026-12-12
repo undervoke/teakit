@@ -30,7 +30,7 @@ func demoNested(ctx context.Context) (string, error) {
 			{Label: "General", Page: general},
 			{Label: "Editor", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Files", Page: files}, {Label: "Display", Page: display}}}},
 			{Label: "Profiles", Page: &teakit.LeftTabs{
-				Hint: "↑/↓ tab · space show/hide · →/enter in · esc hide/back",
+				Hint: "↑/↓ tab · space show/hide · enter in · esc hide/back",
 				Sections: []teakit.Section{
 					{Label: "Desktop tools", Tabs: []teakit.Tab{
 						{Label: "Terminal", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Shell", Page: shell}, {Label: "Sessions", Page: sessions}}}},
@@ -42,10 +42,10 @@ func demoNested(ctx context.Context) (string, error) {
 		Hint:   "←/→ tab · ↓ in · esc back",
 	}
 	for _, page := range pages {
-		page.Hint = "↑/↓ move · space next · ←/→ tab · esc/backspace tabs"
+		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
-	general.Hint = "↑/↓ move · space next or go to · ←/→ tab · esc/backspace tabs"
-	sync.Hint = "↑/↓ move · space next · ←/esc/backspace column"
+	general.Hint = "↑/↓ move · space next or go to · [/] tab · esc/backspace tabs"
+	sync.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
 	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
 		return "", err
 	}

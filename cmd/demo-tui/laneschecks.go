@@ -31,7 +31,7 @@ func demoLanesChecks(ctx context.Context) (string, error) {
 	}
 	l := &teakit.Lanes{
 		Title:      "Add an agent",
-		Hint:       "←/→ lanes · 1-9 pick · enter pick → · space check · a all · n clear · esc back",
+		Hint:       "home/end or tab lanes · 1-9 pick · enter pick → · space check · a all · n clear · esc back",
 		SearchHint: "type to narrow · enter/↓ to the tools · esc clear",
 	}
 	options := make([]teakit.Option, len(tools))

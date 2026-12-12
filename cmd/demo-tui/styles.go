@@ -22,7 +22,7 @@ func demoStyles(ctx context.Context) (string, error) {
 		{"Header", teakit.Header, "Which repositories?", "a screen's title"},
 		{"Subhead", teakit.Subhead, "Personal account", "a heading among options, a field's title"},
 		{"Focus", teakit.Focus, "❯ 2. example/api", "the option at the cursor"},
-		{"Chosen", teakit.Chosen, "> 2. xcode", "the answer locked in a field"},
+		{"Chosen", teakit.Chosen, "> 2. xcode", "the answer a field holds"},
 		{"Muted", teakit.Muted, "enter choose · esc back", "hints and help"},
 		{"Success", teakit.Success, "GitHub App verified", "what worked"},
 		{"Warning", teakit.Warning, "Discard changes?", "what to check first"},

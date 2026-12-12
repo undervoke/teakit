@@ -27,7 +27,7 @@ func demoOrdered(ctx context.Context) (string, error) {
 		Body: func(width int) string {
 			return teakit.Wrap("The first source is the primary; the others are tried in order when it fails.", width)
 		},
-		Hint:       "←/→ lanes · space check · shift+↑/↓ reorder · d remove · enter continue · esc back",
+		Hint:       "home/end or tab lanes · space check · shift+↑/↓ reorder · d remove · enter continue · esc back",
 		SearchHint: "type to narrow · enter/↓ to the presets · esc clear",
 	}
 	l.Lanes = []teakit.Lane{

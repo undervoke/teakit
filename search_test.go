@@ -29,7 +29,7 @@ func TestSearchKeepsHiddenChangesInConfirmation(t *testing.T) {
 		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	m.Update(tea.KeyPressMsg{Code: ']', Text: "]"})
 	if tabs.shelf().page() != nil {
 		t.Fatal("not at the submit tab")
 	}

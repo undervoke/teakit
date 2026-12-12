@@ -26,7 +26,7 @@ type list struct {
 	after   []string
 	cursor  *int
 	search  string // the search box's placeholder; empty for none
-	depth   int    // the depth PgUp/PgDn jump between
+	depth   int    // the depth left and right jump between
 	hidden  []bool // the options a container's search hides; nil for none
 	input   *Input // a Select's input, in the last option's place
 	typed   string // the note of a lane's Typed row; empty for none

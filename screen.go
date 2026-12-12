@@ -70,8 +70,7 @@ type edges struct {
 	level bool // backspace returns to the containing tabs
 	up    bool // up on the first item goes to the tabs above
 	down  bool // down on the last item goes to the outermost tabs
-	left  bool // left goes to the column of tabs on the left
-	tabs  bool // left and right switch to the tab before or after
+	left  bool // left on the top item goes to the column of tabs on the left
 }
 
 type outcome int
@@ -83,35 +82,31 @@ const (
 	outUp
 	outDown
 	outLeft
-	outPrev   // the tab before
-	outNext   // the tab after
 	outCancel // leave, as from the Cancel of a submit tab
 	outLink   // open the page of the link at the cursor
 	outOpen   // show a screen in place of the whole view: an action tab's, or the one Page.opened returns
 )
 
-// paneEdge is where keys leave a pane with no fields to move between or undo.
+// paneEdge is where keys leave a pane.
 func paneEdge(key string, e edges) outcome {
 	switch {
 	case key == "esc" || key == "backspace" && e.level:
 		return outEsc
-	case (key == "left" || key == "h") && e.left:
-		return outLeft
-	case (key == "left" || key == "h") && e.tabs:
-		return outPrev
-	case (key == "right" || key == "l") && e.tabs:
-		return outNext
 	}
 	return kept
 }
 
-// listEdge is where up and down leave a list with the cursor at pos of n.
+// listEdge is where up, down, and left leave a list with the cursor at pos
+// of n. Left leaves only from the top, where moving by group has nowhere
+// further to go.
 func listEdge(key string, e edges, pos, n int) outcome {
 	switch {
 	case (key == "up" || key == "k") && e.up && pos <= 0:
 		return outUp
 	case (key == "down" || key == "j") && e.down && pos >= n-1:
 		return outDown
+	case (key == "left" || key == "h") && e.left && pos <= 0:
+		return outLeft
 	}
 	return kept
 }

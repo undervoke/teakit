@@ -66,13 +66,12 @@ func demoForm(ctx context.Context) (string, error) {
 		Fields: []teakit.FormField{
 			{Field: name},
 			{Field: image},
-			// Simulators shows once the image with them is locked.
+			// Simulators shows once the image with them is picked.
 			{Field: simulators, Shows: func() bool { return image.Pick == 2 }},
 			{Field: disk},
 			{Field: fallback},
 		},
-		Hint:     "↑/↓ move · enter open or submit · pgup/pgdn field · esc back",
-		OpenHint: "enter lock · pgup/pgdn field · esc undo",
+		Hint: "↑/↓ move · enter pick or submit · ←/→ or tab field · esc back",
 	}
 	if err := (&teakit.Step{Screen: f, Back: true}).Run(ctx); err != nil {
 		return "", err

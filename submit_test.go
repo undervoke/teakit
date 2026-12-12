@@ -55,9 +55,8 @@ func run(cmd tea.Cmd) []tea.Msg {
 }
 
 // TestSubmitItemChecksForms catches a container submission that skips the
-// checks of a Form page whose field was left without locking, so that a
-// refused answer goes out, such as text a tool then reads as 0. Delete it
-// with Form.
+// checks of a Form page whose text was never entered, so that a refused
+// answer goes out, such as text a tool then reads as 0. Delete it with Form.
 func TestSubmitItemChecksForms(t *testing.T) {
 	field := &InputField{Input: Input{Value: "x", Accept: func(text string) error {
 		if text == "x" {

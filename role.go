@@ -14,7 +14,7 @@ const (
 	Header  Role = iota // a screen's title, or that of the field at the cursor
 	Subhead             // a heading among options, or a field's title
 	Focus               // the option at the cursor
-	Chosen              // the answer locked in a field
+	Chosen              // the answer a field holds
 	Muted               // hints and help
 	Success             // what worked
 	Warning             // what to check first

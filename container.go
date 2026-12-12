@@ -44,9 +44,11 @@ type Section struct {
 
 // Tabs shows one page at a time in a frame below a row of tabs, each labeled
 // with what its pages count: the values changed, or the options checked and
-// in all. One submission covers every page: Submit, or without it a page that
-// answers, submits them all once every page passes its checks and Accept;
-// the first refused gets the focus. Prerequisites stay within a page.
+// in all. [ and ], or Home and End, switch to the tab before or after from
+// anywhere inside it, and on its tabs so do left and right, and tab and
+// shift+tab. One submission covers every page: Submit, or without it a page
+// that answers, submits them all once every page passes its checks and
+// Accept; the first refused gets the focus. Prerequisites stay within a page.
 // Use it as a Step's Screen, or as the page of another container's tab, where
 // it shows as sub-tabs. Frames give way to rows of tabs on a terminal too
 // small for them.
@@ -95,9 +97,13 @@ type Tabs struct {
 }
 
 // LeftTabs shows its tabs in a column of sections, and the active page in a
-// panel right of it, hidden at first. Otherwise it is like Tabs, whose page it
-// can be. The column gives way to a row of tabs on a terminal too small for
-// it.
+// panel right of it, hidden at first. Left and right on the column go to the
+// first tab of the section before or after, the favorites and the Submit
+// item counting as sections, and enter goes into the page; left on a page's
+// top item comes back. { and }, or PgUp and PgDn, switch to the tab before
+// or after from anywhere inside it; [ and ] switch the nearest Tabs around
+// it, not its own tabs. Otherwise it is like Tabs, whose page it can be.
+// The column gives way to a row of tabs on a terminal too small for it.
 type LeftTabs struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -437,6 +443,38 @@ func (s shelf) order() []int {
 
 func (s shelf) favorite(i int) bool { return s.starred != "" && s.tabs[i].Favorite }
 
+// sectionOf returns the section entry i shows under in a column: -1 for the
+// favorites, and len(heads) for the submit entry.
+func (s shelf) sectionOf(i int) int {
+	switch {
+	case i >= len(s.tabs):
+		return len(s.heads)
+	case s.favorite(i):
+		return -1
+	}
+	return s.section[i]
+}
+
+// jumpSection moves to the first entry shown of the section before or
+// after the active entry's, stopping at the ends.
+func (s shelf) jumpSection(dir int) {
+	shown := s.shownEntries()
+	pos := slices.Index(shown, *s.active)
+	if pos < 0 {
+		return
+	}
+	current := s.sectionOf(*s.active)
+	for i := pos + dir; i >= 0 && i < len(shown); i += dir {
+		if to := s.sectionOf(shown[i]); to != current {
+			for i > 0 && s.sectionOf(shown[i-1]) == to {
+				i--
+			}
+			*s.active = shown[i]
+			return
+		}
+	}
+}
+
 // toggleFavorite moves the active tab under the favorites subhead, or back.
 // The focus stays where it was, on the entry shown after it; on the one
 // before when none follows, or when a favorite is followed by none.
@@ -714,6 +752,9 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 		if key == "/" && !s.entering() && !s.pageSeeks() && s.openFind() {
 			return kept, nil
 		}
+		if !s.entering() && s.switchContainer(containerKey(msg)) {
+			return kept, nil
+		}
 	}
 	if s.find.open {
 		return s.pressFind(msg, root)
@@ -725,7 +766,7 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 	if p == nil {
 		return s.pressSubmit(key, root, room)
 	}
-	in := edges{level: true, up: !s.left, down: !s.left, left: s.left, tabs: !s.left}
+	in := edges{level: true, up: !s.left, down: !s.left, left: s.left}
 	var out outcome
 	var cmd tea.Cmd
 	if c, ok := p.(container); ok {
@@ -743,12 +784,6 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 	case outDown:
 		p.land(false)
 		return s.toTop(root), cmd
-	case outPrev:
-		s.turn(-1)
-		return kept, cmd
-	case outNext:
-		s.turn(1)
-		return kept, cmd
 	case answered:
 		if c, ok := p.(container); ok && c.shelf().submit != "" {
 			return answered, cmd
@@ -848,10 +883,8 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 	shown := s.shownEntries()
 	if s.left {
 		switch key {
-		case "left", "h":
-			if !root {
-				return outEsc, nil
-			}
+		case "left", "h", "right", "l":
+			s.jumpSection(groupDirection(key))
 		case "up", "k":
 			switch {
 			case *s.active == shown[0] && s.search != "":
@@ -876,7 +909,7 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 				break
 			}
 			fallthrough
-		case "right", "l", "enter":
+		case "enter":
 			switch {
 			case s.page() == nil:
 				return s.finish(root), nil
@@ -895,9 +928,9 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 		return kept, nil
 	}
 	switch key {
-	case "left", "h":
+	case "left", "h", "shift+tab":
 		*s.active = s.shift(-1)
-	case "right", "l":
+	case "right", "l", "tab":
 		*s.active = s.shift(1)
 	case "down", "j", "space", "enter":
 		s.goIn()
@@ -916,6 +949,137 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 		}
 	}
 	return kept, nil
+}
+
+// containerKey names msg as the containers read it, with shift+[ and
+// shift+] as { and } however the terminal reports them.
+func containerKey(msg tea.KeyPressMsg) string {
+	switch msg.Keystroke() {
+	case "shift+[":
+		return "{"
+	case "shift+]":
+		return "}"
+	}
+	return msg.String()
+}
+
+// switchContainer carries out a key that switches a container's tab, and
+// reports whether key is one: [ and ], or Home and End, on the nearest Tabs;
+// { and }, or PgUp and PgDn, on the nearest LeftTabs. A page that scrolls
+// long content keeps Home, End, PgUp, and PgDn while it has the focus, and
+// the actions of a submit tab keep PgUp and PgDn to scroll its changes.
+func (s shelf) switchContainer(key string) bool {
+	switch key {
+	case "home", "end":
+		if s.pageScrolls() {
+			return false
+		}
+		fallthrough
+	case "[", "]":
+		s.switchTab(key == "[" || key == "home")
+	case "pgup", "pgdown":
+		if s.pageScrolls() || s.atActions() {
+			return false
+		}
+		fallthrough
+	case "{", "}":
+		s.switchColumn(key == "{" || key == "pgup")
+	default:
+		return false
+	}
+	return true
+}
+
+// focusedPage returns the page that has the focus, or nil when the focus
+// is on tabs or on a submit entry.
+func (s shelf) focusedPage() Page {
+	path := s.path()
+	for _, level := range path {
+		if level.bar {
+			return nil
+		}
+	}
+	return path[len(path)-1].page()
+}
+
+// pageScrolls reports whether the focus is in a page that scrolls long
+// content.
+func (s shelf) pageScrolls() bool {
+	p, ok := s.focusedPage().(interface{ scrolls() bool })
+	return ok && p.scrolls()
+}
+
+// atActions reports whether the focus is on the actions of a submit tab.
+func (s shelf) atActions() bool {
+	path := s.path()
+	for _, level := range path {
+		if level.bar {
+			return false
+		}
+	}
+	last := path[len(path)-1]
+	return !last.left && last.page() == nil
+}
+
+// switchTab switches the nearest Tabs to the focus to the tab before or
+// after: the innermost on the path whose tabs or pages hold it. On the tabs
+// the focus stays there; inside, it goes into the new tab's page. A column
+// is passed over.
+func (s shelf) switchTab(back bool) {
+	dir := 1
+	if back {
+		dir = -1
+	}
+	var near shelf
+	found := false
+	for _, level := range s.path() {
+		if !level.left {
+			near, found = level, true
+		}
+		if level.bar {
+			break
+		}
+	}
+	switch {
+	case !found:
+	case near.bar:
+		*near.active = near.shift(dir)
+	default:
+		near.turn(dir)
+	}
+}
+
+// switchColumn switches the nearest LeftTabs to the focus to the tab before
+// or after, as switchTab does a Tabs: on the column the focus stays there;
+// inside, it goes into the new tab's page, or onto the column where the
+// entry has none. A Tabs is passed over.
+func (s shelf) switchColumn(back bool) {
+	dir := 1
+	if back {
+		dir = -1
+	}
+	var near shelf
+	found := false
+	for _, level := range s.path() {
+		if level.left {
+			near, found = level, true
+		}
+		if level.bar {
+			break
+		}
+	}
+	if !found {
+		return
+	}
+	*near.active = near.shift(dir)
+	if near.bar {
+		return
+	}
+	if _, acts := near.page().(action); acts || near.page() == nil {
+		near.bar = true
+		return
+	}
+	near.goIn()
 }
 
 // turn shows the page of the tab dir from the active one, with the focus in it.
@@ -963,14 +1127,10 @@ func (s shelf) pressSubmit(key string, root bool, room func() int) (outcome, tea
 	switch key {
 	case "pgup", "pgdown":
 		if p := s.preview; p != nil {
-			p.top = max(p.top+groupDirection(key)*pageSize(room()), 0)
+			p.top = max(p.top+pageDirection(key)*pageSize(room()), 0)
 		}
 	case "esc", "backspace":
 		s.bar = true
-	case "left", "h":
-		s.turn(-1)
-	case "right", "l":
-		s.turn(1)
 	case "up", "k":
 		if s.pick == 0 {
 			s.bar = true

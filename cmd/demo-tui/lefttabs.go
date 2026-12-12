@@ -23,7 +23,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 		Submit:     "Save",
 		Search:     "Search profiles…",
 		SearchHint: "type to narrow · enter rows · ↓ column · esc clear",
-		Hint:       "↑/↓ tab · space show/hide · →/enter in · f favorite · / search · esc hide/back",
+		Hint:       "↑/↓ tab · space show/hide · enter in · f favorite · / search · esc hide/back",
 		Sections: []teakit.Section{
 			{Label: "Desktop tools", Tabs: []teakit.Tab{
 				{Label: "Editor", Page: editor, Description: "formatting and wrapping in the editor"},
@@ -54,13 +54,13 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 				name = lanes.Lanes[0].Options[pick].Label
 			}
 			page := &teakit.Rows{Rows: []teakit.Row{setting(name+" sync", "off", "on")},
-				Hint: "↑/↓ move · space next · ←/esc/backspace column"}
+				Hint: "↑/↓ move · space next · ← at top or esc/backspace column"}
 			pages = append(pages, page)
 			at := len(services.Tabs) - 1
 			services.Tabs = slices.Insert(services.Tabs, at, teakit.Tab{Label: name, Page: page, Description: "sync for " + name})
 		}})
 	for _, page := range pages {
-		page.Hint = "↑/↓ move · space next · ←/esc/backspace column"
+		page.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
 	}
 	if err := (&teakit.Step{Screen: profiles, Back: true}).Run(ctx); err != nil {
 		return "", err

@@ -17,7 +17,7 @@ type MultiSelect struct {
 	Options []Option
 	// After draws separators after the last option.
 	After []string
-	// JumpDepth is the depth PgUp/PgDn jump between, counting unnamed groups;
+	// JumpDepth is the depth left and right jump between, counting unnamed groups;
 	// 0 means root groups.
 	JumpDepth int
 	// Checked has one entry per option in input order, set in place. Opening

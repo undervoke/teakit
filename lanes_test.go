@@ -19,7 +19,7 @@ func TestLanesUndoPickNoLongerOffered(t *testing.T) {
 			Shows: func(i int) bool { return l.Lanes[0].Pick != 0 || i == 1 }},
 	}
 	m := NewStepModel(&Step{Screen: l})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})  // to Variant
+	m.Update(tea.KeyPressMsg{Code: tea.KeyHome})  // to Variant
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}) // max, then on to Model
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}) // small, which lacks max
 	if m.Done() || l.Lanes[1].Pick != -1 {
@@ -60,13 +60,13 @@ func TestLanesOrderFollowsChecks(t *testing.T) {
 		{Title: "Pool", Kind: CheckLane, Options: []Option{{Label: "base"}, {Label: "plugin", Requires: []int{0}}}},
 	}}
 	m := NewStepModel(&Step{Screen: l})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}) // plugin, with base
 	if got := l.Lanes[1].Order; !slices.Equal(got, []int{0, 1}) {
 		t.Fatalf("order after checking plugin = %v", got)
 	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyHome})
 	m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"}) // base, and plugin with it
 	if got := l.Lanes[1].Order; len(got) != 0 || slices.Contains(l.Lanes[1].Checked, true) {
 		t.Fatalf("order = %v, checked = %v after removing base", got, l.Lanes[1].Checked)

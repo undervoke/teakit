@@ -53,9 +53,9 @@ func demoTabs(ctx context.Context) (string, error) {
 		Hint: "←/→ tab · ↓ in · ↑ search · / search · esc back",
 	}
 	for _, page := range pages {
-		page.Hint = "↑/↓ move · space next · ←/→ tab · esc/backspace tabs"
+		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
-	extensions.Hint = "↑/↓ move · space check · / search · ←/→ tab · esc/backspace tabs"
+	extensions.Hint = "↑/↓ move · space check · / search · [/] tab · esc/backspace tabs"
 	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
 		return "", err
 	}

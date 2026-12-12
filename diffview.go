@@ -47,6 +47,10 @@ func (d *Diff) land(last bool) {
 	}
 }
 
+// scrolls reports that the diff scrolls long content, so that Home, End,
+// PgUp, and PgDn are its own while it has the focus.
+func (d *Diff) scrolls() bool { return true }
+
 func (d *Diff) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
 	if out := paneEdge(key, e); out != kept {
@@ -54,6 +58,11 @@ func (d *Diff) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	}
 	if (key == "up" || key == "k") && e.up && d.at(room()) <= 0 {
 		return outUp, nil
+	}
+	// A file is the diff's unit, so left leaves only from the top of the
+	// first.
+	if (key == "left" || key == "h") && e.left && d.at(room()) <= 0 {
+		return outLeft, nil
 	}
 	// An enter held on the screen before must not go on from a diff unseen.
 	if key == "enter" && !msg.IsRepeat && !d.outerSubmit {

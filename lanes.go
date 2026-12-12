@@ -19,6 +19,10 @@ import (
 // pick lane after picking the option at the cursor. A pick lane is satisfied
 // by a pick, or when it offers nothing it can pick; a check lane when its
 // Accept passes. The first lane that is not gets the focus, with why.
+//
+// Home and End, or Tab and Shift+Tab, move to the lane before or after,
+// around the ends, from a lane's search box too; left and right move by
+// group in a lane's list.
 type Lanes struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -323,10 +327,10 @@ func (l *Lanes) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 	}
 	key := msg.String()
 	switch key {
-	case "right", "tab":
+	case "end", "tab":
 		l.move(1)
 		return kept, nil
-	case "left", "shift+tab":
+	case "home", "shift+tab":
 		l.move(-1)
 		return kept, nil
 	}
