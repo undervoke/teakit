@@ -57,12 +57,11 @@ type rowSpec struct {
 type actionKind int
 
 const (
-	actNone   actionKind = iota
-	actNext              // take the next value the prerequisites allow
-	actAsk               // take what ask returns for the value in effect
-	actEnter             // the row takes the keys, from enter on
-	actFollow            // move the focus to the row link names
-	actOpen              // show open's screen in place of the view; answered runs on its answer
+	actNext   actionKind = iota // take the next value the prerequisites allow
+	actAsk                      // take what ask returns for the value in effect
+	actEnter                    // the row takes the keys, from enter on
+	actFollow                   // move the focus to the row link names
+	actOpen                     // show open's screen in place of the view; answered runs on its answer
 )
 
 // rowAction is what a key does on a row, for Rows to carry out.

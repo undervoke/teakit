@@ -335,7 +335,7 @@ func (f *Form) jump(dir int) {
 	}
 }
 
-func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+func (f *Form) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	if f.at < len(f.Fields) && f.Fields[f.at].Field.editing() {
 		_, cmd := f.Fields[f.at].Field.update(msg, false)
 		return kept, cmd

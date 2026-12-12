@@ -27,7 +27,6 @@ func (d *Diff) start() { d.top, d.past, d.outerSubmit = 0, false, false }
 func (d *Diff) resize(width int) { d.rows, d.heads = diffRows(d.Files, width) }
 
 func (d *Diff) edit(tea.Msg) tea.Cmd { return nil }
-func (d *Diff) typing() bool         { return false }
 func (d *Diff) entering() bool       { return false }
 func (d *Diff) loses() bool          { return false }
 

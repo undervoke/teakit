@@ -61,7 +61,6 @@ type Rows struct {
 	value       []string   // the values in effect
 	missing     [][]int    // the prerequisites that are off
 	withdrawn   []bool     // one of them was on when the screen opened
-	width       int
 	message     message
 	noWindow    bool      // a window did not open, so keys are typed
 	keys        *keyBoard // the lists whose rows compete for keys; nil for this one alone
@@ -100,7 +99,7 @@ func (c *Rows) start() {
 	c.react(-1)
 }
 
-func (c *Rows) resize(width int)            { c.width = width }
+func (c *Rows) resize(int)                  {}
 func (c *Rows) entering() bool              { return c.editor() >= 0 || c.filter.caret }
 func (c *Rows) filterAt() *searchFilter     { return &c.filter }
 func (c *Rows) land(last bool)              { c.Cursor = c.tree().end(last, c.Cursor) }
@@ -402,10 +401,7 @@ func (c *Rows) change(key string) (outcome, tea.Cmd) {
 	i := c.Cursor
 	r := c.Rows[i]
 	a := r.act(key)
-	switch a.kind {
-	case actNone:
-		return kept, nil
-	case actFollow:
+	if a.kind == actFollow {
 		return c.follow(a.link), nil
 	}
 	if err := checkOrder(c.options()); err != nil {

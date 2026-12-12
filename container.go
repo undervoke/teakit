@@ -264,7 +264,7 @@ func (t *Tabs) loses() bool                      { return t.shelf().loses() }
 func (t *Tabs) land(last bool)                   { t.shelf().land(last) }
 func (t *Tabs) filterAt() *searchFilter          { return nil }
 func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return t.shelf().pressRoot(msg, e, room)
+	return t.shelf().pressRoot(msg, room)
 }
 func (t *Tabs) begin() tea.Cmd { return t.shelf().refresh() }
 func (t *Tabs) stop()          { t.shelf().stop() }
@@ -288,7 +288,7 @@ func (l *LeftTabs) loses() bool                      { return l.shelf().loses() 
 func (l *LeftTabs) land(last bool)                   { l.shelf().land(last) }
 func (l *LeftTabs) filterAt() *searchFilter          { return nil }
 func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return l.shelf().pressRoot(msg, e, room)
+	return l.shelf().pressRoot(msg, room)
 }
 func (l *LeftTabs) begin() tea.Cmd { return l.shelf().refresh() }
 func (l *LeftTabs) stop()          { l.shelf().stop() }
@@ -306,11 +306,11 @@ func (l *LeftTabs) held() string                   { return l.shelf().held() }
 // which narrows the rows below after each key and edit, and keeps the
 // preview of the submit entry current. A container inside another is
 // reached through its shelf, never through these.
-func (s shelf) pressRoot(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+func (s shelf) pressRoot(msg tea.KeyPressMsg, room func() int) (outcome, tea.Cmd) {
 	if at, ok := s.acting(); ok {
 		return s.pressAction(at, msg, room)
 	}
-	out, cmd := s.press(msg, e, room, true)
+	out, cmd := s.press(msg, room, true)
 	s.refilter(nil)
 	return out, tea.Batch(cmd, s.refresh(), s.startAction())
 }
@@ -739,7 +739,7 @@ func (s shelf) land(last bool) {
 	}
 }
 
-func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (outcome, tea.Cmd) {
+func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, tea.Cmd) {
 	key := msg.String()
 	s.choose(-1)
 	if root {
@@ -783,7 +783,7 @@ func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, root bool) (
 	var out outcome
 	var cmd tea.Cmd
 	if c, ok := p.(container); ok {
-		out, cmd = c.shelf().press(msg, in, room, false)
+		out, cmd = c.shelf().press(msg, room, false)
 	} else {
 		out, cmd = p.press(msg, in, room)
 	}
