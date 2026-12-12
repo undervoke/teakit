@@ -195,9 +195,9 @@ func defaultKey(text string) []string {
 	return []string{k.Value}
 }
 
-// EditRow is a ToggleRow whose e takes a new value from Edit. Space moves
-// through Values, the texts the row started from, and those taken. Off and
-// WhileOff are as in ToggleRow.
+// EditRow is a ToggleRow whose enter and e take a new value from Edit. Space
+// moves through Values, the texts the row started from, and those taken. Off
+// and WhileOff are as in ToggleRow.
 type EditRow struct {
 	Option
 	Values   []string
@@ -205,9 +205,9 @@ type EditRow struct {
 	Off      []string
 	WhileOff string
 	Cells    []string
-	// Edit takes a new value on e, from the value in effect, or reports
-	// false to leave it. It runs while the screen is up, so it must not use
-	// the terminal.
+	// Edit takes a new value on enter or e, from the value in effect, or
+	// reports false to leave it. It runs while the screen is up, so it must not
+	// use the terminal.
 	Edit func(value string) (string, bool)
 	// Format shows a value; nil shows it as it is, and an empty one as none.
 	Format      func(value string) string
@@ -221,7 +221,7 @@ func (r *EditRow) option() *Option { return &r.Option }
 
 func (r *EditRow) spec() rowSpec {
 	return rowSpec{values: r.Values, current: first(r.Current, r.Values), off: r.Off, whileOff: r.WhileOff, gated: true,
-		cells: r.Cells, detail: r.Detail, errs: r.ValueErrors, headed: true, keeps: func(string) bool { return true }}
+		cells: r.Cells, detail: r.Detail, errs: r.ValueErrors, headed: true, enter: true, keeps: func(string) bool { return true }}
 }
 
 func (r *EditRow) show(v string) string {

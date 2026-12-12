@@ -71,7 +71,7 @@ A row list (`Rows`) shows values that already exist, such as settings, each on o
   Submit
 ```
 
-A form (`Form`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter takes the item at the cursor where the set takes one and goes on to the next set, then the Submit row, and Esc comes back the same way:
+A form (`Form`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the form goes on to the next set, then the Submit row, and Esc comes back the same way:
 
 ```
   Name

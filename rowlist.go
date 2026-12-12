@@ -11,10 +11,12 @@ import (
 // Rows is a list of rows, each a control of its own kind, with the values in
 // a column beside the labels. Use it as a Step's Screen; after the step,
 // Picked holds what was picked and Result the values in effect. A changed
-// value is shown in the Warning role. A list that holds a TextRow or an
-// OpenRow, with no container's Submit item around it, ends with a Submit
-// row. With Filter, / calls a search filter that narrows the rows, the
-// Submit row staying; esc releases it.
+// value is shown in the Warning role. A TextRow, an OpenRow, an EditRow, or
+// a KeyRow takes enter ahead of the list, as e; on another row, enter
+// submits the list, unless a container's Submit item submits it. A list that
+// holds a row that takes enter, with no container's Submit item around it,
+// ends with a Submit row. With Filter, / calls a search filter that narrows
+// the rows, the Submit row staying; esc releases it.
 type Rows struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -73,7 +75,7 @@ type Rows struct {
 	filter      searchFilter
 	from        int      // the cursor when / called the filter
 	keyTitle    string   // the window's title in place of the row's label
-	outerSubmit bool     // a container's Submit item submits it; enter does what e does
+	outerSubmit bool     // a container's Submit item submits it, not enter
 	linkTo      *Rows    // the list a followed link names
 	opening     *opening // the screen an OpenRow asks to show
 }
@@ -158,6 +160,12 @@ func (c *Rows) submitRow() bool {
 	return !c.outerSubmit && slices.ContainsFunc(c.Rows, func(r Row) bool {
 		return !r.option().Excluded && r.spec().enter
 	})
+}
+
+// takesEnter reports that the row at the cursor takes enter ahead of the
+// list, whose submission then waits.
+func (c *Rows) takesEnter() bool {
+	return c.Cursor < len(c.Rows) && c.Rows[c.Cursor].spec().enter
 }
 
 // editor returns the row that takes every key, or -1 for none.
@@ -340,10 +348,10 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	}
 	if key == "enter" {
 		switch {
-		case c.Cursor == len(c.Rows) && len(order) > 0:
-			return c.submit(), nil
-		case c.submitRow() || c.outerSubmit:
+		case c.takesEnter():
 			key = "e"
+		case c.outerSubmit:
+			return kept, nil
 		default:
 			return c.submit(), nil
 		}

@@ -15,13 +15,13 @@ import (
 )
 
 // KeyRow is a row that holds a key combination, written as ParseKey writes
-// it. e enters another: on macOS in a window, which receives what a terminal
-// cannot, and otherwise, or on Tab there, typed below the list. Its Values
-// that are Off stand for no key, those it could hold as its keys, such as
-// ctrl+b, hold them, and the others stand for DefaultKey; space moves through
-// them and the keys taken. Off and WhileOff are as in ToggleRow. Two rows that
-// hold the same key are marked, and refused on submission, unless both stand
-// at one of their Values.
+// it. Enter and e enter another: on macOS in a window, which receives what a
+// terminal cannot, and otherwise, or on Tab there, typed below the list. Its
+// Values that are Off stand for no key, those it could hold as its keys,
+// such as ctrl+b, hold them, and the others stand for DefaultKey; space
+// moves through them and the keys taken. Off and WhileOff are as in
+// ToggleRow. Two rows that hold the same key are marked, and refused on
+// submission, unless both stand at one of their Values.
 type KeyRow struct {
 	Option
 	Values   []string
@@ -83,7 +83,7 @@ func (r *KeyRow) spec() rowSpec {
 	// by ", ".
 	key := ansi.StringWidth(FormatKey("fn+ctrl+option+shift+cmd+space"))
 	return rowSpec{values: r.Values, current: first(r.Current, r.Values), off: r.Off, whileOff: r.WhileOff, gated: true,
-		cells: r.Cells, detail: r.Detail, errs: r.ValueErrors, headed: true, widest: (key+2)*r.maxKeys() - 2,
+		cells: r.Cells, detail: r.Detail, errs: r.ValueErrors, headed: true, enter: true, widest: (key+2)*r.maxKeys() - 2,
 		keeps: func(v string) bool { _, ok := r.holds(v); return ok }, keys: r.keys, scope: r.KeyScope}
 }
 

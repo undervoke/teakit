@@ -49,7 +49,7 @@ func demoKeys(ctx context.Context) (string, error) {
 			}
 			return "", nil
 		},
-		Hint:     "↑/↓ move · e enter a key · space off or default · enter save · esc back",
+		Hint:     "↑/↓ move · enter/e enter a key · space off or default · esc back",
 		KeyHint:  "enter take · esc stop",
 		MenuHint: "←/→ choose · enter take · esc stop",
 	}

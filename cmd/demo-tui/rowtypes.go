@@ -29,7 +29,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 	}
 	c := &teakit.Rows{
 		Title:    "Agents",
-		Hint:     "↑/↓ move · enter edit, change, or open · space change · esc back",
+		Hint:     "↑/↓ move · enter edit or open · space change · enter on the rest submit · esc back",
 		TextHint: "enter take · esc put back",
 	}
 	// Each row already holds a value, which the user changes in place.

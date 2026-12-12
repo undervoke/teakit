@@ -14,16 +14,16 @@ import (
 // Form is a screen of fields above a Submit row. The cursor is on one item
 // of one field: up and down move item by item through every field as through
 // one list, and left and right go to the first item of the group or the
-// field before or after, stopping at the ends. Enter takes the item at the
-// cursor where the field takes one, picking an option or checking text, and
-// once it is taken goes on to the first item of the next field, and from the
-// last to the Submit row; on the Submit row it checks every answer again and
-// submits. Esc goes back to the field before, on the item its cursor was on,
-// and from the first field out of the form. / calls the search filter of a
-// field that has one, which narrows its options or rows; enter in the field
-// releases it, whether the field takes the answer or not, and esc releases
-// it before going back. A form of one field has no Submit row, and enter
-// answers there as the same control does alone. Use a form as a Step's
+// field before or after, stopping at the ends. Enter does what the field
+// does with it, and a field that takes the answer, by enter or a number,
+// goes on to the first item of the next field, and from the last to the
+// Submit row; on the Submit row enter checks every answer again and submits.
+// Esc goes back to the field before, on the item its cursor was on, and from
+// the first field out of the form. / calls the search filter of a field that
+// has one, which narrows its options or rows; the enter that takes the
+// answer releases it, whether the field takes the answer or not, and esc
+// releases it before going back. A form of one field has no Submit row, and
+// enter answers there as the same control does alone. Use a form as a Step's
 // Screen; after the step, each field holds its answer.
 type Form struct {
 	Title string
@@ -413,19 +413,7 @@ func (f *Form) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 		}
 		return kept, nil
 	}
-	if key == "enter" && !f.alone() {
-		out, cmd := f.Fields[f.at].Field.update(msg, false)
-		f.release()
-		if out == answered {
-			f.jump(1)
-		}
-		return kept, cmd
-	}
-	out, cmd := f.update(msg)
-	if key == "enter" {
-		f.release()
-	}
-	return out, cmd
+	return f.update(msg)
 }
 
 // back goes to the field before, on the item its cursor was on, or out of
@@ -468,14 +456,6 @@ func (f *Form) edit(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// release releases the filter of the field at the cursor, as enter there
-// completes the field's selection.
-func (f *Form) release() {
-	if at := f.filterAt(); at != nil {
-		at.release()
-	}
-}
-
 // update passes a message to the field at the cursor, and answers when the
 // field takes the answer with no Submit row in view.
 func (f *Form) update(msg tea.Msg) (outcome, tea.Cmd) {
@@ -485,6 +465,8 @@ func (f *Form) update(msg tea.Msg) (outcome, tea.Cmd) {
 		return out, cmd
 	case out == answered && f.alone():
 		return answered, cmd
+	case out == answered:
+		f.jump(1)
 	}
 	return kept, cmd
 }
@@ -973,6 +955,7 @@ func (f *CheckField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 	}
 	switch m.String() {
 	case "enter":
+		f.list().release()
 		if alone && !f.accepted() {
 			return kept, nil
 		}
@@ -1099,11 +1082,12 @@ func (f *OrderField) draw(width int, here bool) ([]string, int) {
 // ToggleField is a Form's field that is a Rows: space and e act on the row
 // at the cursor as in Rows, such as taking a toggle row's next value,
 // editing a text row, or opening an open row's screen. Use it where the user
-// can predict the values; a SelectField or a CheckField lists them. Enter
-// answers when the field is alone, as Rows does, and elsewhere takes
-// nothing; while a row takes every key, such as a text row being edited,
-// enter and esc go to the row. Rows that hold the same key are refused as in
-// Rows.
+// can predict the values; a SelectField or a CheckField lists them. A row
+// that takes enter in Rows takes it here too, and the field waits; on
+// another row, enter answers, as Rows does when the field is alone, and
+// elsewhere goes on to the next field. While a row takes every key, such as
+// a text row being edited, enter and esc go to the row. Rows that hold the
+// same key are refused as in Rows.
 type ToggleField struct {
 	Title string
 	Help  string
@@ -1145,14 +1129,18 @@ func (f *ToggleField) settle() bool     { return false }
 func (f *ToggleField) blur()            { f.c.message = message{} }
 func (f *ToggleField) resize(width int) { f.c.resize(width) }
 
-// update passes a message to the rows. Enter answers once the rows pass
-// their checks when alone, as Rows does, and elsewhere takes nothing.
+// update passes a message to the rows. Enter on a row that does not take it
+// answers once the rows pass their checks when alone, as Rows does.
 func (f *ToggleField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, f.c.edit(msg)
 	}
-	if m.String() == "enter" && !f.c.entering() {
+	if m.String() == "enter" && !f.c.entering() && !f.c.takesEnter() {
+		if f.c.filter.on() {
+			f.c.filter.release()
+			f.c.keepCursor()
+		}
 		if alone && !f.c.accepted() {
 			return kept, nil
 		}

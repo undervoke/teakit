@@ -33,6 +33,8 @@ func (k *KeyBinding) start() {
 		k.c.CheckKey = func(key Key, _ int) (string, error) { return k.Check(key) }
 	}
 	k.c.start()
+	// Enter answers with the key here, as the row's own Submit row would.
+	k.c.hold(true)
 }
 
 // begin enters a key at once when there is none yet.
@@ -51,13 +53,16 @@ func (k *KeyBinding) entering() bool                       { return k.c.entering
 func (k *KeyBinding) loses() bool                          { return k.c.loses() }
 
 func (k *KeyBinding) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	if msg.String() == "enter" && !k.c.entering() && k.c.value[0] == "" {
+	if msg.String() != "enter" || k.c.entering() {
+		return k.c.press(msg, e, room)
+	}
+	if k.c.value[0] == "" {
 		k.c.message = message{Error, "No key is entered yet."}
 		return kept, nil
 	}
-	out, cmd := k.c.press(msg, e, room)
+	out := k.c.submit()
 	if out == answered {
 		k.Value = k.c.value[0]
 	}
-	return out, cmd
+	return out, nil
 }
