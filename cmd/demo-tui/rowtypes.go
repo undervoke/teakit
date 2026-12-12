@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -29,7 +30,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 	}
 	c := &teakit.Rows{
 		Title:    "Agents",
-		Hint:     "↑/↓ move · enter edit or open · space change · enter on the rest submit · esc back",
+		Hint:     "↑/↓ move · enter edit, open, or new token · space change · enter on the rest submit · esc back",
 		TextHint: "enter take · esc put back",
 	}
 	// Each row already holds a value, which the user changes in place.
@@ -56,10 +57,17 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			},
 			Answered: func() { c.Picked[4] = terminals.Options[terminals.Cursor].Label },
 		},
+		// Enter or e takes a new value from Edit, which cannot use the
+		// terminal; space goes back through the tokens taken.
+		&teakit.EditRow{
+			Option: teakit.Option{Label: "Hook token"},
+			Values: []string{"none"},
+			Edit:   func(string) (string, bool) { return rand.Text()[:12], true },
+		},
 	}
 	if err := (&teakit.Step{Screen: c, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	v := c.Result()
-	return fmt.Sprintf("%s and %s, %s at a time, research %s, in %s", v[0], v[1], v[2], v[3], v[4]), nil
+	return fmt.Sprintf("%s and %s, %s at a time, research %s, in %s, hook token %s", v[0], v[1], v[2], v[3], v[4], v[5]), nil
 }
