@@ -50,7 +50,7 @@ For a wizard that runs each screen as its own program, call `(&teakit.Step{Scree
 
 ### A row list or a form
 
-A row list (`Rows`) shows values that already exist, such as settings, each on one line beside its label. The focus moves row by row, and each row is a control of its own kind:
+A row list (`Rows`) shows values that already exist, such as settings, each on one line beside its label. Each row is a control of its own kind:
 
 ```
 ❯ Main agent        claude-main
@@ -62,24 +62,24 @@ A row list (`Rows`) shows values that already exist, such as settings, each on o
   Submit
 ```
 
-A form (`Form`) takes values, one set after another, each under its title. The focus moves set by set and then inside the open set, and Enter goes on to the next set:
+A form (`Form`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, and Enter acts on the item at the cursor:
 
 ```
   Name
   > claude-main
 
-❯ Parallel agents
+  Parallel agents
   > 3
 
   Terminal
-      1. iTerm
-    > 2. Ghostty
-      3. Other
+    1. iTerm
+  ❯ 2. Ghostty
+    3. Other
 
   Submit
 ```
 
-- A screen that takes one text is a form of one field, which stays open and answers on Enter.
+- A screen that takes one text is a form of one field, which answers on Enter.
 - Put a value the user can predict on one row that Space moves through: a `*ToggleRow`, in a row list or among the rows of a form's `*ToggleField`. List every option where the user has to see them to answer: a `*SelectField` or a `*CheckField` in a form, a `*Select` or a `*MultiSelect` alone.
 - For a row whose value has more options than Space can move through comfortably, use an `*OpenRow` that shows a `*Select`.
 - The tool decides which of the two a screen is.

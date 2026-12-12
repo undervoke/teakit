@@ -15,5 +15,5 @@
 
 ## Structure
 
-- `Rows` and `Form` are separate item sets. `Rows` is a list of rows: the focus moves row by row, and each row is one control of its own type. `Form` is a sequence of sets: the focus moves set by set and then over a set's items, and Enter goes on to the next set.
+- `Rows` and `Form` are separate item sets. `Rows` is a list of rows, each one control of its own type. `Form` is a sequence of sets, each one question with its items. In both, Up and Down move item by item, through a form's sets as through one list, and Left and Right move by unit: a subhead's group or a set.
 - A row shows on one line a value the user can predict; a set lists every value of a question whose answers the user has to see. The tool decides which of the two a screen uses.

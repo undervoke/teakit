@@ -31,7 +31,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | Key combinations as macOS knows them (`Key`, `ParseKey`, `DecodeKey`, `FormatKey`), entered for a key row (`KeyRow`) or alone (`KeyBinding`): pressed in a window on macOS and typed elsewhere; rows that hold the same key are marked and refused on submission | Each row's default key and scope, how many keys it may hold, and the check that refuses a key or warns about it |
 | An input, in a select or a form: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
 | The roles a text can have (`Header`, `Subhead`, `Focus`, `Chosen`, `Muted`, `Success`, `Warning`, `Error`), each one's look, and the role of each part of its screens | Which of its own words have a role |
-| When a form checks its fields: each when the user locks it, and all of them on submit; a field hidden by what the others hold is skipped | The check, which may read the other fields, and when a field shows |
+| When a form checks its fields: all of them on submit, and a text field also on Enter; a field hidden by what the others hold is skipped | The check, which may read the other fields, and when a field shows |
 | An optional runner that runs each screen as its own program and erases the screen when the user leaves it | The flow between screens, when leaving loses something, whether to use the runner or a full-screen model, whether the flow runs on the alternate screen, validation of its own values, and the wording of its screens and key hints |
 
 A behavior becomes a tool-supplied setting only when two tools actually need it to differ; until then it stays fixed here.
@@ -42,38 +42,39 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 
 | Key | Meaning |
 |---|---|
-| Up/Down, k/j | Move between options, rows, or a column's tabs. A form stops at its first field and at its Submit row or last field, and wraps inside an open field; a diff scrolls a row |
-| PgUp/PgDn | Jump to the first item of the previous or next group at the chosen depth; without groups, move a page, stopping at the ends. In a form, go to the field before or after, at its first item or at a select field's answer, stopping at the first field and at the Submit row or last field. Scroll a page in a diff and on a submit tab |
-| Home/End, g/G in a diff | Go to its top or bottom |
-| Left/Right, h/l | Switch to the tab before or after, also from a page, where the focus stays in the pages. In a diff outside tabs, go to the file before or after; in text, move within it |
+| Up/Down, k/j | Move between options, rows, or a column's tabs; in a form, through the items of every set as through one list, then the Submit row. A diff scrolls a row |
+| Left/Right, h/l | Jump to the first item of the previous or next group at the chosen depth; without groups, move a page, stopping at the ends. In a form, each set is such a group, around the groups its items are in; in a column of tabs, go to the first tab of the section before or after, stopping at the ends. On tabs, move to the tab before or after. In a diff, Left/Right go to the file before or after; in text, they move within it |
+| Home/End, and \[ / \] outside text | Switch the tabs (`Tabs`) nearest the focus to the tab before or after, with the focus on them or anywhere in their pages, a column of tabs there included. From a page, the focus stays in the pages |
+| PgUp/PgDn, and { / } outside text | Switch the column of tabs (`LeftTabs`) nearest the focus to the tab before or after, with the focus on the column or anywhere in its pages, tabs there included. From a page, the focus stays in the pages, or goes to the column at a tab without a page |
+| Home/End, g/G, PgUp/PgDn in a diff | Go to its top or bottom, and scroll a page: with the focus in a diff, it takes these keys before the tabs around it. PgUp/PgDn also scroll the changes with the focus on a submit tab's rows |
 <!-- dinyd-lock -->
 <!-- /dinyd-lock -->
 
-| Enter | With a Submit row or a submit item in view, act on the item at the cursor: open a field, lock an open field's answer and open the next, or change the item as e does in a row list and Space in a multi-select; on the Submit row or item, submit. Without one, answer with what the screen holds; in a diff, go on to what the tool does next |
+| Enter | With a Submit row or a submit item in view, act on the item at the cursor: pick a select field's option, check a text field's text, or change the item as e does in a row list or a toggle field and Space in a multi-select or a check field; on the Submit row or item, submit. Without one, answer with what the screen holds; in a diff, go on to what the tool does next |
 | A held Enter | Does not go on from a diff |
-| Space | Check or uncheck the option at the cursor of a multi-select, a check lane, or a check field. In a row list or a toggle field, take the row's next value, or do what e does on a row that has no values to move through. On a shut check or toggle field, open it at its first item |
+| Space | Check or uncheck the option at the cursor of a multi-select, a check lane, or a check field. In a row list or a toggle field, take the row's next value, or do what e does on a row that has no values to move through |
 | x in a multi-select | The same as Space |
 | e in a row list or a toggle field | Edit a row that has an edit function, enter a key for a key row, edit a text row in place, or show the screen of a row that opens one; on another row, the same as Space |
 | While a text row is edited | Every key goes into the text, letters and Left/Right included. Enter takes the text once it passes its check, and Esc puts back what the row had |
 | a / n in a multi-select, a check lane, or a check field | Check every option that is not read-only / clear direct checks, keeping automatic ones |
-| A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. It only moves there in a multi-select, a check lane, an order lane, a check field, and onto a select's input; in a form it opens the select or check field at the cursor, and a select field locks that option |
-| Typing on a form's text field | Open it with what is typed. A text field takes letters and / shut or open; elsewhere in a form they act as keys |
-| Tab / Shift+Tab in a form | Move to the next or previous field; from an open field, Tab is Enter |
+| A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. It only moves there in a multi-select, a check lane, an order lane, a check field, and onto a select's input; in a form's select field it picks that option |
+| Typing on a form's text field | Goes into the text, letters and / included; elsewhere in a form they act as keys |
+| Tab / Shift+Tab | In a form, move to the next or previous field; on tabs, to the tab before or after |
 | While the key window is up | Keys in the terminal do nothing but Esc, which gives up on it |
 | Esc, or q/Q | Return to the previous screen, or leave where there is none. Either asks first when the screen's own changes would be lost; leaving also asks when the tool says it loses something |
-| Esc with something open | First undo and close an open form field, put back a text row being edited, clear a search box's query, or cancel a wait; on a screen a row opened, come back to the rows as they were |
+| Esc with something open | First put back a text row being edited, clear a search box's query, or cancel a wait; on a screen a row opened, come back to the rows as they were |
 | Esc, or q/Q unless the tool gives them an answer, on the leave question | Confirm leaving immediately |
 | Esc or Backspace in a container | Go out one level: from a page to its tabs, from tabs to the container around. In a column whose panel shows, Esc hides the panel first. On the outermost tabs, Esc does what it does on any screen and Backspace nothing |
-| Down, Space, or Enter on tabs; Right or Enter in a column | Go into the active tab's page or sub-tabs, or show the screen it opens |
-| Space or Enter on a submit tab's row; Right or Enter on a column's submit item | Submit every page; Cancel leaves as Esc does on the outermost tabs |
+| Down, Space, or Enter on tabs; Enter in a column | Go into the active tab's page or sub-tabs, or show the screen it opens |
+| Space or Enter on a submit tab's row; Enter on a column's submit item | Submit every page; Cancel leaves as Esc does on the outermost tabs |
 | Space in a column of tabs | Show or hide the panel with the active tab's page, which starts hidden |
 | Up on tabs, past the first item of a page below tabs, or past the first tab of a nested column | Go to what is above: the search box, the tabs, or the container around. On the outermost tabs without a box, wrap around to the last row |
 | Down past the last item of a page below tabs, or the last tab of a nested column | Wrap around to the outermost tabs |
-| Left, h in a page beside a column; in a column inside a container | Go to the column; go out to the container around |
+| Left, h on the top item of a page beside a column | Go to the column |
 | f in a column with favorites | Move the tab at the cursor under the favorites, or back to its section |
 | / outside text | Open the nearest search box above the focus |
 | In a search box | Typing narrows the rows below. Enter goes to the rows, Down to the tabs below the box, and Up to the container around, all keeping the query; Esc returns to where the box opened from. In a select, a multi-select, or a lane, Down and Enter go to the options, and Up to the container around a page or else to the options; Esc without a query does what it does on any screen |
-| Left/Right, Tab/Shift+Tab in lanes | Move between the lanes, around the ends and through a Submit row |
+| Home/End, Tab/Shift+Tab in lanes | Move between the lanes, around the ends and through a Submit row |
 | Enter in a lane | In a pick lane, pick the option at the cursor first. Go to the lane on the right while a lane right of this one has something to pick; otherwise answer once every lane is satisfied, or go to the Submit row. The first lane that is not satisfied gets the focus, with why |
 | Space in a lane | In a pick lane, pick the option at the cursor or undo its pick; in a check lane, check or uncheck it. Either stays in the lane |
 | Shift+Up/Down in an order lane | Move the option at the cursor up or down, stopping at the ends |
