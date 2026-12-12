@@ -33,7 +33,15 @@ if m.asking {
 
 ## Adopt the step runner
 
-For a wizard that runs each screen as its own program, call `(&teakit.Step{Screen: component}).Run(ctx)` and branch on what it returns, as `Run`'s doc comment lists; check `teakit.ErrInterrupt` before `teakit.ErrLeave`, which it wraps.
+For a wizard that runs each screen as its own program, call `(&teakit.Step{Screen: component}).Run(ctx)` and branch on what it returns, as `Run`'s doc comment lists; check `teakit.ErrInterrupt` and `teakit.ErrHome` before `teakit.ErrLeave`, which they wrap.
+
+Three fields tell the step where its screen stands in the flow:
+
+| Field | Set it when | What it changes |
+|---|---|---|
+| `Back` | The flow has a page before this one | Esc returns to it at once with `teakit.ErrBack` and asks nothing. Keep the screen's value and show it again when the user comes back to it: it holds what they entered, and a form starts where its cursor was. Where a menu or the home screen is behind, leave it unset, so that Esc asks before the screen's changes are lost and ends with `teakit.ErrLeave` |
+| `Home` | A home screen is above this one | Ctrl+C ends with `teakit.ErrHome`, for the tool to show the home screen; without it, with `teakit.ErrInterrupt` |
+| `Unsaved` | Leaving the flow loses something this showing of the screen did not change, such as the answers of other pages | Ctrl+C asks first, and Esc where `Back` is unset. A screen counts its own changes from each showing |
 
 | Screen | Integration |
 |---|---|
@@ -62,7 +70,7 @@ A row list (`Rows`) shows values that already exist, such as settings, each on o
   Submit
 ```
 
-A form (`Form`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, and Enter acts on the item at the cursor:
+A form (`Form`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter takes the item at the cursor where the set takes one and goes on to the next set, then the Submit row, and Esc comes back the same way:
 
 ```
   Name
@@ -80,6 +88,7 @@ A form (`Form`) takes values, one set after another, each under its title. Up an
 ```
 
 - A screen that takes one text is a form of one field, which answers on Enter.
+- A form shown again starts where its cursor was when it was last shown, so a page the user comes back to stands on its Submit row. Build a new form for a new entry.
 - Put a value the user can predict on one row that Space moves through: a `*ToggleRow`, in a row list or among the rows of a form's `*ToggleField`. List every option where the user has to see them to answer: a `*SelectField` or a `*CheckField` in a form, a `*Select` or a `*MultiSelect` alone.
 - For a row whose value has more options than Space can move through comfortably, use an `*OpenRow` that shows a `*Select`.
 - The tool decides which of the two a screen is.
