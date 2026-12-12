@@ -52,9 +52,9 @@ func demoFormSets(ctx context.Context) (string, error) {
 	f := &teakit.Form{
 		Title:  "Access rules",
 		Fields: []teakit.FormField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}},
-		Hint:   "↑/↓ move · space change or check · enter edit, change, check, or submit · ←/→ or tab set · esc back",
+		Hint:   "↑/↓ move · space change · space/x check · e edit · enter next set or submit · ←/→ set · esc back",
 	}
-	if err := (&teakit.Step{Screen: f, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var parts []string

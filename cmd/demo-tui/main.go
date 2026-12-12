@@ -43,8 +43,8 @@ var (
 
 var targets = []target{
 	{inputs, "Select", "pick one", demoSelect, selectSource},
-	{inputs, "SelectSearch", "pick one from a list a search box narrows", demoSelectSearch, selectSearchSource},
-	{inputs, "MultiSelect", "pick any number, narrowed by a search box", demoMultiSelect, multiSelectSource},
+	{inputs, "SelectSearch", "pick one from a long list, narrowed by the search filter", demoSelectSearch, selectSearchSource},
+	{inputs, "MultiSelect", "pick any number, narrowed by the search filter", demoMultiSelect, multiSelectSource},
 	{inputs, "Dependencies", "check prerequisites and try cascade or lock", demoDependencies, dependenciesSource},
 	{inputs, "KeyBinding", "enter one key combination", demoKeyBinding, keysSource},
 	{inputs, "Leave", "ask before leaving", demoLeave, leaveSource},
@@ -53,8 +53,9 @@ var targets = []target{
 	{sets, "Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
 	{sets, "Form", "fill in several fields", demoForm, formSource},
 	{sets, "FormSets", "a form of toggle and check sets, answered set by set", demoFormSets, formSetsSource},
+	{sets, "Steps", "fill in a form over two pages, going on with enter and back with esc", demoSteps, stepsSource},
 	{layouts, "Groups", "jump through nested options", demoGroups, groupsSource},
-	{layouts, "Tabs", "move between pages in a row of tabs, search them, and apply them all", demoTabs, tabsSource},
+	{layouts, "Tabs", "move between pages in a row of tabs, filter them, and apply them all", demoTabs, tabsSource},
 	{layouts, "LeftTabs", "show pages beside a column of tabs, in sections and favorites", demoLeftTabs, leftTabsSource},
 	{layouts, "Nested", "put sub-tabs and a column of tabs inside tabs", demoNested, nestedSource},
 	{layouts, "Lanes", "pick related options side by side, narrowing one another", func(ctx context.Context) (string, error) { return demoLanes(ctx, "") }, lanesSource},
@@ -68,6 +69,10 @@ var targets = []target{
 
 // altScreen names the alternate screen in the list and as an argument.
 const altScreen = "AltScreen"
+
+// hasHome is set while a list runs a demo, so that ctrl+c in the demo
+// returns to the list.
+var hasHome bool
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -112,6 +117,8 @@ func browse(ctx context.Context) error {
 			return teakit.AltScreen(ctx, os.Stdout, browseAlt)
 		}
 		defer fmt.Println()
+		hasHome = true
+		defer func() { hasHome = false }()
 		return targets[list.Cursor].try(ctx, false)
 	})
 }
@@ -122,7 +129,9 @@ func browseAlt(ctx context.Context) error {
 	list := newList("esc leave")
 	return pick(ctx, list, func() error {
 		t := targets[list.Cursor]
+		hasHome = true
 		answer, _, err := t.ask(ctx)
+		hasHome = false
 		list.Body = func(width int) string { return teakit.Wrap(t.name+" → "+answer, width) }
 		return err
 	})
@@ -137,7 +146,7 @@ func newList(leave string) *teakit.Select {
 }
 
 // pick calls picked for each option the user picks until they leave the list.
-// Ctrl+C, on the list or in what picked shows, ends the program.
+// Ctrl+C on the list ends the program; in a demo it returns to the list.
 func pick(ctx context.Context, list *teakit.Select, picked func() error) error {
 	for {
 		err := (&teakit.Step{Screen: list}).Run(ctx)
@@ -189,10 +198,10 @@ func (t target) ask(ctx context.Context) (answer string, answered bool, err erro
 		return "", false, context.Cause(ctx)
 	case err == nil:
 		return answer, true, nil
-	case errors.Is(err, teakit.ErrBack):
-		return "went back", false, nil
 	case errors.Is(err, teakit.ErrInterrupt):
 		return "", false, err
+	case errors.Is(err, teakit.ErrHome):
+		return "went home", false, nil
 	case errors.Is(err, teakit.ErrLeave):
 		return "left", false, nil
 	case errors.Is(err, context.Canceled):

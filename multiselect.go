@@ -8,8 +8,8 @@ import (
 
 // MultiSelect is a question with numbered options, one per line, that takes
 // any number of them. n is refused where it would uncheck a prerequisite of a
-// read-only checked row. Use it as a Step's Screen; after the step, Checked is
-// the answer.
+// read-only checked row. / calls a search filter, as in a Select. Use it as
+// a Step's Screen; after the step, Checked is the answer.
 type MultiSelect struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -35,22 +35,16 @@ type MultiSelect struct {
 	Accept func(checked []bool) error
 	Cursor int
 	Hint   string
-	// Search, when set, is the placeholder of a search box above the options,
-	// which narrows them by their label, note, Keywords, and groups, as a
-	// container's search box does. The focus starts in it.
-	Search string
-	// SearchHint replaces Hint while the search box has the focus.
-	SearchHint string
 
 	listState
-	hidden      []bool // the options a container's search hides; nil for none
+	hidden      []bool // the options a container's filter hides; nil for none
 	outerSubmit bool   // a container's Submit item submits it; enter does what space does
 	contained   bool   // a container checks it on submission, so enter does not
 }
 
 func (m *MultiSelect) list() list {
 	return list{listState: &m.listState, options: m.Options, after: m.After, cursor: &m.Cursor,
-		search: m.Search, depth: m.JumpDepth, hidden: m.hidden,
+		depth: m.JumpDepth, hidden: m.hidden,
 		checks: &checkList{checked: m.Checked, origins: &m.Origins, lock: m.LockDependencies, accept: m.Accept}}
 }
 
@@ -64,7 +58,7 @@ func (m *MultiSelect) edit(msg tea.Msg) tea.Cmd     { return m.list().edit(msg) 
 func (m *MultiSelect) entering() bool               { return m.list().entering() }
 func (m *MultiSelect) loses() bool                  { return false }
 func (m *MultiSelect) land(last bool)               { m.list().land(last) }
-func (m *MultiSelect) seeks() bool                  { return m.Search != "" }
+func (m *MultiSelect) filterAt() *searchFilter      { return &m.filter }
 func (m *MultiSelect) items(w int, f bool) paneRows { return m.list().items(w, f) }
 
 func (m *MultiSelect) hold(held bool)               { m.outerSubmit, m.contained = held, true }
@@ -97,13 +91,15 @@ func checkTally(options []Option, checked []bool, widest bool) tally {
 
 func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	l := m.list()
-	if l.find.open {
-		return l.pressBox(msg, e)
-	}
-	if msg.String() == "enter" && m.outerSubmit || msg.String() == "x" {
+	if !l.filter.caret && (msg.String() == "enter" && m.outerSubmit || msg.String() == "x") {
 		msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
 	r := l.press(msg, e, room)
+	if r.entered {
+		// The enter that submits the checks releases the filter, accepted
+		// or not.
+		l.release()
+	}
 	if r.entered && (m.contained || l.accepted()) {
 		return answered, nil
 	}
@@ -112,8 +108,8 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outc
 
 func (m *MultiSelect) chrome() chrome {
 	hint := m.Hint
-	if m.find.open && m.SearchHint != "" {
-		hint = m.SearchHint
+	if m.filter.caret {
+		hint = filterHint
 	}
 	return chrome{title: m.Title, body: m.Body, hint: hint, message: m.message, keepEmpty: true}
 }

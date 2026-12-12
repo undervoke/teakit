@@ -20,7 +20,7 @@ func demoDependencies(ctx context.Context) (string, error) {
 		},
 		Hint: "↑/↓ move · enter choose · esc back",
 	}
-	if err := (&teakit.Step{Screen: mode, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: mode, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	q := &teakit.MultiSelect{
@@ -36,7 +36,7 @@ func demoDependencies(ctx context.Context) (string, error) {
 		LockDependencies: mode.Cursor == 1,
 		Hint:             "space/x check · a all · n clear · enter continue · esc back",
 	}
-	if err := (&teakit.Step{Screen: q, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: q, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var picked []string

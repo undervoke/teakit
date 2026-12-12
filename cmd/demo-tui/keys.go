@@ -66,7 +66,7 @@ func demoKeys(ctx context.Context) (string, error) {
 			}
 		}
 	}
-	if err := (&teakit.Step{Screen: c, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: c, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var keys []string
@@ -84,7 +84,7 @@ func demoKeyBinding(ctx context.Context) (string, error) {
 		Hint:    "e enter another · enter save · esc back",
 		KeyHint: "enter take · esc stop",
 	}
-	if err := (&teakit.Step{Screen: k, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: k, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	key, err := teakit.ParseKey(k.Value)

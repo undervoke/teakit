@@ -55,10 +55,9 @@ func demoLanes(ctx context.Context, submit string) (string, error) {
 		return out
 	}
 	l := &teakit.Lanes{
-		Title:      "Add a profile",
-		Submit:     submit,
-		Hint:       "home/end or tab lanes · 1-9 or enter pick → · space pick or undo · / search · esc back",
-		SearchHint: "type to narrow · enter/↓ to the models · esc clear",
+		Title:  "Add a profile",
+		Submit: submit,
+		Hint:   "home/end or tab lanes · 1-9 or enter pick → · space pick or undo · / filter · esc back",
 	}
 	picked := func(lane int, labels []string) string {
 		if p := l.Lanes[lane].Pick; p >= 0 {
@@ -98,7 +97,7 @@ func demoLanes(ctx context.Context, submit string) (string, error) {
 		},
 		{
 			Title: "Model", Options: options(models), Pick: -1,
-			Search: "Search models", Typed: "as typed",
+			Typed: "as typed",
 			// A provider narrows the models to its own.
 			Shows: func(j int) bool {
 				p := picked(0, providers)
@@ -114,7 +113,7 @@ func demoLanes(ctx context.Context, submit string) (string, error) {
 			},
 		},
 	}
-	if err := (&teakit.Step{Screen: l, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: l, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("%s · %s · %s", picked(0, providers), picked(1, models), picked(2, variants)), nil

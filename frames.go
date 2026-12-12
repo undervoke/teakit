@@ -41,7 +41,7 @@ type level struct {
 	indent     int // a row of tabs' indentation
 	cells      int // a column's width
 	head, foot int // rows above and below what it holds
-	find       int // the rows of the search box above it
+	filter     int // the row of the filter's line above it, while that is on
 }
 
 // layout fits the active path in a box. Columns give way to rows of tabs from
@@ -65,7 +65,7 @@ func (s shelf) layout(width, room int) layout {
 		// A column inside keeps bar set while the tabs around it have the
 		// focus, but shows no cursor.
 		l.levels[k] = level{shelf: p, cursor: p.bar && !outside}
-		outside = outside || p.bar || p.find.open
+		outside = outside || p.holds()
 	}
 	for !l.fit(width, room) {
 		k := len(l.levels) - 1
@@ -92,7 +92,7 @@ func (s shelf) layout(width, room int) layout {
 			return l
 		}
 	}
-	focus := !slices.ContainsFunc(path, func(level shelf) bool { return level.bar || level.find.open })
+	focus := !slices.ContainsFunc(path, shelf.holds)
 	l.page = l.levels[len(l.levels)-1].block(l.inner, l.room, focus)
 	return l
 }
@@ -103,9 +103,9 @@ func (l *layout) fit(width, room int) bool {
 	l.outer = false
 	for k := range l.levels {
 		v := &l.levels[k]
-		v.width, v.find = w, 0
-		if v.search != "" {
-			v.find = 3
+		v.width, v.filter = w, 0
+		if v.shelf.filter.on() {
+			v.filter = 1
 		}
 		switch {
 		case v.barred:
@@ -160,7 +160,7 @@ func (l *layout) fit(width, room int) bool {
 		if v.cursor {
 			focused = k
 		}
-		if !take(v.find) || !v.barred && !take(v.head+v.foot) {
+		if !take(v.filter) || !v.barred && !take(v.head+v.foot) {
 			return false
 		}
 	}
@@ -232,12 +232,8 @@ func (l layout) draw() []string {
 		default:
 			block = v.column(block, l.capacity(k))
 		}
-		if v.find > 0 {
-			var box []string
-			for _, row := range v.shelf.find.lines(v.width-v.indent, v.shelf.find.open) {
-				box = append(box, spaces(v.indent)+row)
-			}
-			block = append(box, block...)
+		for _, row := range v.shelf.filter.line(v.width - v.indent) {
+			block = append([]string{spaces(v.indent) + row}, block...)
 		}
 	}
 	root := l.levels[0]
@@ -262,7 +258,7 @@ func (l layout) capacity(k int) int {
 	}
 	n := l.total
 	for _, v := range l.levels[:k+1] {
-		n -= v.head + v.foot + v.find
+		n -= v.head + v.foot + v.filter
 	}
 	if l.outer {
 		n -= 2

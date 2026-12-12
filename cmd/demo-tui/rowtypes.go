@@ -57,7 +57,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			Answered: func() { c.Picked[4] = terminals.Options[terminals.Cursor].Label },
 		},
 	}
-	if err := (&teakit.Step{Screen: c, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: c, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	v := c.Result()

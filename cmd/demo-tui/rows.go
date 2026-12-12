@@ -27,7 +27,7 @@ func demoRows(ctx context.Context) (string, error) {
 	for _, r := range rows {
 		c.Rows = append(c.Rows, r)
 	}
-	if err := (&teakit.Step{Screen: c, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: c, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var changes []string

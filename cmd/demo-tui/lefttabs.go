@@ -18,12 +18,10 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	sync := &teakit.Rows{Rows: []teakit.Row{setting("Sync settings", "manual", "automatic")}}
 	pages := []*teakit.Rows{editor, terminal, sync}
 	profiles := &teakit.LeftTabs{
-		Title:      "Profiles",
-		Favorites:  "Favorites",
-		Submit:     "Save",
-		Search:     "Search profiles…",
-		SearchHint: "type to narrow · enter rows · ↓ column · esc clear",
-		Hint:       "↑/↓ tab · space show/hide · enter in · f favorite · / search · esc hide/back",
+		Title:     "Profiles",
+		Favorites: "Favorites",
+		Submit:    "Save",
+		Hint:      "↑/↓ tab · space show/hide · enter in · f favorite · / filter · esc back",
 		Sections: []teakit.Section{
 			{Label: "Desktop tools", Tabs: []teakit.Tab{
 				{Label: "Editor", Page: editor, Description: "formatting and wrapping in the editor"},
@@ -38,10 +36,10 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	}
 	// The last tab of Services opens a search for a service and, once one is
 	// picked, adds its tab above itself, where the cursor then is.
-	find := teakit.Lane{Title: "Service", Search: "Search services…", Typed: "add as typed", Pick: -1,
+	service := teakit.Lane{Title: "Service", Typed: "add as typed", Pick: -1,
 		Options: []teakit.Option{{Label: "Backup"}, {Label: "Calendar"}, {Label: "Mail"}}}
-	lanes := &teakit.Lanes{Title: "Add a service", Lanes: []teakit.Lane{find},
-		Hint: "type to search · ↑/↓ move · enter add · esc back", SearchHint: "type to search · enter or ↓ services · esc clear"}
+	lanes := &teakit.Lanes{Title: "Add a service", Lanes: []teakit.Lane{service},
+		Hint: "/ filter · ↑/↓ move · enter add · esc back"}
 	services := &profiles.Sections[1]
 	services.Tabs = append(services.Tabs, teakit.Tab{Label: "Add a service…", Description: "search for a service to add",
 		Opens: func() teakit.Screen {
@@ -62,7 +60,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
 	}
-	if err := (&teakit.Step{Screen: profiles, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: profiles, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return strings.Join(changed(pages), ", "), nil

@@ -9,25 +9,24 @@ import (
 
 // listState is the state of one list while it is shown.
 type listState struct {
-	find    searchBox
-	box     bool   // the focus is in the search box rather than the options
+	filter  searchFilter
+	from    int    // the cursor when / called the filter
 	digit   string // the first digit of a two-digit option number
 	offered []bool // the options a lane's Shows offers; nil for all
 	message message
 }
 
 // list is one list of options that takes one pick or checks any number of
-// them, below a search box when it has one: a Select, a MultiSelect, or a
-// lane of Lanes. It is built from the public fields for each use, over the
-// state they keep.
+// them, below its search filter while that is on: a Select, a MultiSelect, a
+// lane of Lanes, or a SelectField or CheckField of a Form. It is built from
+// the public fields for each use, over the state they keep.
 type list struct {
 	*listState
 	options []Option
 	after   []string
 	cursor  *int
-	search  string // the search box's placeholder; empty for none
 	depth   int    // the depth left and right jump between
-	hidden  []bool // the options a container's search hides; nil for none
+	hidden  []bool // the options a container's filter hides; nil for none
 	input   *Input // a Select's input, in the last option's place
 	typed   string // the note of a lane's Typed row; empty for none
 	one     bool   // takes one pick: a Select or a pick lane
@@ -53,15 +52,10 @@ type listResult struct {
 	cmd     tea.Cmd
 }
 
-// start readies the list for a new showing, with the focus in its search box
-// when it has one.
+// start readies the list for a new showing, with no filter on.
 func (l list) start() {
-	l.find, l.box, l.digit, l.message = searchBox{}, false, "", message{}
-	if l.search != "" {
-		l.find.start(l.search)
-		l.box = true
-		l.find.focus()
-	}
+	l.filter.start()
+	l.digit, l.message = "", message{}
 	if l.checks != nil {
 		l.checks.start(l.options)
 	}
@@ -107,11 +101,11 @@ func (c *checkList) keepOrder() {
 }
 
 // shown returns the options as shown, the others excluded: those offered
-// that the container's and the box's queries let through, the input, and the
-// Typed row while there is search text. It counts the box's matches.
+// that the container's and the list's filters let through, the input, and
+// the Typed row while the filter has text. It counts the filter's matches.
 func (l list) shown() []Option {
 	var qs []query
-	if terms := l.find.terms(); len(terms) > 0 {
+	if terms := l.filter.terms(); len(terms) > 0 {
 		qs = []query{{terms: terms}}
 	}
 	options := slices.Clone(l.options)
@@ -119,12 +113,12 @@ func (l list) shown() []Option {
 	if l.input != nil && n > 0 {
 		n-- // the input stays
 	}
-	l.find.matches = 0
+	l.filter.matches = 0
 	for j := range n {
 		o := &options[j]
 		o.Excluded = o.Excluded || l.hidden != nil && l.hidden[j] || l.offered != nil && !l.offered[j] || !passes(*o, qs)
 		if !o.Excluded {
-			l.find.matches++
+			l.filter.matches++
 		}
 	}
 	if text := l.typedText(); text != "" {
@@ -138,7 +132,7 @@ func (l list) typedText() string {
 	if l.typed == "" {
 		return ""
 	}
-	return strings.TrimSpace(l.find.query.Value)
+	return strings.TrimSpace(l.filter.query.Value)
 }
 
 func (l list) tree() groupTree { return optionsTree(l.shown(), l.input != nil) }
@@ -155,7 +149,7 @@ func (l list) keepCursor() {
 // keys.
 func (l list) typing() bool {
 	n := len(l.options)
-	return l.input != nil && !l.box && n > 0 && *l.cursor == n-1 && !l.options[n-1].Excluded && l.options[n-1].ReadOnly == ""
+	return l.input != nil && !l.filter.caret && n > 0 && *l.cursor == n-1 && !l.options[n-1].Excluded && l.options[n-1].ReadOnly == ""
 }
 
 func (l list) focusInput() {
@@ -169,13 +163,13 @@ func (l list) focusInput() {
 	}
 }
 
-// entering reports that printable keys go into the box or the input.
-func (l list) entering() bool { return l.find.open || l.typing() }
+// entering reports that printable keys go into the filter or the input.
+func (l list) entering() bool { return l.filter.caret || l.typing() }
 
 func (l list) edit(msg tea.Msg) tea.Cmd {
 	switch {
-	case l.find.open:
-		cmd := l.find.edit(msg)
+	case l.filter.caret:
+		cmd := l.filter.query.edit(msg)
 		l.keepCursor()
 		return cmd
 	case l.typing():
@@ -184,59 +178,57 @@ func (l list) edit(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (l list) toBox() {
-	if l.search != "" {
-		l.box = true
-		l.find.focus()
-		l.focusInput()
-	}
-}
-
-// land puts the focus on the box, or the first option without one, or on the
-// last option.
+// land puts the cursor on the first option shown, or on the last.
 func (l list) land(last bool) {
-	if !last && l.search != "" {
-		l.toBox()
-		return
-	}
-	l.box = false
-	l.find.blur()
 	*l.cursor = l.tree().end(last, *l.cursor)
 	l.focusInput()
 }
 
-// pressBox handles a key in the search box. Up goes out where e offers it.
-func (l list) pressBox(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
-	switch key := msg.String(); key {
-	case "down", "enter", "up":
-		if key == "up" && e.up {
-			return outUp, nil
-		}
-		if t := l.tree(); len(t.stops) > 0 {
-			l.box = false
-			l.find.blur()
-			*l.cursor = t.end(key == "up", *l.cursor)
-			l.focusInput()
-		}
-		return kept, nil
-	case "esc":
-		if l.find.query.Value == "" {
-			return paneEdge(key, e), nil
-		}
-		l.find.clear()
-		l.keepCursor()
-		return kept, nil
-	case "backspace":
-		if l.find.query.Value == "" {
-			return kept, nil
-		}
-	}
-	return kept, l.edit(msg)
+// callFilter puts the caret in the filter, keeping the cursor for esc to
+// put back.
+func (l list) callFilter() {
+	l.from = *l.cursor
+	l.filter.call()
+	l.focusInput()
 }
 
-// press handles a key while the focus is on the options.
+// typeFilter handles a key while the caret is in the filter.
+func (l list) typeFilter(msg tea.KeyPressMsg) listResult {
+	move, cmd := l.filter.typed(msg, len(l.tree().stops) > 0)
+	switch move {
+	case filterFirst, filterLast:
+		*l.cursor = l.tree().end(move == filterLast, *l.cursor)
+	case filterBack:
+		*l.cursor = l.from
+	}
+	l.keepCursor()
+	l.focusInput()
+	return listResult{cmd: cmd}
+}
+
+// release releases the filter, and reports whether it was on. The cursor
+// stays where it is, or goes to the first option where that was the Typed
+// row.
+func (l list) release() bool {
+	if !l.filter.on() {
+		return false
+	}
+	l.filter.release()
+	l.keepCursor()
+	l.focusInput()
+	return true
+}
+
+// press handles a key: while the caret is in the filter, the filter's;
+// otherwise, esc releases the filter first, and / calls it.
 func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 	key := msg.String()
+	if l.filter.caret {
+		return l.typeFilter(msg)
+	}
+	if key == "esc" && l.release() {
+		return listResult{}
+	}
 	if out := paneEdge(key, e); out != kept {
 		return listResult{out: out}
 	}
@@ -253,11 +245,8 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 			return listResult{cmd: l.input.edit(msg)}
 		}
 	}
-	switch {
-	case key == "/" && l.search != "",
-		(key == "up" || key == "k") && pos <= 0 && l.search != "",
-		(key == "down" || key == "j") && pos >= len(t.stops)-1 && l.search != "" && !e.down:
-		l.toBox()
+	if key == "/" {
+		l.callFilter()
 		return listResult{}
 	}
 	if out := listEdge(key, e, pos, len(t.stops)); out != kept {
@@ -460,7 +449,7 @@ func (l list) why(i int) string {
 
 // optionList returns the options as shown, focused or not.
 func (l list) optionList(focus bool) optionList {
-	o := optionList{options: l.shown(), after: l.after, input: l.input, cursor: *l.cursor, blurred: !focus || l.box}
+	o := optionList{options: l.shown(), after: l.after, input: l.input, cursor: *l.cursor, blurred: !focus || l.filter.caret}
 	if l.checks != nil {
 		o.checked = l.checks.checked
 		if checkOrder(l.options) == nil {
@@ -473,20 +462,12 @@ func (l list) optionList(focus bool) optionList {
 	return o
 }
 
-// boxLines draws the search box cells wide, heavy only while it has the
-// focus; nil without one.
-func (l list) boxLines(cells int, focus bool) []string {
-	if l.search == "" {
-		return nil
-	}
-	return l.find.lines(cells, l.find.open && focus)
-}
-
-// items draws the box above the options, where it stays as they scroll.
+// items draws the filter's line above the options while it is on, where it
+// stays as they scroll.
 func (l list) items(width int, focus bool) paneRows {
 	options := l.optionList(focus).items(width)
-	box := l.boxLines(width, focus)
-	if box == nil {
+	line := l.filter.line(width)
+	if line == nil {
 		return options
 	}
 	if len(options.all) == 0 {
@@ -494,12 +475,12 @@ func (l list) items(width int, focus bool) paneRows {
 		options = paneRows{all: none, window: func(int) []string { return none }}
 	}
 	return paneRows{
-		all: slices.Concat(box, options.all),
+		all: slices.Concat(line, options.all),
 		window: func(room int) []string {
-			if room <= len(box) {
+			if room <= len(line) {
 				return options.draw(room)
 			}
-			return slices.Concat(box, options.draw(room-len(box)))
+			return slices.Concat(line, options.draw(room-len(line)))
 		},
 	}
 }

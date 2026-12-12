@@ -29,7 +29,7 @@ func demoSelect(ctx context.Context) (string, error) {
 		},
 		InputHint: "↑/↓ move · enter choose · esc back",
 	}
-	if err := (&teakit.Step{Screen: s, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: s, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	if s.Cursor == len(s.Options)-1 {

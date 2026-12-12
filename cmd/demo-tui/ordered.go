@@ -27,13 +27,12 @@ func demoOrdered(ctx context.Context) (string, error) {
 		Body: func(width int) string {
 			return teakit.Wrap("The first source is the primary; the others are tried in order when it fails.", width)
 		},
-		Hint:       "home/end or tab lanes · space check · shift+↑/↓ reorder · d remove · enter continue · esc back",
-		SearchHint: "type to narrow · enter/↓ to the presets · esc clear",
+		Hint: "home/end lanes · space check · shift+↑/↓ reorder · d remove · / filter · enter continue · esc back",
 	}
 	l.Lanes = []teakit.Lane{
 		{Title: "Sources", Kind: teakit.OrderLane, Pool: 1},
 		{
-			Title: "Presets", Kind: teakit.CheckLane, Options: presets, Search: "Search presets",
+			Title: "Presets", Kind: teakit.CheckLane, Options: presets,
 			Checked: []bool{true, false, true, true, false},
 			Order:   []int{0, 2, 3},
 			Accept: func(checked []bool) error {
@@ -46,7 +45,7 @@ func demoOrdered(ctx context.Context) (string, error) {
 			},
 		},
 	}
-	if err := (&teakit.Step{Screen: l, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: l, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var order []string

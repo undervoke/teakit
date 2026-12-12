@@ -7,17 +7,17 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// TestSearchKeepsHiddenChangesInConfirmation catches a confirmation that
-// lists rows through the tree a search narrowed, so that a change the search
-// hides is submitted without being listed. Delete it with the search box.
-func TestSearchKeepsHiddenChangesInConfirmation(t *testing.T) {
+// TestFilterKeepsHiddenChangesInConfirmation catches a confirmation that
+// lists rows through the tree a search filter narrowed, so that a change the
+// filter hides is submitted without being listed. Delete it with the search
+// filter.
+func TestFilterKeepsHiddenChangesInConfirmation(t *testing.T) {
 	c := &Rows{Rows: []Row{
 		&ToggleRow{Option: Option{Label: "Theme"}, Values: []string{"light", "dark"}},
 		&ToggleRow{Option: Option{Label: "Font"}, Values: []string{"mono", "sans"}},
 	}}
 	tabs := &Tabs{
 		Tabs:    []Tab{{Label: "General", Page: c}},
-		Search:  "Search",
 		Submit:  "Submit",
 		Confirm: func() Confirmation { return Confirmation{Title: "Apply?"} },
 	}

@@ -19,6 +19,10 @@ var (
 	// program ended without an answer, as on a termination signal. It wraps
 	// ErrLeave, so a caller that tells them apart checks it first.
 	ErrInterrupt = fmt.Errorf("interrupt: %w", ErrLeave)
+	// ErrHome reports that the user left the flow for the home screen with
+	// ctrl+c. It wraps ErrLeave, so a caller that tells them apart checks it
+	// first.
+	ErrHome = fmt.Errorf("home: %w", ErrLeave)
 )
 
 // Step is one screen of a flow. Run shows it as its own program, which
@@ -27,10 +31,16 @@ var (
 type Step struct {
 	// Screen is what the step shows; nil for the leave question alone.
 	Screen Screen
-	// Back is set when a previous screen exists, which esc returns to.
+	// Back is set when the flow has a page before this one, which esc returns
+	// to at once: nothing is asked, and the screen keeps what the user entered
+	// for the tool to show again. Where a menu or the home screen is behind,
+	// leave it unset, so that esc asks before the screen's changes are lost.
 	Back bool
-	// Unsaved is set when leaving the flow loses something, so esc asks first
-	// where there is no previous screen.
+	// Home is set when a home screen exists above this one, which ctrl+c
+	// returns to.
+	Home bool
+	// Unsaved is set when leaving the flow loses something, so ctrl+c asks
+	// first, and esc where there is no previous screen.
 	Unsaved bool
 	// Leave words the leave question, which is shown like a select.
 	Leave LeaveConfig
@@ -40,11 +50,11 @@ type Step struct {
 	Width int
 }
 
-// leave returns the leave question's wording. A screen that loses its own
-// changes has a title even when the tool gives none.
-func (s *Step) leave() LeaveConfig {
+// leave returns the leave question's wording. Where leaving loses a screen's
+// own changes, it has a title even when the tool gives none.
+func (s *Step) leave(loses bool) LeaveConfig {
 	cfg := s.Leave
-	if cfg.Title == "" && s.Screen != nil && s.Screen.loses() {
+	if cfg.Title == "" && loses {
 		cfg.Title = "Leave without submitting?"
 	}
 	return cfg
@@ -52,10 +62,11 @@ func (s *Step) leave() LeaveConfig {
 
 // Run shows s until the user leaves it. It returns nil when the question was
 // answered, the form submitted, or the user went on from a diff or stayed at a
-// lone leave question; ErrBack when the user went back, discarding what the
-// screen changed; ErrInterrupt on ctrl+c or when the program ended without
-// an answer, as on a termination signal; and ErrLeave when they otherwise
-// left the flow.
+// lone leave question; ErrBack when the user went back with esc, the screen
+// keeping what they entered; ErrHome on ctrl+c when Home is set;
+// ErrInterrupt on ctrl+c otherwise, or when the program ended without an
+// answer, as on a termination signal; and ErrLeave when they otherwise left
+// the flow.
 func (s *Step) Run(ctx context.Context, opts ...tea.ProgramOption) error {
 	m := NewStepModel(s)
 	if err := show(ctx, m, opts); err != nil {
@@ -76,7 +87,7 @@ func (s *Step) Run(ctx context.Context, opts ...tea.ProgramOption) error {
 type StepModel struct {
 	s             *Step
 	quit          *LeaveModel // the leave question while it is up
-	back          bool        // leaving at the question goes back
+	leaving       error       // what leaving at the question ends with
 	width, height int
 	sized         bool // the host set the size
 	result        error
@@ -91,7 +102,7 @@ func NewStepModel(s *Step) *StepModel {
 	if s.Screen != nil {
 		s.Screen.start()
 	} else {
-		m.ask(false)
+		m.ask(ErrLeave)
 	}
 	m.resize(0, 0)
 	return m
@@ -138,10 +149,28 @@ func (m *StepModel) Done() bool { return m.done }
 // Result returns what Run would, once the model is Done.
 func (m *StepModel) Result() error { return m.result }
 
-// ask puts up the leave question; leaving there goes back when back is set.
-func (m *StepModel) ask(back bool) {
-	q := NewLeave(m.s.leave())
-	m.quit, m.back = &q, back
+// ask puts up the leave question; leaving there ends with leaving.
+func (m *StepModel) ask(leaving error) {
+	q := NewLeave(m.question())
+	m.quit, m.leaving = &q, leaving
+}
+
+// question returns the leave question's wording.
+func (m *StepModel) question() LeaveConfig { return m.s.leave(m.loses()) }
+
+// loses reports whether leaving loses changes the step's screen holds, or
+// the screen a row of it opened in its place.
+func (m *StepModel) loses() bool {
+	return m.s.Screen != nil && m.s.Screen.loses() || m.away != nil && m.away.loses()
+}
+
+// interrupted is what ctrl+c ends the step with: going home where there is
+// a home screen, or else leaving the flow.
+func (m *StepModel) interrupted() error {
+	if m.s.Home {
+		return ErrHome
+	}
+	return ErrInterrupt
 }
 
 func (m *StepModel) end(result error) tea.Cmd {
@@ -188,12 +217,19 @@ func (m *StepModel) head() []string {
 }
 
 func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "ctrl+c" {
-		return m.end(ErrInterrupt)
-	}
 	s, p := m.s, m.s.Screen
+	// Ctrl+C leaves the flow, or goes home, asking first where that loses
+	// something, in a screen a row opened too; at the question it leaves at
+	// once.
+	if msg.String() == "ctrl+c" {
+		if m.quit == nil && (m.loses() || s.Unsaved) {
+			m.ask(m.interrupted())
+			return nil
+		}
+		return m.end(m.interrupted())
+	}
 	if m.quit != nil {
-		if _, shown := leaveView(s.leave(), m.quit.Cursor(), m.width, m.height); !shown {
+		if _, shown := leaveView(m.question(), m.quit.Cursor(), m.width, m.height); !shown {
 			return nil
 		}
 		next, _ := m.quit.Update(msg)
@@ -205,12 +241,9 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 				return m.end(nil)
 			}
 		case Leave:
-			if m.back {
-				return m.end(ErrBack)
-			}
-			return m.end(ErrLeave)
+			return m.end(m.leaving)
 		case Interrupt:
-			return m.end(ErrInterrupt)
+			return m.end(m.interrupted())
 		}
 		return nil
 	}
@@ -247,11 +280,11 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case outEsc, outCancel:
 		switch {
-		case p.loses() || !s.Back && s.Unsaved:
-			m.ask(s.Back)
-			return nil
 		case s.Back:
 			return m.end(ErrBack)
+		case p.loses() || s.Unsaved:
+			m.ask(ErrLeave)
+			return nil
 		default:
 			return m.end(ErrLeave)
 		}
@@ -268,7 +301,7 @@ func (m *StepModel) frame() frame {
 // View draws the step.
 func (m *StepModel) View() string {
 	if m.quit != nil {
-		view, _ := leaveView(m.s.leave(), m.quit.Cursor(), m.width, m.height)
+		view, _ := leaveView(m.question(), m.quit.Cursor(), m.width, m.height)
 		return view
 	}
 	return m.frame().view()

@@ -38,9 +38,13 @@ type Page interface {
 	// count it can reach.
 	tally(widest bool) tally
 	// narrow hides the rows that miss qs, and returns how many pass, without
-	// the search boxes inside the page, and whether the page stays shown: a
-	// page that search does not narrow always does.
+	// the filters inside the page, and whether the page stays shown: a page
+	// that a container's filter does not narrow always does.
 	narrow(qs []query) (n int, stays bool)
+	// filterAt returns the search filter of the place in the page that holds
+	// the focus, which / calls and esc releases first; nil where there is
+	// none, so that / calls the container's.
+	filterAt() *searchFilter
 	// held returns what the page holds, to tell when a preview is out of
 	// date.
 	held() string

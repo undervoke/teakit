@@ -21,8 +21,14 @@ import (
 // Accept passes. The first lane that is not gets the focus, with why.
 //
 // Home and End, or Tab and Shift+Tab, move to the lane before or after,
-// around the ends, from a lane's search box too; left and right move by
-// group in a lane's list.
+// around the ends; left and right move by group in a lane's list. / calls a
+// pick or check lane's search filter, which narrows its options; while the
+// caret is in it, Home and End are the query's, and Tab and Shift+Tab move
+// lanes with the caret off and the query kept. The enter or number that
+// takes a lane's selection releases its filter, whatever comes of it. Esc
+// releases the filter of the lane with the focus first; then Esc and
+// Backspace go back to the lane on the left, and from the Submit row to the
+// last lane, and Esc on the first lane leaves the screen.
 type Lanes struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -33,8 +39,6 @@ type Lanes struct {
 	// satisfied.
 	Submit string
 	Hint   string
-	// SearchHint replaces Hint while a search box has the focus.
-	SearchHint string
 
 	active int // the lane with the focus; len(Lanes) for the Submit row
 	from   int // the lane the Submit row was reached from
@@ -54,33 +58,31 @@ const (
 	OrderLane
 )
 
-// Lane is one list of Lanes. Outside a search box, it takes the keys a
-// Select takes, and a check lane those of a MultiSelect.
+// Lane is one list of Lanes. Outside its filter, it takes the keys a Select
+// takes, and a check lane those of a MultiSelect.
 type Lane struct {
 	Title string
 	Kind  LaneKind
 	// Options are what a pick lane or a check lane offers; an order lane has
 	// none of its own.
 	Options []Option
-	// Search, when set, is the placeholder of a search box above the options,
-	// which narrows them by their label, note, Keywords, and groups.
-	Search string
 	// Shows reports whether option i is offered, and may read what the other
 	// lanes hold. It runs again after every change, from opening on, and a
 	// pick or check of an option it no longer offers, or of an Excluded one,
 	// is undone, a check with the options that require it, whatever
-	// LockDependencies says. A search box only narrows what is shown,
+	// LockDependencies says. The search filter only narrows what is shown,
 	// and undoes nothing. Nil offers every option. Space undoes a pick, which
 	// two lanes that narrow each other need to change both.
 	Shows func(i int) bool
 
-	// Typed, when set on a pick lane, notes a last row that holds the search
-	// text, for a value the options do not offer. Picking it sets Text.
+	// Typed, when set on a pick lane, notes a last row that holds the
+	// filter's text while it has any, for a value the options do not offer.
+	// Picking it sets Text.
 	Typed string
 	// Pick is the index in Options of a pick lane's option picked, set in
 	// place; -1 for none.
 	Pick int
-	// Text is the search text picked from the Typed row, while Pick is -1.
+	// Text is the filter's text picked from the Typed row, while Pick is -1.
 	Text string
 
 	// Checked, Origins, LockDependencies, and Accept are those of a
@@ -118,9 +120,9 @@ func (l *Lanes) list(i int) list {
 	ls := list{listState: &sp.listState, cursor: &sp.cursor}
 	switch lane.Kind {
 	case PickLane:
-		ls.options, ls.search, ls.typed, ls.one, ls.pick, ls.text = lane.Options, lane.Search, lane.Typed, true, &lane.Pick, &lane.Text
+		ls.options, ls.typed, ls.one, ls.pick, ls.text = lane.Options, lane.Typed, true, &lane.Pick, &lane.Text
 	case CheckLane:
-		ls.options, ls.search = lane.Options, lane.Search
+		ls.options = lane.Options
 		ls.checks = &checkList{checked: lane.Checked, origins: &lane.Origins, order: &lane.Order, lock: lane.LockDependencies, accept: lane.Accept}
 	case OrderLane:
 		ls.options = l.ranked(i)
@@ -178,7 +180,6 @@ func (l *Lanes) start() {
 				}
 			}
 			l.list(i).start()
-			l.spots[i].find.blur()
 		}
 	}
 	l.settle()
@@ -189,7 +190,7 @@ func (l *Lanes) resize(int)  {}
 func (l *Lanes) loses() bool { return false }
 
 func (l *Lanes) entering() bool {
-	return l.active < len(l.spots) && l.spots[l.active].find.open
+	return l.active < len(l.spots) && l.spots[l.active].filter.caret
 }
 
 func (l *Lanes) edit(msg tea.Msg) tea.Cmd {
@@ -296,19 +297,24 @@ func (l *Lanes) onEnter(i int) outcome {
 	return kept
 }
 
-// enter gives lane i, or the Submit row, the focus where the lane had it.
+// enter gives lane i, or the Submit row, the focus where the lane had it,
+// turning the caret off in the lane it leaves.
 func (l *Lanes) enter(i int) {
 	if l.active < len(l.spots) {
-		l.spots[l.active].find.blur()
+		if l.spots[l.active].filter.caret {
+			l.spots[l.active].filter.leave()
+			l.list(l.active).keepCursor()
+		}
 		if i == len(l.Lanes) {
 			l.from = l.active
 		}
 	}
 	l.active = i
-	if i < len(l.spots) && l.spots[i].box {
-		l.spots[i].find.focus()
-	}
 }
+
+// filters reports whether lane i has a search filter: an order lane has
+// none.
+func (l *Lanes) filters(i int) bool { return l.Lanes[i].Kind != OrderLane }
 
 // move goes dir lanes over, around the ends, through the Submit row.
 func (l *Lanes) move(dir int) {
@@ -326,11 +332,12 @@ func (l *Lanes) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 		l.spots[i].message = message{}
 	}
 	key := msg.String()
-	switch key {
-	case "end", "tab":
+	// Home and End are the query's while the caret is on.
+	switch caret := l.entering(); {
+	case key == "tab", key == "end" && !caret:
 		l.move(1)
 		return kept, nil
-	case "home", "shift+tab":
+	case key == "shift+tab", key == "home" && !caret:
 		l.move(-1)
 		return kept, nil
 	}
@@ -339,30 +346,40 @@ func (l *Lanes) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 		return l.pressSubmit(key, e), nil
 	}
 	ls := l.list(i)
-	if ls.find.open {
-		return ls.pressBox(msg, e)
-	}
+	laneRoom := func() int { return l.laneRoom(i, room()) }
+	var r listResult
 	switch {
-	case key == "backspace":
+	case ls.filter.caret, key == "esc" && ls.filter.on():
+		r = ls.press(msg, e, laneRoom)
+	case key == "/" && !l.filters(i):
+		return kept, nil
+	case key == "backspace", key == "esc" && i > 0:
 		if i > 0 {
 			l.enter(i - 1)
 		}
 		return kept, nil
 	case l.Lanes[i].Kind == OrderLane && l.pressOrder(key):
 		return kept, nil
+	default:
+		r = ls.press(msg, e, laneRoom)
 	}
-	r := ls.press(msg, e, func() int { return l.laneRoom(i, room()) })
 	if r.changed {
 		l.settle()
 	}
 	if !r.entered {
 		return r.out, r.cmd
 	}
+	picked := true
 	if l.Lanes[i].Kind == PickLane && slices.Contains(ls.tree().stops, l.spots[i].cursor) {
-		if !ls.pickAt() {
-			return kept, nil
+		if picked = ls.pickAt(); picked {
+			l.settle()
 		}
-		l.settle()
+	}
+	// The enter or number releases the filter, the pick refused or not; after
+	// the pick, which the Typed row needs the filter's text for.
+	ls.release()
+	if !picked {
+		return kept, nil
 	}
 	return l.onEnter(i), nil
 }
@@ -412,7 +429,7 @@ func (l *Lanes) pressSubmit(key string, e edges) outcome {
 		return answered
 	case "up":
 		l.enter(l.from)
-	case "backspace":
+	case "backspace", "esc":
 		l.enter(max(len(l.Lanes)-1, 0))
 	default:
 		return paneEdge(key, e)
@@ -426,16 +443,16 @@ func (l *Lanes) laneRoom(i, room int) int {
 	if l.Submit != "" {
 		room -= 2
 	}
-	if l.Lanes[i].Search != "" {
-		room -= 3
+	if l.filters(i) {
+		room-- // the filter's line, drawn or not
 	}
 	return max(room, 1)
 }
 
 func (l *Lanes) chrome() chrome {
 	hint := l.Hint
-	if l.entering() && l.SearchHint != "" {
-		hint = l.SearchHint
+	if l.entering() {
+		hint = filterHint
 	}
 	var msg message
 	if l.active < len(l.spots) {
@@ -519,10 +536,9 @@ func (l *Lanes) lanes(width, height int) []string {
 // tallest is how many rows lane i takes cells wide with every option it may
 // offer, so that it keeps its height as picks and queries narrow it.
 func (l *Lanes) tallest(i, cells int) int {
-	lane := l.Lanes[i]
 	n := len(l.every(i).items(cells - 4).all)
-	if lane.Search != "" {
-		n += 3
+	if l.filters(i) {
+		n++ // the filter's line, so that calling it keeps the height
 	}
 	return max(n, 1) + 2
 }
@@ -650,14 +666,11 @@ func (l *Lanes) widths(width int) []int {
 }
 
 // natural is the width lane i takes framed: its widest option or group
-// header, with its number and mark, its title, or its search box.
+// header, with its number and mark, or its title.
 func (l *Lanes) natural(i int) int {
 	lane := l.Lanes[i]
 	every := l.every(i)
 	w := ansi.StringWidth(lane.Title) + 2
-	if lane.Search != "" {
-		w = max(w, ansi.StringWidth(lane.Search)+8)
-	}
 	// The cursor's lead, the widest number, and the mark of a pick or check.
 	lead := 2 + len(strconv.Itoa(len(every.options))) + 2
 	switch {
@@ -695,8 +708,8 @@ func (l *Lanes) column(i, cells, rows int) []string {
 	}
 	title := lane.Title + l.mark(i)
 	inner := cells - 4
-	box := ls.boxLines(inner, focus)
 	options := ls.optionList(focus)
+	line := ls.filter.line(inner)
 	list := options.items(inner)
 	if !slices.ContainsFunc(options.options, func(o Option) bool { return !o.Excluded }) {
 		none := []string{Muted.Render("No options")}
@@ -705,14 +718,14 @@ func (l *Lanes) column(i, cells, rows int) []string {
 	var body []string
 	switch room := rows - 2; {
 	case rows < 0:
-		body = slices.Concat(box, list.all)
+		body = slices.Concat(line, list.all)
 	case rows < 3:
 		return slices.Repeat([]string{spaces(cells)}, rows)
 	default:
-		if room <= len(box) {
-			box = nil
+		if room <= len(line) {
+			line = nil
 		}
-		body = slices.Concat(box, list.draw(room-len(box)))
+		body = slices.Concat(line, list.draw(room-len(line)))
 	}
 	out := []string{b.cap(title, cells, role)}
 	for _, row := range body {

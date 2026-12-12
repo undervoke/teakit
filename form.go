@@ -15,10 +15,18 @@ import (
 // of one field: up and down move item by item through every field as
 // through one list, left and right go to the first item of the group or the
 // field before or after, stopping at the ends, and tab and shift+tab to the
-// field before or after. Enter acts on the item at the cursor; on the Submit
-// row it checks every answer again and submits. A form of one field has no
-// Submit row, and enter answers there as the same control does alone. Use a
-// form as a Step's Screen; after the step, each field holds its answer.
+// field before or after. Enter takes the item at the cursor where the field
+// takes one, picking an option or checking text, and once it is taken goes
+// on to the first item of the next field, and from the last to the Submit
+// row; on the Submit row it checks every answer again and submits. Esc goes
+// back to the field before, on the item its cursor was on, and from the
+// first field out of the form. / calls the search filter of a field that
+// lists options or rows, which narrows them; enter in the field releases
+// it, whether the field takes the answer or not, and esc releases it before
+// going back. A form of one
+// field has no Submit row, and enter answers there as the same control does
+// alone. Use a form as a Step's Screen; after the step, each field holds its
+// answer.
 type Form struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -29,6 +37,7 @@ type Form struct {
 	Hint  string
 
 	at          int      // the field at the cursor, or len(Fields) for the Submit row
+	shown       bool     // the form was shown before
 	answers     []string // each field's answer when the form was shown
 	outerSubmit bool     // a container's Submit item submits it, in place of the Submit row
 }
@@ -66,12 +75,17 @@ type Field interface {
 	// update handles a message with the cursor in the field. alone reports
 	// that no Submit row is in view, so that enter answers as the same
 	// control does alone. answered means the item at the cursor took the
-	// answer; outOpen and outLink go out of the form, which then passes on
-	// what opened and linked return.
+	// answer, or on enter, where no Submit row is in view, that the field
+	// has nothing to take; outOpen and outLink go out of the form, which
+	// then passes on what opened and linked return.
 	update(msg tea.Msg, alone bool) (outcome, tea.Cmd)
-	// editing reports that a row of the field takes every key, as a text
-	// row being edited does; the form then passes it every message.
+	// editing reports that the field takes every key, as a text row being
+	// edited or a filter being typed in does; the form then passes it every
+	// message.
 	editing() bool
+	// filterAt returns the field's search filter, which esc releases before
+	// going back; nil for a field without one.
+	filterAt() *searchFilter
 	// accepted checks the answer and keeps why it was rejected.
 	accepted() bool
 	// held returns the answer as it stands, to tell whether it changed.
@@ -118,14 +132,24 @@ func (f *Form) loses() bool {
 	return false
 }
 
+// start readies the form for a showing: shown again, the cursor starts on
+// the place it was on where that still shows, and otherwise at the top.
 func (f *Form) start() {
-	f.answers, f.outerSubmit = nil, false
+	last, again := place{field: f.at}, f.shown && f.at <= len(f.Fields)
+	if again && f.at < len(f.Fields) {
+		last.item, _ = f.Fields[f.at].Field.stops()
+	}
+	f.answers, f.outerSubmit, f.shown = nil, false, true
 	for _, item := range f.Fields {
 		item.Field.start()
 		item.Field.blur()
 		f.answers = append(f.answers, item.Field.held())
 	}
 	shareKeys(f.reviewed(nil))
+	if again && slices.Contains(f.places(), last) {
+		f.goTo(last)
+		return
+	}
 	if order := f.tree().order; len(order) > 0 {
 		f.at = order[0]
 	}
@@ -148,6 +172,15 @@ func (f *Form) opened() (Screen, func()) {
 	return nil, nil
 }
 func (f *Form) narrow([]query) (int, bool) { return 0, true }
+
+// filterAt returns the filter of the field at the cursor; nil on the Submit
+// row.
+func (f *Form) filterAt() *searchFilter {
+	if f.at < len(f.Fields) {
+		return f.Fields[f.at].Field.filterAt()
+	}
+	return nil
+}
 
 func (f *Form) reviewed(g *Group) []reviewPage {
 	var pages []reviewPage
@@ -313,7 +346,10 @@ func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	key := msg.String()
 	switch key {
 	case "esc":
-		return outEsc, nil
+		if at := f.filterAt(); at != nil && at.on() {
+			return f.update(msg)
+		}
+		return f.back(), nil
 	case "backspace":
 		if !f.entering() {
 			return paneEdge(key, e), nil
@@ -340,7 +376,35 @@ func (f *Form) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 		}
 		return kept, nil
 	}
-	return f.update(msg)
+	if key == "enter" && !f.alone() {
+		out, cmd := f.Fields[f.at].Field.update(msg, false)
+		f.release()
+		if out == answered {
+			f.jump(1)
+		}
+		return kept, cmd
+	}
+	out, cmd := f.update(msg)
+	if key == "enter" {
+		f.release()
+	}
+	return out, cmd
+}
+
+// back goes to the field before, on the item its cursor was on, or out of
+// the form from the first.
+func (f *Form) back() outcome {
+	units := f.fields()
+	pos := slices.Index(units, f.at)
+	if pos <= 0 {
+		return outEsc
+	}
+	to := place{field: units[pos-1]}
+	if to.field < len(f.Fields) {
+		to.item, _ = f.Fields[to.field].Field.stops()
+	}
+	f.goTo(to)
+	return kept
 }
 
 // letterKey turns k, j, h, and l into the arrows they stand for.
@@ -364,6 +428,14 @@ func (f *Form) edit(msg tea.Msg) tea.Cmd {
 	}
 	_, cmd := f.update(msg)
 	return cmd
+}
+
+// release releases the filter of the field at the cursor, as enter there
+// completes the field's selection.
+func (f *Form) release() {
+	if at := f.filterAt(); at != nil {
+		at.release()
+	}
 }
 
 // update passes a message to the field at the cursor, and answers when the
@@ -392,7 +464,11 @@ func (f *Form) submit() bool {
 }
 
 func (f *Form) chrome() chrome {
-	return chrome{title: f.Title, body: f.Body, hint: f.Hint}
+	hint := f.Hint
+	if at := f.filterAt(); at != nil && at.caret {
+		hint = filterHint
+	}
+	return chrome{title: f.Title, body: f.Body, hint: hint}
 }
 
 func (f *Form) items(width int, focus bool) paneRows {
@@ -484,6 +560,7 @@ func (f *InputField) stops() (int, int)            { return 0, 1 }
 func (f *InputField) blur()                        { f.text.Blur() }
 func (f *InputField) group(int) bool               { return false }
 func (f *InputField) editing() bool                { return false }
+func (f *InputField) filterAt() *searchFilter      { return nil }
 func (f *InputField) opened() (Screen, func())     { return nil, nil }
 func (f *InputField) linked() Page                 { return nil }
 func (f *InputField) reviewed(*Group) []reviewPage { return nil }
@@ -557,25 +634,34 @@ type SelectField struct {
 	// not submit.
 	Pick int
 
-	at      int    // the option at the cursor
-	digit   string // the first digit of a two-digit option number
+	listState
+	at      int // the option at the cursor
 	invalid string
 	refusal string
 }
 
-func (f *SelectField) start() { f.invalid, f.refusal = "", "" }
+// list returns the field as the list it is, whose keys it takes: a number
+// or enter picks, and / calls its filter.
+func (f *SelectField) list() list {
+	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.at, one: true}
+}
+
+func (f *SelectField) start() {
+	f.invalid, f.refusal = "", ""
+	f.list().start()
+}
 
 func (f *SelectField) stops() (int, int) {
-	stops := optionsTree(f.Options, false).stops
+	stops := f.list().tree().stops
 	return max(slices.Index(stops, f.at), 0), len(stops)
 }
 
 func (f *SelectField) point(pos int) {
-	f.at, f.digit = optionsTree(f.Options, false).stops[pos], ""
+	f.at, f.digit = f.list().tree().stops[pos], ""
 }
 
 func (f *SelectField) group(dir int) bool {
-	to, ok := optionsTree(f.Options, false).group(f.at, dir, 1)
+	to, ok := f.list().tree().group(f.at, dir, 1)
 	f.at, f.digit = to, ""
 	return ok
 }
@@ -585,7 +671,8 @@ func (f *SelectField) blur()                        { f.refusal = "" }
 func (f *SelectField) resize(int)                   {}
 func (f *SelectField) reviewed(*Group) []reviewPage { return nil }
 func (f *SelectField) tally(bool) tally             { return tally{} }
-func (f *SelectField) editing() bool                { return false }
+func (f *SelectField) editing() bool                { return f.filter.caret }
+func (f *SelectField) filterAt() *searchFilter      { return &f.filter }
 func (f *SelectField) opened() (Screen, func())     { return nil, nil }
 func (f *SelectField) linked() Page                 { return nil }
 
@@ -594,13 +681,14 @@ func (f *SelectField) linked() Page                 { return nil }
 func (f *SelectField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
-		return kept, nil
+		return kept, f.list().edit(msg)
 	}
 	f.refusal = ""
-	if (m.String() == "enter" || optionsTree(f.Options, false).pick(m.String(), &f.at, &f.digit)) && f.pick() {
-		return answered, nil
+	r := f.list().press(m, edges{}, func() int { return 1 })
+	if r.entered && f.pick() {
+		return answered, r.cmd
 	}
-	return kept, nil
+	return kept, r.cmd
 }
 
 // pick takes the option at the cursor unless it is refused.
@@ -633,9 +721,16 @@ func (f *SelectField) accepted() bool {
 func (f *SelectField) draw(width int, here bool) ([]string, int) {
 	lines := drawField(f.Title, f.Help, width, here)
 	at := -1
-	tree := optionsTree(f.Options, false)
-	if here && slices.Contains(tree.stops, f.at) {
+	tree := f.list().tree()
+	if here && !f.filter.caret && slices.Contains(tree.stops, f.at) {
 		at = f.at
+	}
+	cursor := 0
+	if here && f.filter.caret {
+		cursor = len(lines)
+	}
+	for _, line := range f.filter.line(width - 2) {
+		lines = append(lines, "  "+line)
 	}
 	v := listView{
 		groupTree: tree, cursor: at, after: f.After,
@@ -663,7 +758,6 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		}
 		return strings.Split(drawn, "\n"), 0
 	})
-	cursor := 0
 	if at >= 0 && at < len(f.Options) && !f.Options[at].Excluded {
 		cursor = len(lines) + r.row
 	}
@@ -675,9 +769,9 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 }
 
 // CheckField is a Form's field that checks any number of its numbered
-// options, as a MultiSelect does: space and enter check or uncheck the
-// option at the cursor, a checks every option, and n clears the direct
-// checks. A number moves to its option.
+// options, as a MultiSelect does: space or x checks or unchecks the option at
+// the cursor, a checks every option, and n clears the direct checks. A number
+// moves to its option.
 type CheckField struct {
 	Title   string
 	Help    string
@@ -724,23 +818,28 @@ func (f *CheckField) group(dir int) bool {
 }
 
 func (f *CheckField) types() bool { return false }
-func (f *CheckField) blur()       { f.message = message{} }
-func (f *CheckField) resize(int)  {}
 
-// update does what space does on enter, or answers once the checks pass
-// when alone, as a MultiSelect does.
+func (f *CheckField) filterAt() *searchFilter { return &f.filter }
+func (f *CheckField) blur()                   { f.message = message{} }
+func (f *CheckField) resize(int)              {}
+
+// update answers on enter, once the checks pass when alone, as a
+// MultiSelect does; elsewhere enter takes nothing.
 func (f *CheckField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return kept, nil
+	switch {
+	case !ok:
+		return kept, f.list().edit(msg)
+	case f.filter.caret:
+		return kept, f.list().press(m, edges{}, func() int { return 1 }).cmd
 	}
-	if m.String() == "enter" {
-		if alone {
-			if f.accepted() {
-				return answered, nil
-			}
+	switch m.String() {
+	case "enter":
+		if alone && !f.accepted() {
 			return kept, nil
 		}
+		return answered, nil
+	case "x":
 		m = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
 	return kept, f.list().press(m, edges{}, func() int { return 1 }).cmd
@@ -750,7 +849,7 @@ func (f *CheckField) accepted() bool               { return f.list().accepted() 
 func (f *CheckField) held() string                 { return fmt.Sprint(f.Checked) }
 func (f *CheckField) reviewed(*Group) []reviewPage { return nil }
 func (f *CheckField) tally(widest bool) tally      { return checkTally(f.Options, f.Checked, widest) }
-func (f *CheckField) editing() bool                { return false }
+func (f *CheckField) editing() bool                { return f.filter.caret }
 func (f *CheckField) opened() (Screen, func())     { return nil, nil }
 func (f *CheckField) linked() Page                 { return nil }
 
@@ -758,7 +857,13 @@ func (f *CheckField) draw(width int, here bool) ([]string, int) {
 	lines := drawField(f.Title, f.Help, width, here)
 	r := f.list().optionList(here).rows(width - 2)
 	cursor := 0
-	if here {
+	if here && f.filter.caret {
+		cursor = len(lines)
+	}
+	for _, line := range f.filter.line(width - 2) {
+		lines = append(lines, "  "+line)
+	}
+	if here && !f.filter.caret {
 		cursor = len(lines) + r.row
 	}
 	for _, line := range r.items {
@@ -771,9 +876,10 @@ func (f *CheckField) draw(width int, here bool) ([]string, int) {
 // at the cursor as in Rows, such as taking a toggle row's next value,
 // editing a text row, or opening an open row's screen. Use it where the user
 // can predict the values; a SelectField or a CheckField lists them. Enter
-// does what e does, or answers when the field is alone, as Rows does; while
-// a row takes every key, such as a text row being edited, enter and esc go
-// to the row. Rows that hold the same key are refused as in Rows.
+// answers when the field is alone, as Rows does, and elsewhere takes
+// nothing; while a row takes every key, such as a text row being edited,
+// enter and esc go to the row. Rows that hold the same key are refused as in
+// Rows.
 type ToggleField struct {
 	Title string
 	Help  string
@@ -812,18 +918,18 @@ func (f *ToggleField) types() bool      { return false }
 func (f *ToggleField) blur()            { f.c.message = message{} }
 func (f *ToggleField) resize(width int) { f.c.resize(width) }
 
-// update passes a message to the rows, where enter does what e does, or
-// answers once the rows pass their checks when alone, as Rows does.
+// update passes a message to the rows. Enter answers once the rows pass
+// their checks when alone, as Rows does, and elsewhere takes nothing.
 func (f *ToggleField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, f.c.edit(msg)
 	}
-	if m.String() == "enter" && alone && !f.c.entering() {
-		if f.c.accepted() {
-			return answered, nil
+	if m.String() == "enter" && !f.c.entering() {
+		if alone && !f.c.accepted() {
+			return kept, nil
 		}
-		return kept, nil
+		return answered, nil
 	}
 	out, cmd := f.c.press(m, edges{}, func() int { return 1 })
 	if out == outOpen || out == outLink {
@@ -833,6 +939,7 @@ func (f *ToggleField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 }
 
 func (f *ToggleField) editing() bool            { return f.c.entering() }
+func (f *ToggleField) filterAt() *searchFilter  { return &f.c.filter }
 func (f *ToggleField) opened() (Screen, func()) { return f.c.opened() }
 func (f *ToggleField) linked() Page             { return f.c.linked() }
 
@@ -848,7 +955,13 @@ func (f *ToggleField) draw(width int, here bool) ([]string, int) {
 	lines := drawField(f.Title, f.Help, width, here)
 	r := f.c.rows(width-2, here)
 	cursor := 0
-	if here {
+	if here && f.c.filter.caret {
+		cursor = len(lines)
+	}
+	for _, line := range f.c.filter.line(width - 2) {
+		lines = append(lines, "  "+line)
+	}
+	if here && !f.c.filter.caret {
 		cursor = len(lines) + r.row
 	}
 	for _, line := range r.items {

@@ -9,18 +9,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// searchBox is a box whose query narrows the rows of a list as it is typed.
-type searchBox struct {
+// searchFilter is a query, hidden until / calls it, that narrows the items
+// of a place as it is typed. It is on while the caret is in it or while it
+// holds a query, applied with the caret off; esc releases it.
+type searchFilter struct {
 	query   Input
-	open    bool // the box has the focus
-	matches int  // the rows that the query lets through
+	caret   bool // keys edit the query, and the focus is on its line
+	matches int  // the items that the query lets through
 }
 
-// finder is the state of a container's search box, whose matches count the
-// rows that the queries down to the box let through.
-type finder struct {
-	searchBox
-	from []spot // the focus on the active path when the box opened
+// filterHint replaces a screen's hint while the caret is in a filter.
+const filterHint = "type to filter · enter apply · esc clear"
+
+// tabsFilter is the state of a container's search filter, whose matches
+// count the rows that the queries down to it let through.
+type tabsFilter struct {
+	searchFilter
+	from []spot // the focus on the active path when / called the filter
 }
 
 // spot is where a container on the active path had the focus.
@@ -29,8 +34,9 @@ type spot struct {
 	bar    bool
 }
 
-// query is the terms typed into one search box, with the labels of the tabs
-// and sections from the box down to a page, which they match as well.
+// query is the terms typed into one search filter, with the labels of the
+// tabs and sections from its container down to a page, which they match as
+// well.
 type query struct {
 	terms  []string
 	labels string
@@ -53,7 +59,7 @@ func (s shelf) below(qs []query, i int) []query {
 }
 
 // passes reports whether every term of each query occurs in option o's
-// label, note, keywords, or groups, or in the labels below its box.
+// label, note, keywords, or groups, or in the labels below its container.
 func passes(o Option, qs []query) bool {
 	if len(qs) == 0 {
 		return true
@@ -106,31 +112,29 @@ func reach(options []Option, qs []query) (n int, stays bool) {
 	return n, n > 0
 }
 
-// narrowPages counts the rows below that pass qs, without the search boxes of
-// s and of the containers inside it, and then hides what misses them.
+// narrowPages counts the rows below that pass qs, without the filters of s
+// and of the containers inside it, and then hides what misses them.
 func (s shelf) narrowPages(qs []query) (n int, stays bool) {
 	for i, tab := range s.tabs {
 		m, ok := tab.Page.narrow(s.below(qs, i))
 		n, stays = n+m, stays || ok
 	}
-	s.filter(qs)
+	s.refilter(qs)
 	return n, stays
 }
 
-// filter hides what misses the search boxes: the rows of the pages below
-// them, and the tabs left with none. outer holds the queries of the boxes
-// around s. A hidden active tab gives way to the first one shown.
-func (s shelf) filter(outer []query) {
+// refilter hides what misses the containers' filters: the rows of the pages
+// below them, and the tabs left with none. outer holds the queries of the
+// filters around s. A hidden active tab gives way to the first one shown.
+func (s shelf) refilter(outer []query) {
 	qs := outer
-	if s.search != "" {
-		if terms := s.find.terms(); len(terms) > 0 {
-			qs = append(slices.Clone(outer), query{terms: terms})
-		}
+	if terms := s.filter.terms(); len(terms) > 0 {
+		qs = append(slices.Clone(outer), query{terms: terms})
 	}
-	s.hidden, s.find.matches = make([]bool, len(s.tabs)), 0
+	s.hidden, s.filter.matches = make([]bool, len(s.tabs)), 0
 	for i, tab := range s.tabs {
 		n, stays := tab.Page.narrow(s.below(qs, i))
-		s.find.matches += n
+		s.filter.matches += n
 		s.hidden[i] = len(qs) > 0 && !stays
 	}
 	if i := slices.Index(s.hidden, false); i >= 0 && s.skipped(*s.active) {
@@ -161,57 +165,78 @@ func (s shelf) shift(dir int) int {
 	return shown[(k+dir+len(shown))%len(shown)]
 }
 
-// openFind gives the focus to the search box nearest above it on the active
-// path, and reports whether there is one.
-func (s shelf) openFind() bool {
-	path := s.path()
-	focus := len(path) - 1
-	for k, level := range path {
-		if level.bar {
-			focus = k
-			break
+// narrow returns options with those that miss the query excluded, and
+// counts the matches.
+func (f *searchFilter) narrow(options []Option) []Option {
+	terms := f.terms()
+	f.matches = 0
+	if len(terms) > 0 {
+		options = slices.Clone(options)
+	}
+	for i := range options {
+		o := &options[i]
+		if len(terms) > 0 && !o.Excluded && !passes(*o, []query{{terms: terms}}) {
+			o.Excluded = true
+		}
+		if !o.Excluded {
+			f.matches++
 		}
 	}
-	for k := focus; k >= 0; k-- {
-		if path[k].search != "" {
-			path[k].showFind()
+	return options
+}
+
+// shows reports whether an entry is left to put the focus on.
+func (s shelf) shows() bool { return s.submit != "" || slices.Contains(s.hidden, false) }
+
+// focusLevel returns the position on the active path of the container whose
+// tabs or filter hold the focus, or of the innermost one, whose page does.
+func (s shelf) focusLevel(path []shelf) int {
+	for k, level := range path {
+		if level.holds() {
+			return k
+		}
+	}
+	return len(path) - 1
+}
+
+// callFilter puts the caret in the filter of the nearest container around
+// the focus, keeping where the focus was for esc to put back.
+func (s shelf) callFilter() {
+	path := s.path()
+	level := path[s.focusLevel(path)]
+	below := level.path()
+	level.filter.from = make([]spot, len(below))
+	for k, in := range below {
+		level.filter.from[k] = spot{*in.active, in.bar}
+	}
+	level.bar = false
+	level.filter.call()
+}
+
+// releaseFilter releases the innermost filter on around the focus, and
+// reports whether one was on.
+func (s shelf) releaseFilter() bool {
+	path := s.path()
+	for k := s.focusLevel(path); k >= 0; k-- {
+		if path[k].filter.on() {
+			path[k].filter.release()
 			return true
 		}
 	}
 	return false
 }
 
-// showFind gives the focus to s's search box, keeping where it was below s
-// for esc to return to.
-func (s shelf) showFind() {
-	path := s.path()
-	s.find.from = make([]spot, len(path))
-	for k, level := range path {
-		s.find.from[k] = spot{*level.active, level.bar}
-		level.bar = false
-	}
-	s.find.focus()
-}
-
-func (s shelf) pressFind(msg tea.KeyPressMsg, root bool) (outcome, tea.Cmd) {
-	switch msg.String() {
-	case "enter":
-		s.shutFind()
-		s.land(false)
-		s.expand()
-	case "down":
-		s.shutFind()
+// typeFilter handles a key while the caret is in s's filter. Applying it
+// puts the focus on the tabs, on the active one; esc puts back the focus
+// from before /.
+func (s shelf) typeFilter(msg tea.KeyPressMsg) (outcome, tea.Cmd) {
+	move, cmd := s.filter.typed(msg, s.shows())
+	switch move {
+	case filterFirst, filterLast:
 		s.bar = true
-	case "up":
-		if !root {
-			s.shutFind()
-			return outUp, nil
-		}
-	case "esc":
-		s.find.clear()
-		s.shutFind()
+	case filterBack:
 		level := s
-		for _, at := range s.find.from {
+		for _, at := range s.filter.from {
 			if at.active >= level.entries() {
 				break
 			}
@@ -222,77 +247,106 @@ func (s shelf) pressFind(msg tea.KeyPressMsg, root bool) (outcome, tea.Cmd) {
 			}
 			level = inner
 		}
-	default:
-		return kept, s.find.edit(msg)
 	}
-	return kept, nil
+	return kept, cmd
 }
 
-func (s shelf) shutFind() { s.find.blur() }
+// filterMove is where a key typed into a filter leaves the focus.
+type filterMove int
 
-func (b *searchBox) start(placeholder string) {
-	*b = searchBox{query: Input{Placeholder: placeholder}}
-	b.query.start()
+const (
+	filterStays filterMove = iota // the key edited the query, or did nothing
+	filterFirst                   // on the first item shown
+	filterLast                    // on the last item shown
+	filterBack                    // released, back where / found it
+)
+
+func (f *searchFilter) start() {
+	*f = searchFilter{}
+	f.query.start()
 }
+
+// on reports whether the filter is typed in or applied.
+func (f *searchFilter) on() bool { return f.caret || f.query.Value != "" }
 
 // terms returns the words of the query, folded.
-func (b *searchBox) terms() []string { return strings.Fields(fold(b.query.Value)) }
+func (f *searchFilter) terms() []string { return strings.Fields(fold(f.query.Value)) }
 
-func (b *searchBox) focus() {
-	b.open = true
-	b.query.text.Focus()
+// call puts the caret in the filter, in the query it holds.
+func (f *searchFilter) call() {
+	f.caret = true
+	f.query.text.Focus()
 }
 
-func (b *searchBox) blur() {
-	b.open = false
-	b.query.text.Blur()
+// release clears the query and hides the filter.
+func (f *searchFilter) release() {
+	f.caret = false
+	f.query.text.SetValue("")
+	f.query.Value = ""
+	f.query.text.Blur()
+	f.query.fit()
 }
 
-func (b *searchBox) clear() {
-	b.query.text.SetValue("")
-	b.query.Value = ""
-	b.query.fit()
-}
-
-func (b *searchBox) edit(msg tea.Msg) tea.Cmd { return b.query.edit(msg) }
-
-// lines draws the box cells wide, heavy with focus: the query, or the
-// placeholder, and while the box has the focus or a query, how many rows it
-// lets through, where that leaves room for the text.
-func (b *searchBox) lines(cells int, focus bool) []string {
-	bx := lightBox
-	if focus {
-		bx = heavyBox
+// typed handles a key while the caret is on. Enter and down apply the query
+// for the focus to go to the first item shown, and up to the last; with no
+// query they release it as esc does, and with nothing shown they do
+// nothing. Other keys edit the query.
+func (f *searchFilter) typed(msg tea.KeyPressMsg, shows bool) (filterMove, tea.Cmd) {
+	switch key := msg.String(); key {
+	case "enter", "down", "up":
+		if len(f.terms()) > 0 && !shows {
+			return filterStays, nil
+		}
+		f.leave()
+		switch {
+		case !f.on():
+			return filterBack, nil
+		case key == "up":
+			return filterLast, nil
+		}
+		return filterFirst, nil
+	case "esc":
+		f.release()
+		return filterBack, nil
 	}
-	inner := cells - 4
-	text := inner - 3 // after the magnifier
-	count := ""
-	if focus || b.query.Value != "" {
-		count = fmt.Sprintf("%d matches", b.matches)
-		if b.matches == 1 {
-			count = "1 match"
-		}
-		shown := b.query.Value
-		if shown == "" {
-			shown = b.query.Placeholder
-		}
-		if text-ansi.StringWidth(count)-1 <= ansi.StringWidth(shown) {
-			count = ""
-		}
+	return filterStays, f.query.edit(msg)
+}
+
+// leave turns the caret off as the focus leaves the filter by another key,
+// keeping the query, or releasing the filter where there is none.
+func (f *searchFilter) leave() {
+	if len(f.terms()) == 0 {
+		f.release()
+		return
+	}
+	f.caret = false
+	f.query.text.Blur()
+}
+
+// line draws the filter cells wide while it is on, nil otherwise: the query,
+// with the caret while it is typed in, and how many items it lets through,
+// where that leaves room for the text.
+func (f *searchFilter) line(cells int) []string {
+	if !f.on() {
+		return nil
+	}
+	text := cells - 3 // after the magnifier
+	count := fmt.Sprintf("%d matches", f.matches)
+	if f.matches == 1 {
+		count = "1 match"
+	}
+	if text-ansi.StringWidth(count)-1 <= ansi.StringWidth(f.query.Value) {
+		count = ""
 	}
 	if count != "" {
 		text -= ansi.StringWidth(count) + 1
 	}
-	// The cursor takes a cell past the end of the text.
-	b.query.room = max(text-1, 1)
-	b.query.fit()
-	row := "⌕  " + b.query.view()
+	// The caret takes a cell past the end of the text.
+	f.query.room = max(text-1, 1)
+	f.query.fit()
+	row := "⌕  " + f.query.view()
 	if count != "" {
-		row = padTo(row, inner-ansi.StringWidth(count)-1) + " " + Muted.Render(count)
+		row = padTo(row, cells-ansi.StringWidth(count)-1) + " " + Muted.Render(count)
 	}
-	return []string{
-		bx.tl + bx.rule(cells-2) + bx.tr,
-		bx.v + " " + padTo(row, inner) + " " + bx.v,
-		bx.bl + bx.rule(cells-2) + bx.br,
-	}
+	return []string{padTo(row, cells)}
 }

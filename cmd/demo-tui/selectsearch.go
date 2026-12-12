@@ -27,11 +27,9 @@ func demoSelectSearch(ctx context.Context) (string, error) {
 			{Label: "Singapore", Group: asia, Keywords: "sgt"},
 			{Label: "New York", Group: america, Keywords: "est usa"},
 			{Label: "Los Angeles", Group: america, Keywords: "pst usa"},
-			{}, // the input takes the last one's place, and the search leaves it
+			{}, // the input takes the last one's place, and the filter leaves it
 		},
-		Search:     "Search zones",
-		SearchHint: "type to narrow · enter/↓ to the zones · esc clear",
-		Hint:       "↑/↓ move · 1-9 choose · enter choose · / search · esc back",
+		Hint: "↑/↓ move · 1-9 choose · enter choose · / filter · esc back",
 		Input: &teakit.Input{
 			Placeholder: "another zone, such as Asia/Seoul",
 			Accept: func(text string) error {
@@ -43,7 +41,7 @@ func demoSelectSearch(ctx context.Context) (string, error) {
 		},
 		InputHint: "type a zone · enter choose · ↑/↓ move · esc back",
 	}
-	if err := (&teakit.Step{Screen: s, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: s, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	if s.Cursor == len(s.Options)-1 {

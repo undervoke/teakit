@@ -24,9 +24,6 @@ func demoTabs(ctx context.Context) (string, error) {
 			{Label: "Emacs keys"}, {Label: "Bracket colors"}, {Label: "Indent guides"},
 		},
 		Checked: []bool{true, false, false, false, false, false},
-		// A page's own box narrows its rows; / in the page opens it.
-		Search:     "Search extensions",
-		SearchHint: "type to narrow · enter/↓ rows · ↑ tabs · esc clear",
 	}
 	pages := []*teakit.Rows{general, editor}
 	t := &teakit.Tabs{
@@ -36,10 +33,8 @@ func demoTabs(ctx context.Context) (string, error) {
 			{Label: "Editor", Page: editor},
 			{Label: "Extensions", Page: extensions},
 		},
-		Submit:     "Apply",
-		Actions:    []teakit.SubmitAction{{Label: "Apply"}, {Label: "Apply and reload"}, {Label: "Discard", Cancel: true}},
-		Search:     "Search settings…",
-		SearchHint: "type to narrow · enter rows · ↓ tabs · esc clear",
+		Submit:  "Apply",
+		Actions: []teakit.SubmitAction{{Label: "Apply"}, {Label: "Apply and reload"}, {Label: "Discard", Cancel: true}},
 		// Review stands for a slow check, such as a dry run, that the submit
 		// tab runs in the background.
 		Review: func(ctx context.Context) (teakit.Confirmation, error) {
@@ -50,13 +45,13 @@ func demoTabs(ctx context.Context) (string, error) {
 				return teakit.Confirmation{}, ctx.Err()
 			}
 		},
-		Hint: "←/→ tab · ↓ in · ↑ search · / search · esc back",
+		Hint: "←/→ tab · ↓ in · / filter · esc back",
 	}
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
-	extensions.Hint = "↑/↓ move · space/x check · / search · [/] tab · esc/backspace tabs"
-	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
+	extensions.Hint = "↑/↓ move · space/x check · / filter · [/] tab · esc/backspace tabs"
+	if err := (&teakit.Step{Screen: t, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	changes := changed(pages)

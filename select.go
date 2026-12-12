@@ -10,8 +10,10 @@ import (
 )
 
 // Select is a question with numbered options, one per line, that takes one of
-// them. Use it as a Step's Screen; Cursor is the index in Options, even when
-// groups change their display order.
+// them. / calls a search filter above the options, which narrows them to
+// those that hold every typed term in their label, note, Keywords, or
+// groups; esc releases it. Use it as a Step's Screen; Cursor is the index in
+// Options, even when groups change their display order.
 type Select struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -24,16 +26,10 @@ type Select struct {
 	JumpDepth int
 	Cursor    int
 	Hint      string
-	// Search, when set, is the placeholder of a search box above the options,
-	// which narrows them by their label, note, Keywords, and groups. The
-	// focus starts in it.
-	Search string
-	// SearchHint replaces Hint while the search box has the focus.
-	SearchHint string
 	// Input, when set, takes the last option's place for a value the other
-	// options do not offer. It stays at the root after all groups, and a
-	// search does not narrow it. InputHint replaces Hint while the cursor is
-	// on it.
+	// options do not offer. It stays at the root after all groups, and the
+	// search filter does not narrow it. InputHint replaces Hint while the
+	// cursor is on it.
 	Input     *Input
 	InputHint string
 
@@ -48,7 +44,7 @@ func Move(cursor, delta, n int) int {
 
 func (s *Select) list() list {
 	return list{listState: &s.listState, options: s.Options, after: s.After, cursor: &s.Cursor,
-		search: s.Search, depth: s.JumpDepth, input: s.Input, one: true}
+		depth: s.JumpDepth, input: s.Input, one: true}
 }
 
 func (s *Select) start()         { s.list().start() }
@@ -59,22 +55,18 @@ func (s *Select) entering() bool { return s.list().entering() }
 func (s *Select) edit(msg tea.Msg) tea.Cmd { return s.list().edit(msg) }
 
 // press answers with the option at the cursor on enter or a complete number,
-// or with the input's text once it is accepted. A number onto the input
-// moves there for typing.
+// or with the input's text once it is accepted. Either releases the filter,
+// accepted or not. A number onto the input moves there for typing.
 func (s *Select) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	l := s.list()
-	if l.find.open {
-		return l.pressBox(msg, e)
-	}
 	typing := l.typing()
 	r := l.press(msg, e, room)
+	if r.entered {
+		l.release()
+	}
 	switch {
 	case !r.entered:
-	case typing:
-		if s.Input.check() {
-			return answered, nil
-		}
-	case l.pickAt():
+	case typing && s.Input.check(), !typing && l.pickAt():
 		return answered, nil
 	}
 	return r.out, r.cmd
@@ -116,8 +108,8 @@ func moveKey(key string, cursor *int, typed *string, n int) bool {
 func (s *Select) chrome() chrome {
 	hint := s.Hint
 	switch l := s.list(); {
-	case l.find.open && s.SearchHint != "":
-		hint = s.SearchHint
+	case l.filter.caret:
+		hint = filterHint
 	case l.typing() && s.InputHint != "":
 		hint = s.InputHint
 	}

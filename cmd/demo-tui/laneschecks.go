@@ -30,9 +30,8 @@ func demoLanesChecks(ctx context.Context) (string, error) {
 		{"Sandbox", []string{"Codex"}},
 	}
 	l := &teakit.Lanes{
-		Title:      "Add an agent",
-		Hint:       "home/end or tab lanes · 1-9 pick · enter pick → · space check · a all · n clear · esc back",
-		SearchHint: "type to narrow · enter/↓ to the tools · esc clear",
+		Title: "Add an agent",
+		Hint:  "home/end lanes · 1-9 pick · enter pick → · space check · a all · n clear · / filter · esc back",
 	}
 	options := make([]teakit.Option, len(tools))
 	for i, t := range tools {
@@ -46,7 +45,7 @@ func demoLanesChecks(ctx context.Context) (string, error) {
 	l.Lanes = []teakit.Lane{
 		{Title: "Engine", Options: engineOptions, Pick: -1},
 		{
-			Title: "Tools", Kind: teakit.CheckLane, Options: options, Search: "Search tools",
+			Title: "Tools", Kind: teakit.CheckLane, Options: options,
 			// The engine narrows the tools, and unchecks those it lacks.
 			Shows: func(i int) bool {
 				p := l.Lanes[0].Pick
@@ -60,7 +59,7 @@ func demoLanesChecks(ctx context.Context) (string, error) {
 			},
 		},
 	}
-	if err := (&teakit.Step{Screen: l, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: l, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var checked []string

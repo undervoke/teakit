@@ -37,8 +37,8 @@ type Option struct {
 	// Excluded omits the option from display without shifting input indices,
 	// and cannot satisfy a prerequisite.
 	Excluded bool
-	// Keywords is text that a search box finds the option by besides its
-	// label, note, and groups; it is not shown.
+	// Keywords is text that a search filter matches the option by besides
+	// its label, note, and groups; it is not shown.
 	Keywords string
 	// Unfocusable shows the option while the cursor passes over it, so it is
 	// never picked or changed, and checking all leaves it as it is. A list of

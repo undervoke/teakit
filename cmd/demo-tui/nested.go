@@ -30,7 +30,7 @@ func demoNested(ctx context.Context) (string, error) {
 			{Label: "General", Page: general},
 			{Label: "Editor", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Files", Page: files}, {Label: "Display", Page: display}}}},
 			{Label: "Profiles", Page: &teakit.LeftTabs{
-				Hint: "↑/↓ tab · space show/hide · enter in · esc hide/back",
+				Hint: "↑/↓ tab · space show/hide · enter in · esc/backspace tabs",
 				Sections: []teakit.Section{
 					{Label: "Desktop tools", Tabs: []teakit.Tab{
 						{Label: "Terminal", Page: &teakit.Tabs{Tabs: []teakit.Tab{{Label: "Shell", Page: shell}, {Label: "Sessions", Page: sessions}}}},
@@ -46,7 +46,7 @@ func demoNested(ctx context.Context) (string, error) {
 	}
 	general.Hint = "↑/↓ move · space next or go to · [/] tab · esc/backspace tabs"
 	sync.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
-	if err := (&teakit.Step{Screen: t, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: t, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return strings.Join(changed(pages), ", "), nil

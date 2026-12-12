@@ -31,11 +31,9 @@ func demoMultiSelect(ctx context.Context) (string, error) {
 			}
 			return nil
 		},
-		Search:     "Search repositories",
-		SearchHint: "type to narrow · enter/↓ to the repositories · esc clear",
-		Hint:       "↑/↓ move · space/x check · a all · n clear · / search · enter continue · esc back",
+		Hint: "↑/↓ move · space/x check · a all · n clear · / filter · enter continue · esc back",
 	}
-	if err := (&teakit.Step{Screen: m, Back: true}).Run(ctx); err != nil {
+	if err := (&teakit.Step{Screen: m, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var picked []string

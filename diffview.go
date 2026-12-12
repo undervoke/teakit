@@ -38,6 +38,7 @@ func (d *Diff) linked() Page                 { return nil }
 func (d *Diff) opened() (Screen, func())     { return nil, nil }
 func (d *Diff) tally(bool) tally             { return tally{} }
 func (d *Diff) narrow([]query) (int, bool)   { return 0, true }
+func (d *Diff) filterAt() *searchFilter      { return nil }
 func (d *Diff) held() string                 { return "" }
 
 func (d *Diff) land(last bool) {
