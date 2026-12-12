@@ -416,8 +416,12 @@ func (v level) barLine(cols int, framed bool) (string, int, int) {
 		cell++
 	}
 	if m < n {
-		wall = wall || framed && m == at
-		gap()
+		// A gap parts the submit entry from the tabs before it; with none
+		// shown, the opening gap is its wall.
+		if m > 0 {
+			wall = wall || framed && m == at
+			gap()
+		}
 		tab(m)
 	}
 	if framed {
