@@ -45,7 +45,7 @@ type Option struct {
 	// only such options takes no cursor, as an empty one.
 	Unfocusable bool
 	// Requires holds indices of earlier options that a checkbox needs
-	// checked, or that a ToggleRow, an EditRow, or a KeyRow needs on.
+	// checked, or that a ToggleRow needs on.
 	Requires []int
 }
 

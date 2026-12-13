@@ -18,7 +18,7 @@ func demoSplit(ctx context.Context, border teakit.Border) (string, error) {
 	rows := make([]teakit.Row, len(tools))
 	options := make([]teakit.Option, len(tools))
 	for i, tool := range tools {
-		rules[i] = &teakit.ToggleRow{Option: teakit.Option{Label: tool}, Values: []string{"ask", "allow", "deny"}}
+		rules[i] = &teakit.ToggleRow{Option: teakit.Option{Label: tool}, Values: teakit.Texts("ask", "allow", "deny")}
 		rows[i] = rules[i]
 		options[i] = teakit.Option{Label: tool}
 	}

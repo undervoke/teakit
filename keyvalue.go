@@ -14,36 +14,22 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// KeyRow is a row that holds a key combination, written as ParseKey writes
-// it. Enter and e enter another: on macOS in a window, which receives what a
-// terminal cannot, and otherwise, or on Tab there, typed below the list. Its
-// Values that are Off stand for no key, those it could hold as its keys,
-// such as ctrl+b, hold them, and the others stand for DefaultKey; space
-// moves through them and the keys taken. Off and WhileOff are as in
-// ToggleRow. Two rows that hold the same key are marked, and refused on
-// submission, unless both stand at one of their Values.
-type KeyRow struct {
-	Option
-	Values   []string
-	Current  string
-	Off      []string
-	WhileOff string
-	Cells    []string
-	// Format shows a value; nil shows the keys with the symbols of macOS,
-	// and none as none.
-	Format func(value string) string
-	// MaxKeys is how many keys the row may hold; 0 means one. Its keys are
+// KeyValue is a value of a ToggleRow that holds a key combination, written
+// as ParseKey writes it. Enter and e on it enter another, which replaces the
+// one it held: on macOS in a window, which receives what a terminal cannot,
+// and otherwise, or on Tab there, typed below the list. A value of the row
+// that is Off stands for no key, one it could hold as its keys, such as
+// ctrl+b, holds them, and another stands for the row's DefaultKey. Two rows
+// that hold the same key are marked, and refused on submission, unless both
+// stand at one of those values.
+type KeyValue struct {
+	// Key is the key the value starts with; empty for none.
+	Key string
+	// MaxKeys is how many keys the value may hold; 0 means one. Its keys are
 	// joined with " | " and shown separated by ", ". With more than one, e
 	// first offers, in a box below the row, to change the keys, add one while
 	// there is room, or remove one.
 	MaxKeys int
-	// DefaultKey is the key of the row while it stands at one of its Values
-	// that stands for it.
-	DefaultKey string
-	// KeyScope sets the rows that compete: only those of the same scope.
-	KeyScope    string
-	Detail      []DetailLine
-	ValueErrors []int
 
 	entry *keyEntry
 	menu  *keyMenu // what e offers while it is up
@@ -76,99 +62,69 @@ type keyBoard struct {
 	names map[*Rows]string // the tabs of a list, which name its rows elsewhere
 }
 
-func (r *KeyRow) option() *Option { return &r.Option }
+func (k *KeyValue) text() string { return k.Key }
 
-func (r *KeyRow) spec() rowSpec {
-	// The widest key is five modifiers with Space, and keys are separated
-	// by ", ".
-	key := ansi.StringWidth(FormatKey("fn+ctrl+option+shift+cmd+space"))
-	return rowSpec{values: r.Values, current: first(r.Current, r.Values), off: r.Off, whileOff: r.WhileOff, gated: true,
-		cells: r.Cells, detail: r.Detail, errs: r.ValueErrors, headed: true, enter: true, widest: (key+2)*r.maxKeys() - 2,
-		keeps: func(v string) bool { _, ok := r.holds(v); return ok }, keys: r.keys, scope: r.KeyScope}
+func (k *KeyValue) act(r *ToggleRow, _ string) rowAction {
+	return rowAction{kind: actEnter, enter: func(at rowAt) tea.Cmd { return k.choose(r, at) }}
 }
 
-func (r *KeyRow) show(v string) string {
-	switch {
-	case r.Format != nil:
-		return r.Format(v)
-	case v == "":
-		return "none"
-	}
-	return FormatKey(v)
-}
+func (k *KeyValue) maxKeys() int { return max(k.MaxKeys, 1) }
 
-func (r *KeyRow) act(key string) rowAction {
-	if key == "e" {
-		return rowAction{kind: actEnter, enter: r.choose}
-	}
-	return rowAction{kind: actNext}
-}
-
-func (r *KeyRow) maxKeys() int { return max(r.MaxKeys, 1) }
-
-func (r *KeyRow) start()        { r.entry, r.menu = nil, nil }
-func (r *KeyRow) editing() bool { return r.entry != nil || r.menu != nil }
-
-func (r *KeyRow) hint(at rowAt) string {
+func (k *KeyValue) hint(at rowAt) string {
 	c := at.c
 	switch {
-	case r.menu != nil:
+	case k.menu != nil:
 		return cmp.Or(c.MenuHint, c.Hint)
-	case c.KeyHint != "" && r.entry.window == nil:
+	case c.KeyHint != "" && k.entry.window == nil:
 		return c.KeyHint
 	}
 	return c.Hint
 }
 
-func (r *KeyRow) press(msg tea.KeyPressMsg, at rowAt) tea.Cmd {
-	if r.entry != nil {
-		r.pressEntry(msg, at)
+func (k *KeyValue) press(r *ToggleRow, msg tea.KeyPressMsg, at rowAt) tea.Cmd {
+	if k.entry != nil {
+		k.pressEntry(r, msg, at)
 		return nil
 	}
-	return r.pressMenu(msg, at)
+	return k.pressMenu(r, msg, at)
 }
 
 // edit takes what the window that receives a key says.
-func (r *KeyRow) edit(msg tea.Msg, at rowAt) tea.Cmd {
-	if m, ok := msg.(windowLine); ok && r.entry != nil && r.entry.window == m.w {
-		return r.heard(m, at)
+func (k *KeyValue) edit(r *ToggleRow, msg tea.Msg, at rowAt) tea.Cmd {
+	if m, ok := msg.(windowLine); ok && k.entry != nil && k.entry.window == m.w {
+		return k.heard(r, m, at)
 	}
 	return nil
 }
 
-func (r *KeyRow) lines(cells int) []string {
-	if r.menu == nil {
-		return nil
-	}
-	return r.menu.lines(cells)
-}
-
 // holds returns the keys of v as ParseKey writes them, and whether the row
 // can hold them: up to its MaxKeys keys that can be entered, none twice.
-func (r *KeyRow) holds(v string) ([]string, bool) {
+func (k *KeyValue) holds(v string) ([]string, bool) {
 	keys := splitKeys(v)
-	if len(keys) > r.maxKeys() {
+	if len(keys) > k.maxKeys() {
 		return nil, false
 	}
-	for k, text := range keys {
+	for n, text := range keys {
 		key, err := ParseKey(text)
-		if err != nil || usable(key) != nil || slices.Contains(keys[:k], key.Value) {
+		if err != nil || usable(key) != nil || slices.Contains(keys[:n], key.Value) {
 			return nil, false
 		}
-		keys[k] = key.Value
+		keys[n] = key.Value
 	}
 	return keys, true
 }
 
-// keys returns the keys value v holds, and whether the row holds them itself
-// rather than through one of its Values.
-func (r *KeyRow) keys(v string) ([]string, bool) {
-	if slices.Contains(r.Values, v) {
+// keys returns the keys value v holds, and whether its KeyValue holds them
+// rather than one of the row's other values.
+func (r *ToggleRow) keys(v string) ([]string, bool) {
+	if slices.Contains(r.fixed(), v) {
 		if slices.Contains(r.Off, v) {
 			return nil, false
 		}
-		if keys, ok := r.holds(v); ok {
-			return keys, false
+		if k := r.key(); k != nil {
+			if keys, ok := k.holds(v); ok {
+				return keys, false
+			}
 		}
 		return defaultKey(r.DefaultKey), false
 	}
@@ -183,13 +139,13 @@ func (r *KeyRow) keys(v string) ([]string, bool) {
 	return keys, true
 }
 
-// fixed returns the first value of the row that is Off, and the first that
+// buttons returns the first value of row r that is Off, and the first that
 // stands for its default; either may be empty.
-func (r *KeyRow) fixed() (off, fixed string) {
-	for _, v := range r.Values {
+func (k *KeyValue) buttons(r *ToggleRow) (off, fixed string) {
+	for _, v := range r.fixed() {
 		if slices.Contains(r.Off, v) {
 			off = cmp.Or(off, v)
-		} else if _, own := r.holds(v); !own {
+		} else if _, own := k.holds(v); !own {
 			fixed = cmp.Or(fixed, v)
 		}
 	}
@@ -198,26 +154,26 @@ func (r *KeyRow) fixed() (off, fixed string) {
 
 // choose offers what e can do on the row, or enters a key at once when
 // changing is all it can do. Change comes first, so enter at once changes.
-func (r *KeyRow) choose(at rowAt) tea.Cmd {
+func (k *KeyValue) choose(r *ToggleRow, at rowAt) tea.Cmd {
 	keys, _ := r.keys(at.value())
 	m := &keyMenu{actions: []keyAction{{label: "Change", kind: "change"}}}
-	if len(keys) > 0 && len(keys) < r.maxKeys() {
+	if len(keys) > 0 && len(keys) < k.maxKeys() {
 		m.actions = append(m.actions, keyAction{label: "Add key", kind: "add"})
 	}
 	if len(keys) > 1 {
-		for _, k := range keys {
-			m.actions = append(m.actions, keyAction{label: "Remove " + FormatKey(k), key: k})
+		for _, key := range keys {
+			m.actions = append(m.actions, keyAction{label: "Remove " + FormatKey(key), key: key})
 		}
 	}
 	if len(m.actions) == 1 {
-		return r.enter(at, nil)
+		return k.enter(r, at, nil)
 	}
-	r.menu = m
+	k.menu = m
 	return nil
 }
 
-func (r *KeyRow) pressMenu(msg tea.KeyPressMsg, at rowAt) tea.Cmd {
-	m := r.menu
+func (k *KeyValue) pressMenu(r *ToggleRow, msg tea.KeyPressMsg, at rowAt) tea.Cmd {
+	m := k.menu
 	key := msg.String()
 	pick := -1
 	switch key {
@@ -228,7 +184,7 @@ func (r *KeyRow) pressMenu(msg tea.KeyPressMsg, at rowAt) tea.Cmd {
 	case "enter":
 		pick = m.at
 	case "esc":
-		r.menu = nil
+		k.menu = nil
 	default:
 		if n, err := strconv.Atoi(key); err == nil && n >= 1 && n <= len(m.actions) {
 			pick = n - 1
@@ -237,15 +193,15 @@ func (r *KeyRow) pressMenu(msg tea.KeyPressMsg, at rowAt) tea.Cmd {
 	if pick < 0 {
 		return nil
 	}
-	r.menu = nil
+	k.menu = nil
 	keys, _ := r.keys(at.value())
 	switch a := m.actions[pick]; a.kind {
 	case "change":
-		return r.enter(at, nil)
+		return k.enter(r, at, nil)
 	case "add":
-		return r.enter(at, keys)
+		return k.enter(r, at, keys)
 	default:
-		at.take(strings.Join(slices.DeleteFunc(keys, func(k string) bool { return k == a.key }), keySeparator), "")
+		at.take(strings.Join(slices.DeleteFunc(keys, func(key string) bool { return key == a.key }), keySeparator), "")
 	}
 	return nil
 }
@@ -294,14 +250,14 @@ func (m *keyMenu) fit(cells int) (string, bool) {
 
 // enter starts entering a key, after the keys in keep: in a window where
 // one opens, or typed below the list.
-func (r *KeyRow) enter(at rowAt, keep []string) tea.Cmd {
+func (k *KeyValue) enter(r *ToggleRow, at rowAt, keep []string) tea.Cmd {
 	c := at.c
-	r.entry = &keyEntry{keep: keep}
+	k.entry = &keyEntry{keep: keep}
 	if c.noWindow || !windowUsable() {
 		return nil
 	}
 	title := cmp.Or(c.keyTitle, c.label(at.i))
-	off, fixed := r.fixed()
+	off, fixed := k.buttons(r)
 	prompt := "Press the new key in the window."
 	if keep != nil {
 		// An added key goes with the others, so there is no value to take.
@@ -312,33 +268,33 @@ func (r *KeyRow) enter(at rowAt, keep []string) tea.Cmd {
 		c.noWindow = true
 		return nil
 	}
-	r.entry.window = w
+	k.entry.window = w
 	at.say(Muted, prompt)
 	return w.read
 }
 
 // joined returns the keys of the entry with k after them.
-func (e *keyEntry) joined(k Key) string {
-	return strings.Join(append(slices.Clone(e.keep), k.Value), keySeparator)
+func (e *keyEntry) joined(key Key) string {
+	return strings.Join(append(slices.Clone(e.keep), key.Value), keySeparator)
 }
 
-func (r *KeyRow) pressEntry(msg tea.KeyPressMsg, at rowAt) {
-	e := r.entry
+func (k *KeyValue) pressEntry(r *ToggleRow, msg tea.KeyPressMsg, at rowAt) {
+	e := k.entry
 	if e.window != nil {
 		// A key pressed here was not meant for the list. Esc gives up on a
 		// window that did not come up.
 		if msg.String() == "esc" {
 			e.window.close()
-			r.entry = nil
+			k.entry = nil
 			at.say(0, "")
 		}
 		return
 	}
 	switch msg.String() {
 	case "enter":
-		r.typed(at)
+		k.typed(r, at)
 	case "esc":
-		r.entry = nil
+		k.entry = nil
 		at.say(0, "")
 	case "backspace":
 		_, size := utf8.DecodeLastRuneInString(e.text)
@@ -353,52 +309,52 @@ func (r *KeyRow) pressEntry(msg tea.KeyPressMsg, at rowAt) {
 	}
 }
 
-// typed takes the text typed for the entry: one of the row's values as it
-// is, or a key it can hold.
-func (r *KeyRow) typed(at rowAt) {
-	e := r.entry
+// typed takes the text typed for the entry: one of the row's other values
+// as it is, or a key the value can hold.
+func (k *KeyValue) typed(r *ToggleRow, at rowAt) {
+	e := k.entry
 	text := e.text
-	if text != "" && e.keep == nil && slices.Contains(r.Values, text) {
-		r.entry = nil
+	if text != "" && e.keep == nil && slices.Contains(r.fixed(), text) {
+		k.entry = nil
 		at.take(text, "")
 		return
 	}
-	k, err := ParseKey(text)
+	key, err := ParseKey(text)
 	var warning string
 	if err == nil {
-		warning, err = r.admit(at, k)
+		warning, err = k.admit(at, key)
 	}
 	if err != nil {
 		at.say(Error, err.Error())
 		return
 	}
-	r.entry = nil
-	at.take(e.joined(k), warning)
+	k.entry = nil
+	at.take(e.joined(key), warning)
 }
 
-// admit reports whether the row can hold key k, with the check's warning.
-func (r *KeyRow) admit(at rowAt, k Key) (string, error) {
-	if err := usable(k); err != nil {
+// admit reports whether the value can hold key, with the check's warning.
+func (k *KeyValue) admit(at rowAt, key Key) (string, error) {
+	if err := usable(key); err != nil {
 		return "", err
 	}
-	if slices.Contains(r.entry.keep, k.Value) {
-		return "", errors.New(FormatKey(k.Value) + " is already on this row.")
+	if slices.Contains(k.entry.keep, key.Value) {
+		return "", errors.New(FormatKey(key.Value) + " is already on this row.")
 	}
 	if at.c.CheckKey == nil {
 		return "", nil
 	}
-	return at.c.CheckKey(k, at.i)
+	return at.c.CheckKey(key, at.i)
 }
 
 // heard acts on a line the window wrote.
-func (r *KeyRow) heard(m windowLine, at rowAt) tea.Cmd {
+func (k *KeyValue) heard(r *ToggleRow, m windowLine, at rowAt) tea.Cmd {
 	w := m.w
 	word, rest, _ := strings.Cut(m.line, " ")
 	switch {
 	case m.err != nil, word == "none":
 		// A window that did not open once would only be waited for again.
 		w.close()
-		at.c.noWindow, r.entry.window = true, nil
+		at.c.noWindow, k.entry.window = true, nil
 		at.say(0, "")
 		return nil
 	case word == "open":
@@ -406,40 +362,40 @@ func (r *KeyRow) heard(m windowLine, at rowAt) tea.Cmd {
 	case word == "key":
 		var code, flags int
 		fmt.Sscan(rest, &code, &flags)
-		k, err := DecodeKey(code, flags)
+		key, err := DecodeKey(code, flags)
 		var warning string
 		if err == nil {
-			warning, err = r.admit(at, k)
+			warning, err = k.admit(at, key)
 		}
 		if err != nil {
 			w.reply(false, err.Error())
 			return w.read
 		}
-		w.reply(true, FormatKey(k.Value))
-		value := r.entry.joined(k)
-		r.entry = nil
+		w.reply(true, FormatKey(key.Value))
+		value := k.entry.joined(key)
+		k.entry = nil
 		at.say(0, "")
 		at.take(value, warning)
 		return w.wait
 	}
-	keep := r.entry.keep
-	r.entry = nil
+	keep := k.entry.keep
+	k.entry = nil
 	at.say(0, "")
-	off, fixed := r.fixed()
+	off, fixed := k.buttons(r)
 	switch word {
 	case "off":
 		at.take(off, "")
 	case "default":
 		at.take(fixed, "")
 	case "type":
-		r.entry = &keyEntry{keep: keep}
+		k.entry = &keyEntry{keep: keep}
 	}
 	return w.wait
 }
 
 // field is the line a key is typed on.
-func (r *KeyRow) field() string {
-	e := r.entry
+func (k *KeyValue) field() string {
+	e := k.entry
 	if e == nil || e.window != nil {
 		return ""
 	}

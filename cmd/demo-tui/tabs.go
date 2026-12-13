@@ -14,7 +14,7 @@ var tabsSource string
 
 func demoTabs(ctx context.Context) (string, error) {
 	general := &teakit.Rows{Rows: []teakit.Row{
-		&teakit.ToggleRow{Option: teakit.Option{Label: "Theme", Keywords: "dark mode colors"}, Values: []string{"system", "light", "dark"}, Current: "system"},
+		&teakit.ToggleRow{Option: teakit.Option{Label: "Theme", Keywords: "dark mode colors"}, Values: teakit.Texts("system", "light", "dark"), Current: "system"},
 		setting("Font size", "14", "16", "12"),
 	}}
 	editor := &teakit.Rows{Rows: []teakit.Row{setting("Format on save", "off", "on"), setting("Auto-save", "manual", "after delay")}}

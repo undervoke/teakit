@@ -8,7 +8,7 @@ import (
 
 // setting is a toggle row that starts at its first value.
 func setting(label string, values ...string) *teakit.ToggleRow {
-	return &teakit.ToggleRow{Option: teakit.Option{Label: label}, Values: values, Current: values[0]}
+	return &teakit.ToggleRow{Option: teakit.Option{Label: label}, Values: teakit.Texts(values...), Current: values[0]}
 }
 
 // changed lists the toggle rows of pages whose values changed, before and

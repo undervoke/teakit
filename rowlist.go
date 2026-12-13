@@ -11,9 +11,9 @@ import (
 // Rows is a list of rows, each a control of its own kind, with the values in
 // a column beside the labels. Use it as a ScreenStack's or a Form's Screen;
 // after it closes, Picked holds what was picked and Result the values in
-// effect. A changed value is shown in the Warning role. A TextRow, an
-// OpenRow, an EditRow, or a KeyRow takes enter ahead of the list, as e; on
-// another row, enter completes the list. With Filter, / calls a search
+// effect. A changed value is shown in the Warning role. Enter acts on a
+// TextRow, an OpenRow, and a ToggleRow at an OpenValue or a KeyValue ahead
+// of the list, as e does; on another row, enter completes the list. With Filter, / calls a search
 // filter that narrows the rows, the Submit row staying; esc releases it.
 type Rows struct {
 	Title string
@@ -23,7 +23,7 @@ type Rows struct {
 	// After draws separators after the last row.
 	After []string
 	// Columns heads the label, each cell, and the value, in the order they
-	// are drawn, where a row shown has cells or is an EditRow or a KeyRow.
+	// are drawn, where a row shown has cells or has a KeyValue.
 	// Missing ones are blank.
 	Columns []string
 	// ValueColumn is the position of the value in Columns, after
@@ -53,7 +53,7 @@ type Rows struct {
 	// Submit, when set, labels a last row whose enter or space submits the
 	// Form that holds the list.
 	Submit string
-	// CheckKey, when set, runs on each key entered for a KeyRow, with the
+	// CheckKey, when set, runs on each key entered for a KeyValue, with the
 	// row. Its error refuses the key, and entry goes on with the error shown;
 	// a warning it returns with the key stays below the list until the next
 	// key.
@@ -62,17 +62,17 @@ type Rows struct {
 	Hint     string
 	// KeyHint replaces Hint while a key is typed.
 	KeyHint string
-	// MenuHint replaces Hint while e offers what it can do on a KeyRow.
+	// MenuHint replaces Hint while e offers what it can do on a KeyValue.
 	MenuHint string
 	// TextHint replaces Hint while a TextRow is edited.
 	TextHint string
 	// Filter lets / call the search filter.
 	Filter bool
 
-	kept      [][]string // what a row moves through besides its values
-	value     []string   // the values in effect
-	missing   [][]int    // the prerequisites that are off
-	withdrawn []bool     // one of them was on when the screen opened
+	own       []string // the value each row took anew, in place of its value at ownAt
+	value     []string // the values in effect
+	missing   [][]int  // the prerequisites that are off
+	withdrawn []bool   // one of them was on when the screen opened
 	message   message
 	noWindow  bool      // a window did not open, so keys are typed
 	keys      *keyBoard // the lists whose rows compete for keys; nil for this one alone
@@ -96,7 +96,7 @@ type opening struct {
 func (c *Rows) start() {
 	c.message, c.keys, c.linkTo, c.opening = message{}, nil, nil, nil
 	c.filter.start()
-	c.kept = nil
+	c.own = nil
 	c.grow()
 	c.Cursor = c.tree().visibleFocus(c.Cursor)
 	c.settle()
@@ -109,10 +109,14 @@ func (c *Rows) grow() {
 	for i := len(c.Picked); i < len(c.Rows); i++ {
 		c.Picked = append(c.Picked, c.Rows[i].spec().current)
 	}
-	for i := len(c.kept); i < len(c.Rows); i++ {
-		c.kept = append(c.kept, nil)
+	for i := len(c.own); i < len(c.Rows); i++ {
+		s := c.Rows[i].spec()
+		c.own = append(c.own, "")
+		if s.owns != nil {
+			c.own[i] = s.values[s.ownAt]
+		}
 		c.Rows[i].start()
-		c.keep(i, c.Rows[i].spec().current)
+		c.keep(i, s.current)
 		c.keep(i, c.Picked[i])
 	}
 }
@@ -132,21 +136,32 @@ func (c *Rows) allTree() groupTree          { return optionsTree(c.options(), fa
 func (c *Rows) label(i int) string          { return ansi.Strip(c.Rows[i].option().Label) }
 func (c *Rows) current(i int) string        { return c.Rows[i].spec().current }
 func (c *Rows) changed(i int) bool          { return c.value[i] != c.current(i) }
-func (c *Rows) values(i int) []string       { return slices.Concat(c.Rows[i].spec().values, c.kept[i]) }
 func (c *Rows) isOff(i int, v string) bool  { return slices.Contains(c.Rows[i].spec().off, v) }
 func (c *Rows) show(i int, v string) string { return c.Rows[i].show(v) }
 
+// values returns what row i moves through: its values, with the one it
+// took anew in place.
+func (c *Rows) values(i int) []string {
+	s := c.Rows[i].spec()
+	if s.owns == nil {
+		return s.values
+	}
+	values := slices.Clone(s.values)
+	values[s.ownAt] = c.own[i]
+	return values
+}
+
 // listed returns value v as row i shows it in the list: as show does, with
-// the row's mark after it.
+// › after a value whose enter shows a screen.
 func (c *Rows) listed(i int, v string) string {
-	shown, mark := c.show(i, v), c.Rows[i].spec().mark
+	shown := c.show(i, v)
 	switch {
-	case mark == "":
+	case c.Rows[i].act("enter", v).kind != actOpen:
 		return shown
 	case shown == "":
-		return mark
+		return "›"
 	}
-	return shown + " " + mark
+	return shown + " ›"
 }
 
 // tree is the rows shown, those that the container's filter and the list's
@@ -160,10 +175,10 @@ func (c *Rows) tree() groupTree {
 	return t
 }
 
-// takesEnter reports that the row at the cursor takes enter ahead of the
-// list, whose submission then waits.
+// takesEnter reports that enter acts on the row at the cursor ahead of the
+// list, whose completion then waits.
 func (c *Rows) takesEnter() bool {
-	return c.Cursor < len(c.Rows) && c.Rows[c.Cursor].spec().enter
+	return c.Cursor < len(c.Rows) && c.Rows[c.Cursor].act("enter", c.value[c.Cursor]).kind != actNone
 }
 
 // editor returns the row that takes every key, or -1 for none.
@@ -296,13 +311,11 @@ func (c *Rows) next(i int) (string, bool) {
 	return "", false
 }
 
-// keep adds text to what row i moves through, where the row keeps it.
+// keep makes text the value row i took anew, where the row can take it.
 func (c *Rows) keep(i int, text string) {
-	s := c.Rows[i].spec()
-	if s.keeps == nil || !s.keeps(text) || slices.Contains(s.values, text) || slices.Contains(c.kept[i], text) {
-		return
+	if s := c.Rows[i].spec(); s.owns != nil && s.owns(text) {
+		c.own[i] = text
 	}
-	c.kept[i] = append(c.kept[i], text)
 }
 
 // stuck reports a row that cannot take another value as it stands.
@@ -311,7 +324,7 @@ func (c *Rows) stuck(i int) bool {
 	switch {
 	case o.ReadOnly != "":
 		return true
-	case !s.gated, s.keeps != nil && len(c.missing[i]) == 0:
+	case !s.gated, s.owns != nil && len(c.missing[i]) == 0:
 		return false
 	}
 	_, ok := c.next(i)
@@ -347,9 +360,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	switch {
 	case c.Cursor == len(c.Rows) && (key == "enter" || key == "space"):
 		return submitted, nil
-	case key == "enter" && c.takesEnter():
-		key = "e"
-	case key == "enter":
+	case key == "enter" && !c.takesEnter():
 		return completed, nil
 	}
 	if out := listEdge(key, e, slices.Index(order, c.Cursor), len(order)); out != kept {
@@ -367,7 +378,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 		c.Cursor = order[Move(slices.Index(order, c.Cursor), delta, len(order))]
 	case "left", "h", "right", "l":
 		c.Cursor = t.jump(c.Cursor, groupDirection(key), 1, pageSize(room()))
-	case "space", "e":
+	case "enter", "space", "e":
 		if c.Cursor < len(c.Rows) {
 			return c.change(key)
 		}
@@ -420,7 +431,7 @@ func (c *Rows) follow(l RowLink) outcome {
 func (c *Rows) change(key string) (outcome, tea.Cmd) {
 	i := c.Cursor
 	r := c.Rows[i]
-	a := r.act(key)
+	a := r.act(key, c.value[i])
 	if a.kind == actFollow {
 		return c.follow(a.link), nil
 	}
@@ -433,7 +444,7 @@ func (c *Rows) change(key string) (outcome, tea.Cmd) {
 		return kept, nil
 	}
 	requires := message{Error, c.label(i) + " requires " + c.names(c.missing[i]) + "."}
-	if len(c.missing[i]) > 0 && (a.kind == actAsk || a.kind == actEnter) {
+	if len(c.missing[i]) > 0 && (a.kind == actEnter || a.kind == actOpen) {
 		c.message = requires
 		return kept, nil
 	}
@@ -451,10 +462,6 @@ func (c *Rows) change(key string) (outcome, tea.Cmd) {
 		}
 		c.opening = &opening{row: i, screen: screen, answered: a.answered}
 		return outOpen, nil
-	case actAsk:
-		if v, ok := a.ask(c.value[i]); ok {
-			c.take(i, v, "")
-		}
 	case actNext:
 		v, ok := c.next(i)
 		switch {
@@ -501,8 +508,8 @@ func (c *Rows) settled(i int, before []string, note string) {
 	}
 }
 
-// react runs OnChange for row, or for none with -1. A row that keeps values
-// keeps one picked there as if it had been taken.
+// react runs OnChange for row, or for none with -1. A row that takes values
+// anew takes one picked there as if it had been entered.
 func (c *Rows) react(row int) {
 	if c.OnChange == nil {
 		return

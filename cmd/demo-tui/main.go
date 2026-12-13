@@ -49,7 +49,7 @@ var targets = []target{
 	{inputs, "KeyBinding", "enter one key combination", demoKeyBinding, keysSource},
 	{inputs, "Leave", "ask before leaving a form that holds changes", demoLeave, leaveSource},
 	{sets, "Rows", "set a value per row, and enter on a row to go on", demoRows, rowsSource},
-	{sets, "RowTypes", "change settings that hold text, toggle, open, and edit rows", demoRowTypes, rowTypesSource},
+	{sets, "RowTypes", "change settings that hold text, toggle, and open rows", demoRowTypes, rowTypesSource},
 	{sets, "Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
 	{sets, "Form", "fill in several fields", demoForm, formSource},
 	{sets, "FormSets", "a form of toggle and check sets, answered set by set", demoFormSets, formSetsSource},

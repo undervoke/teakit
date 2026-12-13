@@ -12,11 +12,11 @@ import (
 //go:embed keys.go
 var keysSource string
 
-// shortcut is a key row whose fixed values stand for no key or the default.
-func shortcut(label, fallback string) *teakit.KeyRow {
-	return &teakit.KeyRow{
+// shortcut is a key row whose other values stand for no key or the default.
+func shortcut(label, fallback string) *teakit.ToggleRow {
+	return &teakit.ToggleRow{
 		Option:     teakit.Option{Label: label},
-		Values:     []string{"off", "default"},
+		Values:     []teakit.Value{teakit.Text("off"), teakit.Text("default"), &teakit.KeyValue{}},
 		Off:        []string{"off"},
 		Current:    "default",
 		DefaultKey: fallback,
@@ -25,21 +25,26 @@ func shortcut(label, fallback string) *teakit.KeyRow {
 }
 
 func demoKeys(ctx context.Context) (string, error) {
+	keyed := []*teakit.ToggleRow{
+		shortcut("Terminal", "ctrl+option+t"),
+		shortcut("Browser", "ctrl+option+b"),
+		shortcut("Notes", "ctrl+option+n"),
+		{Option: teakit.Option{Label: "Dictation", Note: "its own scope"}, Values: []teakit.Value{&teakit.KeyValue{Key: "f5"}}, KeyScope: "voice"},
+		{
+			Option: teakit.Option{Label: "Switch windows"}, Values: []teakit.Value{&teakit.KeyValue{Key: "cmd+grave | ctrl+tab", MaxKeys: 2}},
+			Detail: []teakit.DetailLine{{Label: "works in", Marks: []string{"all", "web"}}},
+		},
+	}
+	rows := make([]teakit.Row, 0, len(keyed)+1)
+	for _, r := range keyed {
+		rows = append(rows, r)
+	}
 	c := &teakit.Rows{
 		Title:   "Choose the keys that open each app",
 		Columns: []string{"App", "Default", "Key"},
 		Align:   []teakit.Align{teakit.AlignLeft, teakit.AlignCenter, teakit.AlignCenter},
-		Rows: []teakit.Row{
-			shortcut("Terminal", "ctrl+option+t"),
-			shortcut("Browser", "ctrl+option+b"),
-			shortcut("Notes", "ctrl+option+n"),
-			&teakit.KeyRow{Option: teakit.Option{Label: "Dictation", Note: "its own scope"}, Current: "f5", KeyScope: "voice"},
-			&teakit.KeyRow{
-				Option: teakit.Option{Label: "Switch windows"}, MaxKeys: 2, Current: "cmd+grave | ctrl+tab",
-				Detail: []teakit.DetailLine{{Label: "works in", Marks: []string{"all", "web"}}},
-			},
-			&teakit.ToggleRow{Option: teakit.Option{Label: "Spotlight", Note: "macOS keeps this key", Unfocusable: true}, Values: []string{"system"}, Cells: []string{teakit.FormatKey("cmd+space")}},
-		},
+		Rows: append(rows, &teakit.ToggleRow{Option: teakit.Option{Label: "Spotlight", Note: "macOS keeps this key", Unfocusable: true},
+			Values: teakit.Texts("system"), Cells: []string{teakit.FormatKey("cmd+space")}}),
 		CheckKey: func(key teakit.Key, row int) (string, error) {
 			if key.Value == "cmd+q" {
 				return "", fmt.Errorf("%s quits the app in front.", teakit.FormatKey(key.Value))
@@ -50,19 +55,17 @@ func demoKeys(ctx context.Context) (string, error) {
 			return "", nil
 		},
 		Submit:   "Submit",
-		Hint:     "↑/↓ move · enter/e enter a key · space off or default · esc back",
+		Hint:     "↑/↓ move · space off, default, or own key · enter/e on a key enter another · esc back",
 		KeyHint:  "enter take · esc stop",
 		MenuHint: "←/→ choose · enter take · esc stop",
 	}
 	// Keys that macOS keeps for itself show in red.
 	c.OnChange = func(int) {
-		for i, row := range c.Rows {
-			if r, ok := row.(*teakit.KeyRow); ok {
-				r.ValueErrors = nil
-				for k, key := range strings.Split(c.Result()[i], " | ") {
-					if key == "cmd+space" {
-						r.ValueErrors = append(r.ValueErrors, k)
-					}
+		for i, r := range keyed {
+			r.ValueErrors = nil
+			for k, key := range strings.Split(c.Result()[i], " | ") {
+				if key == "cmd+space" {
+					r.ValueErrors = append(r.ValueErrors, k)
 				}
 			}
 		}
@@ -71,10 +74,8 @@ func demoKeys(ctx context.Context) (string, error) {
 		return "", err
 	}
 	var keys []string
-	for i, value := range c.Result() {
-		if r, ok := c.Rows[i].(*teakit.KeyRow); ok {
-			keys = append(keys, r.Label+": "+teakit.FormatKey(value))
-		}
+	for i, r := range keyed {
+		keys = append(keys, r.Label+": "+teakit.FormatKey(c.Result()[i]))
 	}
 	return strings.Join(keys, ", "), nil
 }

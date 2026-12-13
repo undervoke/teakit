@@ -4,10 +4,10 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
-// Row is a row of Rows: a *ToggleRow, *EditRow, *KeyRow, *LinkRow, *TextRow,
-// or *OpenRow. Rows reaches a row only through these methods. What a key does
+// Row is a row of Rows: a *ToggleRow, *LinkRow, *TextRow, or *OpenRow. Rows reaches a row only through these methods. What a key does
 // on a row is one of the actions of rowAction, which Rows carries out, so a
 // new kind of row built from those actions changes nothing in Rows.
 type Row interface {
@@ -15,8 +15,9 @@ type Row interface {
 	spec() rowSpec
 	// show returns how the row shows value v.
 	show(v string) string
-	// act returns what space or e does on the row.
-	act(key string) rowAction
+	// act returns what enter, space, or e does on the row while it stands
+	// at value v.
+	act(key, v string) rowAction
 	// start readies the row for a new showing.
 	start()
 	// editing reports that the row takes every key, which press and edit
@@ -39,14 +40,13 @@ type rowSpec struct {
 	gated    bool // Requires applies to the row
 	cells    []string
 	detail   []DetailLine
-	errs     []int  // ValueErrors
-	widest   int    // the most cells a value can take besides those it moves through
-	headed   bool   // the row's value is under a column head even without cells
-	enter    bool   // enter acts on the row, so a list of more rows needs a Submit row
-	mark     string // drawn after the value in the list, and not where a confirmation lists it
-	// keeps reports whether the row keeps a value it took among those space
-	// moves through; nil for a row that keeps none.
-	keeps func(v string) bool
+	errs     []int // ValueErrors
+	widest   int   // the most cells a value can take besides those it moves through
+	headed   bool  // the row's value is under a column head even without cells
+	// owns reports whether v can be the value the row takes anew, at ownAt
+	// among values, in place of the one there; nil for a row that takes none.
+	owns  func(v string) bool
+	ownAt int
 	// keys returns the keys value v holds, and whether it holds them itself
 	// rather than through one of its values; nil for a row that holds none.
 	keys  func(v string) (keys []string, own bool)
@@ -57,8 +57,8 @@ type rowSpec struct {
 type actionKind int
 
 const (
-	actNext   actionKind = iota // take the next value the prerequisites allow
-	actAsk                      // take what ask returns for the value in effect
+	actNone   actionKind = iota // the key does nothing on the row
+	actNext                     // take the next value the prerequisites allow
 	actEnter                    // the row takes the keys, from enter on
 	actFollow                   // move the focus to the row link names
 	actOpen                     // show open's screen in place of the view; answered runs on its answer
@@ -67,7 +67,6 @@ const (
 // rowAction is what a key does on a row, for Rows to carry out.
 type rowAction struct {
 	kind     actionKind
-	ask      func(value string) (string, bool)
 	enter    func(at rowAt) tea.Cmd
 	link     RowLink
 	open     func() Screen
@@ -120,15 +119,18 @@ func first(current string, values []string) string {
 }
 
 // ToggleRow is a row that holds one of its values, which space moves
-// through. A prerequisite in Requires is on while its value is not one of
-// its Off values. While one is off, the row can only stay at its Current
-// value or turn off, and turning one off moves the row to its Current value
-// if that is off, or else to its first Off value. An excluded prerequisite is
+// through. Enter and e act on the value the row stands at, as its kind says;
+// on a Text, enter completes the list and e does what space does. A
+// prerequisite in Requires is on while its value is not one of its Off
+// values. While one is off, the row can only stay at its Current value or
+// turn off, and turning one off moves the row to its Current value if that
+// is off, or else to its first Off value. An excluded prerequisite is
 // ignored. A ReadOnly row keeps its value whatever its prerequisites hold.
 type ToggleRow struct {
 	Option
-	// Values are what space moves through, in order; e does what space does.
-	Values []string
+	// Values are what space moves through, in order. A row holds at most one
+	// KeyValue.
+	Values []Value
 	// Current is the value the row starts from; empty for its first value.
 	Current string
 	// Off holds the values that leave the row off.
@@ -141,11 +143,13 @@ type ToggleRow struct {
 	// Cells are the columns after the label, before the value or around it
 	// as Rows.ValueColumn places it.
 	Cells []string
-	// Format shows a value; nil shows it as it is. It runs on every change,
-	// so it may show what other rows hold.
+	// Format shows a value; nil shows it as it is, or a row's keys with the
+	// symbols of macOS and none as none where it has a KeyValue. It runs on
+	// every change, so it may show what other rows hold.
 	Format func(value string) string
-	// DefaultKey is the key of the row while it stands at one of its Values
-	// that is not Off. A row with one competes for its key as a KeyRow does.
+	// DefaultKey is the key of the row while it stands at one of its values
+	// that is not Off and holds no key itself. A row with one or with a
+	// KeyValue competes for its key with the others.
 	DefaultKey string
 	// KeyScope sets the rows that compete: only those of the same scope.
 	KeyScope string
@@ -156,29 +160,162 @@ type ToggleRow struct {
 	// to draw in the Error role. The parts are separated by ", ", as keys
 	// are.
 	ValueErrors []int
+}
 
-	still
+// Value is a value of a ToggleRow: a Text, an OpenValue, or a *KeyValue.
+type Value interface {
+	// text is the value as Picked holds it, or where it starts.
+	text() string
+	// act returns what enter or e does while the row stands at the value.
+	act(r *ToggleRow, key string) rowAction
+}
+
+// Text is a value that stands for itself.
+type Text string
+
+// Texts returns texts as values.
+func Texts(texts ...string) []Value {
+	values := make([]Value, len(texts))
+	for i, t := range texts {
+		values[i] = Text(t)
+	}
+	return values
+}
+
+func (t Text) text() string { return string(t) }
+
+func (Text) act(_ *ToggleRow, key string) rowAction {
+	if key == "e" {
+		return rowAction{kind: actNext}
+	}
+	return rowAction{}
+}
+
+// OpenValue is a value whose enter and e show the screen Opens returns, as
+// an OpenRow does, with Answered run on its answer. The row shows › after it.
+type OpenValue struct {
+	Text     string
+	Opens    func() Screen
+	Answered func()
+}
+
+func (o OpenValue) text() string { return o.Text }
+
+func (o OpenValue) act(*ToggleRow, string) rowAction {
+	return rowAction{kind: actOpen, open: o.Opens, answered: o.Answered}
 }
 
 func (r *ToggleRow) option() *Option { return &r.Option }
 
 func (r *ToggleRow) spec() rowSpec {
-	s := rowSpec{values: r.Values, current: first(r.Current, r.Values), off: r.Off, whileOff: r.WhileOff, gated: true,
+	texts := make([]string, len(r.Values))
+	for i, v := range r.Values {
+		texts[i] = v.text()
+	}
+	s := rowSpec{values: texts, current: first(r.Current, texts), off: r.Off, whileOff: r.WhileOff, gated: true,
 		cells: r.Cells, detail: r.Detail, errs: r.ValueErrors, scope: r.KeyScope}
-	if r.DefaultKey != "" {
-		s.keys = func(v string) ([]string, bool) {
-			if !slices.Contains(r.Values, v) || slices.Contains(r.Off, v) {
-				return nil, false
-			}
-			return defaultKey(r.DefaultKey), false
+	if r.DefaultKey != "" || r.key() != nil {
+		s.keys = r.keys
+	}
+	if k := r.key(); k != nil {
+		// The widest key is five modifiers with Space, and keys are
+		// separated by ", ".
+		key := ansi.StringWidth(FormatKey("fn+ctrl+option+shift+cmd+space"))
+		s.headed, s.widest = true, (key+2)*k.maxKeys()-2
+		s.ownAt = slices.IndexFunc(r.Values, func(v Value) bool { return v == Value(k) })
+		s.owns = func(v string) bool {
+			_, ok := k.holds(v)
+			return ok && !slices.Contains(r.fixed(), v)
 		}
 	}
 	return s
 }
 
-func (r *ToggleRow) show(v string) string { return formatted(r.Format, v) }
+func (r *ToggleRow) show(v string) string {
+	switch {
+	case r.Format != nil:
+		return r.Format(v)
+	case r.key() == nil:
+		return v
+	case v == "":
+		return "none"
+	}
+	return FormatKey(v)
+}
 
-func (r *ToggleRow) act(string) rowAction { return rowAction{kind: actNext} }
+func (r *ToggleRow) act(key, v string) rowAction {
+	if key == "space" {
+		return rowAction{kind: actNext}
+	}
+	if at := r.at(v); at != nil {
+		return at.act(r, key)
+	}
+	return Text(v).act(r, key)
+}
+
+// at returns the value v stands for: one of the row's values, or else its
+// KeyValue; nil for none.
+func (r *ToggleRow) at(v string) Value {
+	for _, value := range r.Values {
+		if _, ok := value.(*KeyValue); !ok && value.text() == v {
+			return value
+		}
+	}
+	if k := r.key(); k != nil {
+		return k
+	}
+	return nil
+}
+
+// key returns the row's KeyValue, or nil.
+func (r *ToggleRow) key() *KeyValue {
+	for _, v := range r.Values {
+		if k, ok := v.(*KeyValue); ok {
+			return k
+		}
+	}
+	return nil
+}
+
+// fixed returns the texts of the values other than the KeyValue.
+func (r *ToggleRow) fixed() []string {
+	var texts []string
+	for _, v := range r.Values {
+		if _, ok := v.(*KeyValue); !ok {
+			texts = append(texts, v.text())
+		}
+	}
+	return texts
+}
+
+func (r *ToggleRow) start() {
+	if k := r.key(); k != nil {
+		k.entry, k.menu = nil, nil
+	}
+}
+
+func (r *ToggleRow) editing() bool {
+	k := r.key()
+	return k != nil && (k.entry != nil || k.menu != nil)
+}
+
+func (r *ToggleRow) press(msg tea.KeyPressMsg, at rowAt) tea.Cmd { return r.key().press(r, msg, at) }
+func (r *ToggleRow) edit(msg tea.Msg, at rowAt) tea.Cmd          { return r.key().edit(r, msg, at) }
+func (r *ToggleRow) hint(at rowAt) string                        { return r.key().hint(at) }
+
+func (r *ToggleRow) field() string {
+	if k := r.key(); k != nil {
+		return k.field()
+	}
+	return ""
+}
+
+func (r *ToggleRow) lines(cells int) []string {
+	if k := r.key(); k != nil && k.menu != nil {
+		return k.menu.lines(cells)
+	}
+	return nil
+}
 
 func formatted(format func(string) string, v string) string {
 	if format != nil {
@@ -196,49 +333,6 @@ func defaultKey(text string) []string {
 	return []string{k.Value}
 }
 
-// EditRow is a ToggleRow whose enter and e take a new value from Edit. Space
-// moves through Values, the texts the row started from, and those taken. Off
-// and WhileOff are as in ToggleRow.
-type EditRow struct {
-	Option
-	Values   []string
-	Current  string
-	Off      []string
-	WhileOff string
-	Cells    []string
-	// Edit takes a new value on enter or e, from the value in effect, or
-	// reports false to leave it. It runs while the screen is up, so it must not
-	// use the terminal.
-	Edit func(value string) (string, bool)
-	// Format shows a value; nil shows it as it is, and an empty one as none.
-	Format      func(value string) string
-	Detail      []DetailLine
-	ValueErrors []int
-
-	still
-}
-
-func (r *EditRow) option() *Option { return &r.Option }
-
-func (r *EditRow) spec() rowSpec {
-	return rowSpec{values: r.Values, current: first(r.Current, r.Values), off: r.Off, whileOff: r.WhileOff, gated: true,
-		cells: r.Cells, detail: r.Detail, errs: r.ValueErrors, headed: true, enter: true, keeps: func(string) bool { return true }}
-}
-
-func (r *EditRow) show(v string) string {
-	if v == "" && r.Format == nil {
-		return "none"
-	}
-	return formatted(r.Format, v)
-}
-
-func (r *EditRow) act(key string) rowAction {
-	if key == "e" {
-		return rowAction{kind: actAsk, ask: r.Edit}
-	}
-	return rowAction{kind: actNext}
-}
-
 // LinkRow is a row whose space and e move the focus to the row Link names.
 // A row on another page is followed only in a container that holds both
 // pages, which opens the tabs on the way.
@@ -254,7 +348,12 @@ type LinkRow struct {
 func (r *LinkRow) option() *Option      { return &r.Option }
 func (r *LinkRow) spec() rowSpec        { return rowSpec{current: r.Value} }
 func (r *LinkRow) show(v string) string { return v }
-func (r *LinkRow) act(string) rowAction { return rowAction{kind: actFollow, link: r.Link} }
+func (r *LinkRow) act(key, _ string) rowAction {
+	if key == "enter" {
+		return rowAction{}
+	}
+	return rowAction{kind: actFollow, link: r.Link}
+}
 
 // OpenRow is a row whose enter, space, and e show the screen Opens returns
 // in place of the whole view, as an action tab does; esc there comes back
@@ -273,10 +372,10 @@ type OpenRow struct {
 }
 
 func (r *OpenRow) option() *Option      { return &r.Option }
-func (r *OpenRow) spec() rowSpec        { return rowSpec{current: r.Current, enter: true, mark: "›"} }
+func (r *OpenRow) spec() rowSpec        { return rowSpec{current: r.Current} }
 func (r *OpenRow) show(v string) string { return v }
 
-func (r *OpenRow) act(string) rowAction {
+func (r *OpenRow) act(string, string) rowAction {
 	return rowAction{kind: actOpen, open: r.Opens, answered: r.Answered}
 }
 
@@ -292,7 +391,7 @@ type TextRow struct {
 }
 
 func (r *TextRow) option() *Option { return &r.Option }
-func (r *TextRow) spec() rowSpec   { return rowSpec{current: r.trimUnit(r.Value), enter: true} }
+func (r *TextRow) spec() rowSpec   { return rowSpec{current: r.trimUnit(r.Value)} }
 
 func (r *TextRow) show(v string) string {
 	switch {
@@ -306,7 +405,7 @@ func (r *TextRow) show(v string) string {
 	return v
 }
 
-func (r *TextRow) act(string) rowAction { return rowAction{kind: actEnter, enter: r.begin} }
+func (r *TextRow) act(string, string) rowAction { return rowAction{kind: actEnter, enter: r.begin} }
 
 func (r *TextRow) begin(at rowAt) tea.Cmd {
 	r.typing = &Input{Value: at.value(), Placeholder: r.Placeholder, Unit: r.Unit, Accept: r.Accept}

@@ -18,7 +18,7 @@ func demoFormSets(ctx context.Context) (string, error) {
 	// Toggle rows suit values the user can predict; a check field lists what
 	// they have to see.
 	rule := func(label string) *teakit.ToggleRow {
-		return &teakit.ToggleRow{Option: teakit.Option{Label: label}, Values: []string{"ask", "allow", "deny"}, Current: "ask"}
+		return &teakit.ToggleRow{Option: teakit.Option{Label: label}, Values: teakit.Texts("ask", "allow", "deny"), Current: "ask"}
 	}
 	// A set takes rows of any kind. A new pattern is a value to take, so its
 	// row opens a form of its own, which is left or submitted on its own.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -22,6 +21,21 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			{Label: "Alacritty"}, {Label: "kitty"}, {Label: "Warp"}, {Label: "tmux"}},
 		Hint: "↑/↓ move · enter pick · esc back, keeping the rows as they were",
 	}
+	depths := &teakit.Select{
+		Title:   "How deep does research go?",
+		Options: []teakit.Option{{Label: "quick"}, {Label: "deep"}},
+		Hint:    "↑/↓ move · enter pick · esc back",
+	}
+	// Space turns research on or off; enter on on opens its depth.
+	research := &teakit.ToggleRow{Option: teakit.Option{Label: "Research", Note: "quick"}}
+	research.Values = []teakit.Value{
+		teakit.OpenValue{
+			Text:     "on",
+			Opens:    func() teakit.Screen { return depths },
+			Answered: func() { research.Note = depths.Options[depths.Cursor].Label },
+		},
+		teakit.Text("off"),
+	}
 	named := func(text string) error {
 		if text == "" {
 			return errors.New("Enter a name.")
@@ -31,7 +45,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 	c := &teakit.Rows{
 		Title:    "Agents",
 		Submit:   "Submit",
-		Hint:     "↑/↓ move · enter edit, open, or new token · space change · enter on the rest submit · esc back",
+		Hint:     "↑/↓ move · enter edit or open · space change · enter on the rest submit · esc back",
 		TextHint: "enter take · esc put back",
 	}
 	// Each row already holds a value, which the user changes in place.
@@ -47,7 +61,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 				return nil
 			},
 		}},
-		&teakit.ToggleRow{Option: teakit.Option{Label: "Research"}, Values: []string{"on", "off"}},
+		research,
 		// Too many terminals to toggle through, so enter opens a list of them.
 		&teakit.OpenRow{
 			Option:  teakit.Option{Label: "Terminal"},
@@ -58,17 +72,10 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			},
 			Answered: func() { c.Picked[4] = terminals.Options[terminals.Cursor].Label },
 		},
-		// Enter or e takes a new value from Edit, which cannot use the
-		// terminal; space goes back through the tokens taken.
-		&teakit.EditRow{
-			Option: teakit.Option{Label: "Hook token"},
-			Values: []string{"none"},
-			Edit:   func(string) (string, bool) { return rand.Text()[:12], true },
-		},
 	}
 	if err := (&teakit.ScreenStack{Screen: form(c), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	v := c.Result()
-	return fmt.Sprintf("%s and %s, %s at a time, research %s, in %s, hook token %s", v[0], v[1], v[2], v[3], v[4], v[5]), nil
+	return fmt.Sprintf("%s and %s, %s at a time, research %s (%s), in %s", v[0], v[1], v[2], v[3], research.Note, v[4]), nil
 }

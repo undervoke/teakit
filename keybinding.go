@@ -2,7 +2,7 @@ package teakit
 
 import tea "charm.land/bubbletea/v2"
 
-// KeyBinding asks for one key combination, as a KeyRow holds one.
+// KeyBinding asks for one key combination, as a KeyValue holds one.
 // Use it as a ScreenStack's or a Form's Screen.
 type KeyBinding struct {
 	// Title is shown above the key, and on the window it is pressed in.
@@ -19,7 +19,8 @@ type KeyBinding struct {
 	KeyHint string
 
 	c   Rows
-	row *KeyRow
+	row *ToggleRow
+	key *KeyValue
 }
 
 func (k *KeyBinding) start() {
@@ -27,7 +28,8 @@ func (k *KeyBinding) start() {
 	if key, err := ParseKey(k.Value); err == nil && usable(key) == nil {
 		current = key.Value
 	}
-	k.row = &KeyRow{Option: Option{Label: "Key"}, Current: current}
+	k.key = &KeyValue{Key: current}
+	k.row = &ToggleRow{Option: Option{Label: "Key"}, Values: []Value{k.key}}
 	k.c = Rows{Title: k.Title, Body: k.Body, Hint: k.Hint, KeyHint: k.KeyHint, keyTitle: k.Title, Rows: []Row{k.row}}
 	if k.Check != nil {
 		k.c.CheckKey = func(key Key, _ int) (string, error) { return k.Check(key) }
@@ -40,7 +42,7 @@ func (k *KeyBinding) begin() tea.Cmd {
 	if k.c.value[0] != "" {
 		return nil
 	}
-	return k.row.enter(rowAt{&k.c, 0}, nil)
+	return k.key.enter(k.row, rowAt{&k.c, 0}, nil)
 }
 
 func (k *KeyBinding) resize(width int)                     { k.c.resize(width) }
