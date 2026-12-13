@@ -6,33 +6,32 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Screen is what a Step shows: a *Select, a *KeyBinding, or a Page.
+// Screen is what a ScreenStack shows: a *Select, a *KeyBinding, a *Form, or
+// a Page.
 type Screen interface {
 	pane
 }
 
-// Page is what a tab of a container shows: a *MultiSelect, *Rows, *Form,
-// *Diff, or another container, a *Tabs, *LeftTabs, or *Split. A Select
-// answers on enter and ends the screen, so it is a Screen of its own and no
-// Page. A container reaches its pages only through these methods.
+// Page is what a tab of a container shows: a *MultiSelect, *Rows,
+// *Fieldset, *Diff, or another container, a *Tabs, *LeftTabs, or *Split. A
+// Select completes on its pick, so it is a Screen of its own and no Page. A
+// container reaches its pages only through these methods.
 type Page interface {
 	pane
 	// land moves the cursor to the first item, or to the last, as the focus
 	// wraps around into the page.
 	land(last bool)
-	// hold tells the page that a container holds it, and whether the
-	// container's Submit item alone submits it.
-	hold(held bool)
 	// reviewed returns the lists whose rows a confirmation lists and whose
 	// keys compete, each under a group inside g, which stands for its tab.
 	reviewed(g *Group) []reviewPage
-	// accepted checks what the page holds again on submission, and reports
-	// whether it passes; one that does not moves the cursor to why.
+	// accepted checks what the page holds again, on its completion and on
+	// the submission of the Form that holds it, and reports whether it
+	// passes; one that does not moves the cursor to why.
 	accepted() bool
 	// linked returns the page that a link followed with outLink names.
 	linked() Page
-	// opened returns the screen that outOpen asks to show in place of the
-	// whole view, and what runs on its answer; nil for none.
+	// opened returns the screen that outOpen asks to open over the stack,
+	// and what runs on its completion; nil for none.
 	opened() (Screen, func())
 	// tally counts what the page's tab label shows, and widest the largest
 	// count it can reach.
@@ -81,14 +80,21 @@ type outcome int
 
 const (
 	kept outcome = iota
+	// completed reports that the pane's selection is complete: the holder
+	// that acts on it checks the pane, then goes on.
 	completed
+	// submitted asks the Form that holds the pane to submit, from a Submit
+	// item the pane draws.
+	submitted
 	outEsc
 	outUp
 	outDown
 	outLeft
-	outCancel // leave, as from the Cancel of a submit tab
-	outLink   // open the page of the link at the cursor
-	outOpen   // show a screen in place of the whole view: an action tab's, or the one Page.opened returns
+	outCancel    // leave, as from the Cancel of a submit tab
+	outLink      // open the page of the link at the cursor
+	outOpen      // open a screen over the stack: an action tab's, or the one Page.opened returns
+	outAsk       // open a Form's leave question over the stack
+	outInterrupt // a Form left on ctrl+c
 )
 
 // paneEdge is where keys leave a pane.

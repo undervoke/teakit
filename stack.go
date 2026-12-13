@@ -25,48 +25,36 @@ var (
 	ErrHome = fmt.Errorf("home: %w", ErrLeave)
 )
 
-// ScreenStack is one screen of a flow. Run shows it as its own program, which
-// leaving it by any key erases, or under AltScreen as the flow's current
-// screen.
+// ScreenStack shows one screen of a flow, and the screens it opens over it,
+// such as an OpenRow's: only the top one is drawn and takes keys, and the
+// ones below keep what they hold. A screen that completes, as a Select
+// picked, closes and returns to the one below, which runs what follows its
+// answer; esc at its outer edge closes it without that. Once the bottom
+// screen closes, the stack is done. Ctrl+C leaves the nearest Form from the
+// top, as that form's leave; with no Form, it leaves the flow at once. Run
+// shows the stack as its own program, which leaving it by any key erases, or
+// under AltScreen as the flow's current screen.
 type ScreenStack struct {
-	// Screen is what the step shows; nil for the leave question alone.
+	// Screen is the screen at the bottom.
 	Screen Screen
-	// Back is set when the flow has a page before this one, which esc returns
-	// to at once: nothing is asked, and the screen keeps what the user entered
-	// for the tool to show again. Where a menu or the home screen is behind,
-	// leave it unset, so that esc asks before the screen's changes are lost.
+	// Back is set when the flow has a page before this one, which esc on the
+	// bottom screen returns to.
 	Back bool
 	// Home is set when a home screen exists above this one, which ctrl+c
 	// returns to.
 	Home bool
-	// Unsaved is set when leaving the flow loses something, so ctrl+c asks
-	// first, and esc where there is no previous screen.
-	Unsaved bool
-	// Leave words the leave question, which is shown like a select.
-	Leave LeaveConfig
 	// Head is shown above the screen; nil for nothing.
 	Head func(width int) string
-	// Width is the most columns the step draws on a wider terminal; 0 for 100.
+	// Width is the most columns the stack draws on a wider terminal; 0 for 100.
 	Width int
 }
 
-// leave returns the leave question's wording. Where leaving loses a screen's
-// own changes, it has a title even when the tool gives none.
-func (s *ScreenStack) leave(loses bool) LeaveConfig {
-	cfg := s.Leave
-	if cfg.Title == "" && loses {
-		cfg.Title = "Leave without submitting?"
-	}
-	return cfg
-}
-
-// Run shows s until the user leaves it. It returns nil when the question was
-// answered, the form submitted, or the user went on from a diff or stayed at a
-// lone leave question; ErrBack when the user went back with esc, the screen
-// keeping what they entered; ErrHome on ctrl+c when Home is set;
+// Run shows s until its bottom screen closes. It returns nil when that
+// screen completed, as a question answered, a Form submitted, or a diff gone
+// on from; ErrBack when the user went back with esc and Back is set, the
+// screen keeping what they entered; ErrHome on ctrl+c when Home is set;
 // ErrInterrupt on ctrl+c otherwise, or when the program ended without an
-// answer, as on a termination signal; and ErrLeave when they otherwise left
-// the flow.
+// answer, as on a termination signal; and ErrLeave when they otherwise left.
 func (s *ScreenStack) Run(ctx context.Context, opts ...tea.ProgramOption) error {
 	m := NewScreenStackModel(s)
 	if err := show(ctx, m, opts); err != nil {
@@ -81,29 +69,42 @@ func (s *ScreenStack) Run(ctx context.Context, opts ...tea.ProgramOption) error 
 	return m.result
 }
 
-// ScreenStackModel is a Step to embed in a host's model. It never quits the program;
-// once it is Done, the owner reads Result and decides what follows. The host
-// passes it every message and runs the commands it returns.
+// ScreenStackModel is a ScreenStack to embed in a host's model. It never
+// quits the program; once it is Done, the owner reads Result and decides
+// what follows. The host passes it every message and runs the commands it
+// returns.
 type ScreenStackModel struct {
 	s             *ScreenStack
-	quit          *LeaveModel // the leave question while it is up
-	leaving       error       // what leaving at the question ends with
+	entries       []entry // the bottom screen first
 	width, height int
 	sized         bool // the host set the size
 	result        error
 	done          bool
-	away          Screen // the screen a row of the screen opened, in its place
-	reply         func() // runs on away's answer
+}
+
+// leaver is a screen that owns leaving, which the stack only carries out:
+// ctrl+c from any screen above goes to the nearest one, and the leave
+// question it asks opens over it. A Form is one.
+type leaver interface {
+	interrupt() outcome
+	// asked returns the leave question, and what its closing gives the
+	// leaver; escaped reports that esc, not ctrl+c, asked it.
+	asked() (Screen, func(done bool) outcome)
+	escaped() bool
+}
+
+// entry is a screen on the stack: what runs once it closes, and the entry
+// below that opened it, which takes the outcome the reply returns.
+type entry struct {
+	screen Screen
+	reply  func(done bool) outcome
+	owner  int
 }
 
 // NewScreenStackModel returns s for a new showing.
 func NewScreenStackModel(s *ScreenStack) *ScreenStackModel {
-	m := &ScreenStackModel{s: s}
-	if s.Screen != nil {
-		s.Screen.start()
-	} else {
-		m.ask(ErrLeave)
-	}
+	m := &ScreenStackModel{s: s, entries: []entry{{screen: s.Screen}}}
+	s.Screen.start()
 	m.resize(0, 0)
 	return m
 }
@@ -117,67 +118,62 @@ func (m *ScreenStackModel) SetSize(width, height int) {
 
 func (m *ScreenStackModel) resize(width, height int) {
 	m.width, m.height = screenWidth(width, m.s.Width), height
-	if m.s.Screen != nil {
-		m.s.Screen.resize(m.width)
-	}
-	if m.away != nil {
-		m.away.resize(m.width)
+	for _, e := range m.entries {
+		e.screen.resize(m.width)
 	}
 }
 
-// shown is the screen shown: the one opened in the step's place, or else
-// its own.
-func (m *ScreenStackModel) shown() Screen {
-	if m.away != nil {
-		return m.away
+// top is the screen shown.
+func (m *ScreenStackModel) top() Screen { return m.entries[len(m.entries)-1].screen }
+
+// Init starts what the bottom screen begins with, such as the window of a
+// KeyBinding with no key yet.
+func (m *ScreenStackModel) Init() tea.Cmd { return begin(m.s.Screen) }
+
+// deliverTo passes msg to the first of screens that takes it, as the end of
+// what it runs in the background, and reports whether one did.
+func deliverTo(msg tea.Msg, screens ...Screen) (tea.Cmd, bool) {
+	for _, p := range screens {
+		if d, ok := p.(interface {
+			deliver(tea.Msg) (tea.Cmd, bool)
+		}); ok {
+			if cmd, ok := d.deliver(msg); ok {
+				return cmd, true
+			}
+		}
 	}
-	return m.s.Screen
+	return nil, false
 }
 
-// Init starts what the screen begins with: the window of a KeyBinding with
-// no key yet.
-func (m *ScreenStackModel) Init() tea.Cmd {
-	if b, ok := m.s.Screen.(interface{ begin() tea.Cmd }); ok {
+// begin starts what screen p runs in the background, if anything.
+func begin(p Screen) tea.Cmd {
+	if b, ok := p.(interface{ begin() tea.Cmd }); ok {
 		return b.begin()
 	}
 	return nil
 }
 
-// Done reports that the user left the step.
+// returnedTo tells p, if it listens, that a screen over it closed.
+func returnedTo(p Screen) tea.Cmd {
+	if r, ok := p.(interface{ returned() tea.Cmd }); ok {
+		return r.returned()
+	}
+	return nil
+}
+
+// Done reports that the bottom screen closed.
 func (m *ScreenStackModel) Done() bool { return m.done }
 
 // Result returns what Run would, once the model is Done.
 func (m *ScreenStackModel) Result() error { return m.result }
 
-// ask puts up the leave question; leaving there ends with leaving.
-func (m *ScreenStackModel) ask(leaving error) {
-	q := NewLeave(m.question())
-	m.quit, m.leaving = &q, leaving
-}
-
-// question returns the leave question's wording.
-func (m *ScreenStackModel) question() LeaveConfig { return m.s.leave(m.loses()) }
-
-// loses reports whether leaving loses changes the step's screen holds, or
-// the screen a row of it opened in its place.
-func (m *ScreenStackModel) loses() bool {
-	return m.s.Screen != nil && m.s.Screen.loses() || m.away != nil && m.away.loses()
-}
-
-// interrupted is what ctrl+c ends the step with: going home where there is
+// interrupted is what ctrl+c ends the stack with: going home where there is
 // a home screen, or else leaving the flow.
 func (m *ScreenStackModel) interrupted() error {
 	if m.s.Home {
 		return ErrHome
 	}
 	return ErrInterrupt
-}
-
-func (m *ScreenStackModel) end(result error) tea.Cmd {
-	m.result, m.done = result, true
-	stopScreen(m.away)
-	stopScreen(m.s.Screen)
-	return nil
 }
 
 // Update handles a message.
@@ -193,17 +189,28 @@ func (m *ScreenStackModel) Update(msg tea.Msg) tea.Cmd {
 		return nil
 	case tea.KeyPressMsg:
 		return m.press(msg)
-	case tea.PasteMsg:
-		if m.quit != nil {
-			return nil
+	}
+	// What a screen runs in the background reaches it even while another
+	// covers it, such as the review of a submit entry.
+	screens := make([]Screen, len(m.entries))
+	for i, e := range m.entries {
+		screens[i] = e.screen
+	}
+	if cmd, ok := deliverTo(msg, screens...); ok {
+		return cmd
+	}
+	// A key window names the row that opened it, which a leave question may
+	// cover.
+	if _, ok := msg.(windowLine); ok {
+		cmds := make([]tea.Cmd, len(screens))
+		for i, p := range screens {
+			cmds[i] = p.edit(msg)
 		}
+		return tea.Batch(cmds...)
 	}
 	// What is left is for the text being typed, such as what ctrl+v reads
 	// from the clipboard.
-	if p := m.shown(); p != nil {
-		return p.edit(msg)
-	}
-	return nil
+	return m.top().edit(msg)
 }
 
 // head returns the rows above the screen.
@@ -215,93 +222,127 @@ func (m *ScreenStackModel) head() []string {
 }
 
 func (m *ScreenStackModel) press(msg tea.KeyPressMsg) tea.Cmd {
-	s, p := m.s, m.s.Screen
-	// Ctrl+C leaves the flow, or goes home, asking first where that loses
-	// something, in a screen a row opened too; at the question it leaves at
-	// once.
 	if msg.String() == "ctrl+c" {
-		if m.quit == nil && (m.loses() || s.Unsaved) {
-			m.ask(m.interrupted())
-			return nil
+		for i := len(m.entries) - 1; i >= 0; i-- {
+			if f, ok := m.entries[i].screen.(leaver); ok {
+				return m.apply(i, f.interrupt())
+			}
 		}
 		return m.end(m.interrupted())
 	}
-	if m.quit != nil {
-		if _, shown := leaveView(m.question(), m.quit.Cursor(), m.width, m.height); !shown {
-			return nil
-		}
-		next, _ := m.quit.Update(msg)
-		*m.quit = next
-		switch next.Decision() {
-		case Stay:
-			m.quit = nil
-			if p == nil {
-				return m.end(nil)
-			}
-		case Leave:
-			return m.end(m.leaving)
-		case Interrupt:
-			return m.end(m.interrupted())
-		}
-		return nil
-	}
-	if key := msg.String(); (key == "q" || key == "Q") && !m.shown().entering() {
+	p := m.top()
+	if key := msg.String(); (key == "q" || key == "Q") && !p.entering() {
 		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
 	}
-	room := func() int { return m.frame().room }
-	if m.away != nil {
-		out, cmd := m.away.press(msg, edges{}, room)
-		switch out {
-		case completed, outEsc, outCancel:
-			stopScreen(m.away)
-			if out == completed && m.reply != nil {
-				m.reply()
-			}
-			m.away, m.reply = nil, nil
-		}
-		return cmd
-	}
-	out, cmd := p.press(msg, edges{}, room)
+	out, cmd := p.press(msg, edges{}, func() int { return m.frame().room })
+	return tea.Batch(cmd, m.apply(len(m.entries)-1, out))
+}
+
+// apply carries out outcome out of entry i.
+func (m *ScreenStackModel) apply(i int, out outcome) tea.Cmd {
+	p := m.entries[i].screen
 	switch out {
 	case completed:
-		return m.end(nil)
+		if !accepted(p) {
+			return nil
+		}
+		return m.close(i, true, nil)
+	case outEsc, outCancel:
+		if m.s.Back {
+			return m.close(i, false, ErrBack)
+		}
+		return m.close(i, false, ErrLeave)
+	case outInterrupt:
+		return m.close(i, false, m.interrupted())
 	case outOpen:
 		if o, ok := p.(interface{ opened() (Screen, func()) }); ok {
 			screen, reply := o.opened()
-			m.away, m.reply = screen, reply
-			screen.start()
-			screen.resize(m.width)
-			if b, ok := screen.(interface{ begin() tea.Cmd }); ok {
-				return tea.Batch(cmd, b.begin())
-			}
+			return m.push(screen, func(done bool) outcome {
+				if done && reply != nil {
+					reply()
+				}
+				return kept
+			}, i)
 		}
-	case outEsc, outCancel:
-		switch {
-		case s.Back:
-			return m.end(ErrBack)
-		case p.loses() || s.Unsaved:
-			m.ask(ErrLeave)
+	case outAsk:
+		l, ok := p.(leaver)
+		if !ok {
 			return nil
-		default:
-			return m.end(ErrLeave)
 		}
+		// Going back to the page before loses nothing, so esc there asks
+		// nothing.
+		if i == 0 && m.s.Back && l.escaped() {
+			return m.close(0, false, ErrBack)
+		}
+		screen, reply := l.asked()
+		if screen == nil {
+			// Without a question to show, leaving goes on as the
+			// question's esc would.
+			return m.apply(i, reply(false))
+		}
+		return m.push(screen, reply, i)
 	}
-	return cmd
+	return nil
 }
 
+// push opens screen over the stack, for entry owner below.
+func (m *ScreenStackModel) push(screen Screen, reply func(done bool) outcome, owner int) tea.Cmd {
+	if screen == nil {
+		return nil
+	}
+	m.entries = append(m.entries, entry{screen, reply, owner})
+	screen.start()
+	screen.resize(m.width)
+	return begin(screen)
+}
+
+// close closes entry i and every screen above it. Entry i's reply learns
+// whether it completed, and its owner, told that it returned, takes the
+// outcome the reply returns; the bottom entry closing ends the stack with
+// result.
+func (m *ScreenStackModel) close(i int, done bool, result error) tea.Cmd {
+	e := m.entries[i]
+	for _, above := range m.entries[i:] {
+		stopScreen(above.screen)
+	}
+	m.entries = m.entries[:i]
+	if i == 0 {
+		m.result, m.done = result, true
+		return nil
+	}
+	out := kept
+	if e.reply != nil {
+		out = e.reply(done)
+	}
+	cmd := returnedTo(m.entries[e.owner].screen)
+	if out == kept {
+		return cmd
+	}
+	return tea.Batch(cmd, m.apply(e.owner, out))
+}
+
+// end ends the stack with result, closing every screen.
+func (m *ScreenStackModel) end(result error) tea.Cmd { return m.close(0, false, result) }
+
 func (m *ScreenStackModel) frame() frame {
-	p := m.shown()
+	p := m.top()
 	f := p.chrome().draw(m.width, func(width int) paneRows { return p.items(width, true) })
 	return f.fit(m.head(), m.height)
 }
 
-// View draws the step.
+// View draws the top screen.
 func (m *ScreenStackModel) View() string {
-	if m.quit != nil {
-		view, _ := leaveView(m.question(), m.quit.Cursor(), m.width, m.height)
-		return view
+	if m.done {
+		return ""
 	}
 	return m.frame().view()
+}
+
+// stopScreen stops what a screen runs in the background, if anything.
+func stopScreen(p Screen) {
+	if st, ok := p.(interface{ stop() }); ok {
+		st.stop()
+	}
 }
 
 // screenWidth keeps the text column readable on a wide terminal, at most

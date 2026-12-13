@@ -12,8 +12,9 @@ import (
 // Select is a question with numbered options, one per line, that takes one of
 // them. With Filter, / calls a search filter above the options, which
 // narrows them to those that hold every typed term in their label, note,
-// Keywords, or groups; esc releases it. Use it as a Step's Screen; Cursor is the index in
-// Options, even when groups change their display order.
+// Keywords, or groups; esc releases it. Use it as a ScreenStack's or a
+// Form's Screen; Cursor is the index in Options, even when groups change
+// their display order.
 type Select struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -36,6 +37,7 @@ type Select struct {
 	Filter bool
 
 	listState
+	from string // the input's text at the start of the showing
 }
 
 // Move returns the index delta steps from cursor among n options, wrapping
@@ -49,16 +51,32 @@ func (s *Select) list() list {
 		depth: s.JumpDepth, input: s.Input, one: true, filters: s.Filter}
 }
 
-func (s *Select) start()         { s.list().start() }
+func (s *Select) start() {
+	s.list().start()
+	s.from = s.typed()
+}
+
+// typed is the text of the input; empty without one.
+func (s *Select) typed() string {
+	if s.Input == nil {
+		return ""
+	}
+	return s.Input.Value
+}
+
+// accepted checks the input's text again where it is the answer, since its
+// check can read what other screens hold.
+func (s *Select) accepted() bool { return !s.list().typing() || s.Input.check() }
+
 func (s *Select) resize(int)     {}
-func (s *Select) loses() bool    { return false }
+func (s *Select) loses() bool    { return s.typed() != s.from }
 func (s *Select) entering() bool { return s.list().entering() }
 
 func (s *Select) edit(msg tea.Msg) tea.Cmd { return s.list().edit(msg) }
 
-// press answers with the option at the cursor on enter or a complete number,
-// or with the input's text once it is accepted. Either releases the filter,
-// accepted or not. A number onto the input moves there for typing.
+// press completes with the option at the cursor on enter or a complete
+// number, or with the input's text, which its holder then checks. Either
+// releases the filter. A number onto the input moves there for typing.
 func (s *Select) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	l := s.list()
 	typing := l.typing()
@@ -68,7 +86,7 @@ func (s *Select) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, 
 	}
 	switch {
 	case !r.entered:
-	case typing && s.Input.check(), !typing && l.pickAt():
+	case typing, l.pickAt():
 		return completed, nil
 	}
 	return r.out, r.cmd

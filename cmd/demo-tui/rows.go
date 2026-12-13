@@ -28,7 +28,7 @@ func demoRows(ctx context.Context) (string, error) {
 		Title:       "Settings",
 		Columns:     []string{"Setting", "Value", "Applies to"},
 		ValueColumn: 1,
-		Hint:        "↑/↓ move · space next · enter submit · esc back",
+		Hint:        "↑/↓ move · space next · enter done · esc back",
 	}
 	for _, r := range rows {
 		c.Rows = append(c.Rows, r)

@@ -58,9 +58,10 @@ func demoAcrossChecks(ctx context.Context) (string, error) {
 		Title:  "Add an agent",
 		Fields: []teakit.FieldsetField{{Field: engine}, {Field: toolField}},
 		Across: true,
+		Submit: "Submit",
 		Hint:   "↑/↓ move · 1-9 pick · enter pick → · space/x check · a all · n clear · ←/→ field · / filter · esc back",
 	}
-	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(f), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var checked []string

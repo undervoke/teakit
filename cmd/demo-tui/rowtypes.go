@@ -30,6 +30,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 	}
 	c := &teakit.Rows{
 		Title:    "Agents",
+		Submit:   "Submit",
 		Hint:     "↑/↓ move · enter edit, open, or new token · space change · enter on the rest submit · esc back",
 		TextHint: "enter take · esc put back",
 	}
@@ -65,7 +66,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			Edit:   func(string) (string, bool) { return rand.Text()[:12], true },
 		},
 	}
-	if err := (&teakit.ScreenStack{Screen: c, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(c), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	v := c.Result()

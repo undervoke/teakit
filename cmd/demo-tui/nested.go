@@ -46,7 +46,7 @@ func demoNested(ctx context.Context) (string, error) {
 	}
 	general.Hint = "↑/↓ move · space next or go to · [/] tab · esc/backspace tabs"
 	sync.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
-	if err := (&teakit.ScreenStack{Screen: t, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(t), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return strings.Join(changed(pages), ", "), nil

@@ -61,7 +61,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
 	}
-	if err := (&teakit.ScreenStack{Screen: profiles, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(profiles), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return strings.Join(changed(pages), ", "), nil

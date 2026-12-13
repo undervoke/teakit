@@ -7,7 +7,8 @@ import (
 )
 
 // Diff is a screen that shows changes, one file after another; the head of
-// the file at the top stays while its lines scroll. Use it as a Step's Screen.
+// the file at the top stays while its lines scroll. Enter completes it, going
+// on. Use it as a ScreenStack's or a Form's Screen.
 type Diff struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -15,14 +16,13 @@ type Diff struct {
 	Files []DiffFile
 	Hint  string
 
-	rows        []string
-	heads       []span // the rows of each file's head
-	top         int    // the row at the top, when they do not all fit
-	past        bool   // that is below the last page, to show a file from its head
-	outerSubmit bool   // a container's Submit item submits it, not enter
+	rows  []string
+	heads []span // the rows of each file's head
+	top   int    // the row at the top, when they do not all fit
+	past  bool   // that is below the last page, to show a file from its head
 }
 
-func (d *Diff) start() { d.top, d.past, d.outerSubmit = 0, false, false }
+func (d *Diff) start() { d.top, d.past = 0, false }
 
 func (d *Diff) resize(width int) { d.rows, d.heads = diffRows(d.Files, width) }
 
@@ -30,7 +30,6 @@ func (d *Diff) edit(tea.Msg) tea.Cmd { return nil }
 func (d *Diff) entering() bool       { return false }
 func (d *Diff) loses() bool          { return false }
 
-func (d *Diff) hold(held bool)               { d.outerSubmit = held }
 func (d *Diff) reviewed(*Group) []reviewPage { return nil }
 func (d *Diff) accepted() bool               { return true }
 func (d *Diff) linked() Page                 { return nil }
@@ -65,7 +64,7 @@ func (d *Diff) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 		return outLeft, nil
 	}
 	// An enter held on the screen before must not go on from a diff unseen.
-	if key == "enter" && !msg.IsRepeat && !d.outerSubmit {
+	if key == "enter" && !msg.IsRepeat {
 		return completed, nil
 	}
 	d.scroll(key, room())

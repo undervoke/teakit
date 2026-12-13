@@ -8,8 +8,9 @@ import (
 
 // MultiSelect is a question with numbered options, one per line, that takes
 // any number of them. n is refused where it would uncheck a prerequisite of a
-// read-only checked row. With Filter, / calls a search filter, as in a Select. Use it as
-// a Step's Screen; after the step, Checked is the answer.
+// read-only checked row. Enter completes it. With Filter, / calls a search
+// filter, as in a Select. Use it as a ScreenStack's or a Form's Screen; after
+// it closes, Checked is the answer.
 type MultiSelect struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -30,8 +31,9 @@ type MultiSelect struct {
 	// LockDependencies refuses to uncheck a required option instead of
 	// cascading the removal to its dependents.
 	LockDependencies bool
-	// Accept, when set, checks the answer on submission, enter's or a
-	// container's. Its error is shown under the options until the next key.
+	// Accept, when set, checks the answer on its completion and on the
+	// submission of the Form that holds it. Its error is shown under the
+	// options until the next key.
 	Accept func(checked []bool) error
 	Cursor int
 	Hint   string
@@ -39,9 +41,8 @@ type MultiSelect struct {
 	Filter bool
 
 	listState
-	hidden      []bool // the options a container's filter hides; nil for none
-	outerSubmit bool   // a container's Submit item submits it, not enter
-	contained   bool   // a container checks it on submission, so enter does not
+	hidden []bool // the options a container's filter hides; nil for none
+	from   string // the checks at the start of the showing
 }
 
 func (m *MultiSelect) list() list {
@@ -51,19 +52,18 @@ func (m *MultiSelect) list() list {
 }
 
 func (m *MultiSelect) start() {
-	m.outerSubmit, m.contained = false, false
 	m.list().start()
+	m.from = m.held()
 }
 
 func (m *MultiSelect) resize(int)                   {}
 func (m *MultiSelect) edit(msg tea.Msg) tea.Cmd     { return m.list().edit(msg) }
 func (m *MultiSelect) entering() bool               { return m.list().entering() }
-func (m *MultiSelect) loses() bool                  { return false }
+func (m *MultiSelect) loses() bool                  { return m.held() != m.from }
 func (m *MultiSelect) land(last bool)               { m.list().land(last) }
 func (m *MultiSelect) filterAt() *searchFilter      { return m.list().filterAt() }
 func (m *MultiSelect) items(w int, f bool) paneRows { return m.list().items(w, f) }
 
-func (m *MultiSelect) hold(held bool)               { m.outerSubmit, m.contained = held, true }
 func (m *MultiSelect) reviewed(*Group) []reviewPage { return nil }
 func (m *MultiSelect) accepted() bool               { return m.list().accepted() }
 func (m *MultiSelect) linked() Page                 { return nil }
@@ -93,20 +93,14 @@ func checkTally(options []Option, checked []bool, widest bool) tally {
 
 func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	l := m.list()
-	switch {
-	case l.filter.caret:
-	case msg.String() == "enter" && m.outerSubmit:
-		return kept, nil
-	case msg.String() == "x":
+	if msg.String() == "x" && !l.filter.caret {
 		msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
 	r := l.press(msg, e, room)
 	if r.entered {
-		// The enter that submits the checks releases the filter, accepted
-		// or not.
+		// The enter that completes the checks releases the filter, whether
+		// they pass or not.
 		l.release()
-	}
-	if r.entered && (m.contained || l.accepted()) {
 		return completed, nil
 	}
 	return r.out, r.cmd

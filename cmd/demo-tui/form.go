@@ -71,9 +71,10 @@ func demoForm(ctx context.Context) (string, error) {
 			{Field: disk},
 			{Field: fallback},
 		},
-		Hint: "↑/↓ move · enter next or submit · ←/→ field · esc back",
+		Submit: "Submit",
+		Hint:   "↑/↓ move · enter next or submit · ←/→ field · esc back",
 	}
-	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(f), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	label := image.Options[image.Pick].Label

@@ -38,7 +38,7 @@ func interrupted(ctx context.Context) bool {
 	return errors.Is(context.Cause(ctx), ErrInterrupt)
 }
 
-// inline runs one screen as its own program. The answered screen renders
+// inline runs one screen as its own program. The finished screen renders
 // empty, so quitting clears the frame.
 type inline struct{ s screen }
 
@@ -73,7 +73,7 @@ func screenView(content string) tea.View {
 // AltScreen runs flow on the terminal's alternate screen as one Bubble Tea
 // program, so the shell text before it stays hidden until flow returns, and
 // returns what flow returns. Each runner flow calls with its context, such as
-// Step.Run, shows its screen in that program and ignores its own program
+// ScreenStack.Run, shows its screen in that program and ignores its own program
 // options; opts and out configure the program. Runners called at the same
 // time take turns. The program switches screens with messages of its own,
 // and the messages of a screen's commands reach it wrapped, so a

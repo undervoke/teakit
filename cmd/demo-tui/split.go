@@ -50,7 +50,7 @@ func demoSplit(ctx context.Context, border teakit.Border) (string, error) {
 	}
 	enabled.Hint = "tab permissions · ↑/↓ move · space/x check · ↓ at the end save · esc back"
 	permissions.Hint = "tab tools · ↑/↓ move · space next value · ↓ at the end save · esc back"
-	if err := (&teakit.ScreenStack{Screen: s, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(s), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var parts []string

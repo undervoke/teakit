@@ -91,9 +91,10 @@ func (s shelf) settlePreview(msg tea.Msg) (tea.Cmd, bool) {
 			if p := c.preview; p == done.p {
 				p.conf, p.err, p.ready = done.conf, done.err, true
 				p.cancel()
+				return nil, true
 			}
 		}
-		return nil, true
+		return nil, false
 	}
 	tick, ok := msg.(spinner.TickMsg)
 	if !ok {

@@ -11,28 +11,31 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Fieldset is a screen of fields above a Submit row. The cursor is on one item
-// of one field: up and down move item by item through every field as through
-// one list, and left and right go to the first item of the group or the
-// field before or after, stopping at the ends. Enter does what the field
-// does with it, and a field that takes the answer, by enter or a number,
-// goes on to the first item of the next field, and from the last to the
-// Submit row; on the Submit row enter checks every answer again and submits.
-// Esc goes back to the field before, on the item its cursor was on, and from
-// the first field out of the form. / calls the search filter of a field that
-// has one, which narrows its options or rows; the enter that takes the
-// answer releases it, whether the field takes the answer or not, and esc
-// releases it before going back. A form of one field has no Submit row, and
-// enter answers there as the same control does alone. Use a form as a Step's
-// Screen; after the step, each field holds its answer.
+// Fieldset is a set of fields, the questions of a form, one after another.
+// The cursor is on one item of one field: up and down move item by item
+// through every field as through one list, and left and right go to the
+// first item of the group or the field before or after, stopping at the
+// ends. Enter does what the field does with it, and a field that takes the
+// answer, by enter or a number, goes on to the first item of the next field;
+// the last completes the fieldset, or goes on to the Submit row where Submit
+// places one. Esc goes back to the field before, on the item its cursor was
+// on, and from the first field out of the fieldset. / calls the search
+// filter of a field that has one, which narrows its options or rows; the
+// enter that takes the answer releases it, whether the field takes the
+// answer or not, and esc releases it before going back. Use a fieldset as a
+// ScreenStack's or a Form's Screen; after it closes, each field holds its
+// answer.
 type Fieldset struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body   func(width int) string
 	Fields []FieldsetField
-	// After draws separators at the end, after Submit if present.
+	// After draws separators at the end, after the Submit row if present.
 	After []string
 	Hint  string
+	// Submit, when set, labels a row after the fields whose enter or space
+	// submits the Form that holds the fieldset.
+	Submit string
 	// Across lays the fields side by side above the Submit row, each in a
 	// column that scrolls on its own below its first row, where every column
 	// is at least 20 cells wide inside its Border; elsewhere the fields
@@ -42,16 +45,15 @@ type Fieldset struct {
 	// between them.
 	Border Border
 
-	at          int         // the field at the cursor, or len(Fields) for the Submit row
-	shown       bool        // the form was shown before
-	answers     []string    // each field's answer when the form was shown
-	outerSubmit bool        // a container's Submit item submits it, in place of the Submit row
-	tops        map[int]int // the first row each column shows below its first, across
-	needs       map[int]int // the width each field takes as first drawn across, for the width in needsAt
-	needsAt     int
+	at      int         // the field at the cursor, or len(Fields) for the Submit row
+	shown   bool        // the fieldset was shown before
+	answers []string    // each field's answer when the fieldset was shown
+	tops    map[int]int // the first row each column shows below its first, across
+	needs   map[int]int // the width each field takes as first drawn across, for the width in needsAt
+	needsAt int
 }
 
-// FieldsetField places a field in a form. Before draws separators before the
+// FieldsetField places a field in a fieldset. Before draws separators before the
 // field and any headers it introduces; an empty string draws a line.
 type FieldsetField struct {
 	Field  Field
@@ -63,8 +65,8 @@ type FieldsetField struct {
 	Shows func() bool
 }
 
-// Field is a field of a Form: an InputField, a SelectField, a CheckField,
-// an OrderField, or a ToggleField. A form reaches its fields only through
+// Field is a field of a Fieldset: an InputField, a SelectField, a CheckField,
+// an OrderField, or a ToggleField. A fieldset reaches its fields only through
 // these methods.
 type Field interface {
 	// start readies the field for a new showing.
@@ -82,15 +84,13 @@ type Field interface {
 	// it, and reports false when there is none.
 	group(dir int) bool
 	resize(width int)
-	// update handles a message with the cursor in the field. alone reports
-	// that no Submit row is in view, so that enter answers as the same
-	// control does alone. answered means the item at the cursor took the
-	// answer, or on enter, where no Submit row is in view, that the field
-	// has nothing to take; outOpen and outLink go out of the form, which
-	// then passes on what opened and linked return.
-	update(msg tea.Msg, alone bool) (outcome, tea.Cmd)
+	// update handles a message with the cursor in the field. completed
+	// means the item at the cursor took the answer, or on enter that the
+	// field has nothing to take; outOpen and outLink go out of the
+	// fieldset, which then passes on what opened and linked return.
+	update(msg tea.Msg) (outcome, tea.Cmd)
 	// editing reports that the field takes every key, as a text row being
-	// edited or a filter being typed in does; the form then passes it every
+	// edited or a filter being typed in does; the fieldset then passes it every
 	// message.
 	editing() bool
 	// filterAt returns the field's search filter, which esc releases before
@@ -113,13 +113,6 @@ type Field interface {
 	opened() (Screen, func())
 	linked() Page
 }
-
-// single reports that the form is one field.
-func (f *Fieldset) single() bool { return len(f.Fields) == 1 }
-
-// alone reports that no Submit row is in view, so that enter answers from
-// the field.
-func (f *Fieldset) alone() bool { return f.single() && !f.outerSubmit }
 
 func (f *Fieldset) entering() bool {
 	return f.at < len(f.Fields) && (f.Fields[f.at].Field.types() || f.Fields[f.at].Field.editing())
@@ -146,14 +139,14 @@ func (f *Fieldset) loses() bool {
 	return false
 }
 
-// start readies the form for a showing: shown again, the cursor starts on
+// start readies the fieldset for a showing: shown again, the cursor starts on
 // the place it was on where that still shows, and otherwise at the top.
 func (f *Fieldset) start() {
 	last, again := place{field: f.at}, f.shown && f.at <= len(f.Fields)
 	if again && f.at < len(f.Fields) {
 		last.item, _ = f.Fields[f.at].Field.stops()
 	}
-	f.answers, f.outerSubmit, f.shown, f.tops, f.needs = nil, false, true, nil, nil
+	f.answers, f.shown, f.tops, f.needs = nil, true, nil, nil
 	for _, item := range f.Fields {
 		item.Field.start()
 		item.Field.blur()
@@ -173,8 +166,6 @@ func (f *Fieldset) start() {
 	f.land(false)
 }
 
-func (f *Fieldset) hold(held bool) { f.outerSubmit = held }
-func (f *Fieldset) accepted() bool { return f.submit() }
 func (f *Fieldset) linked() Page {
 	if f.at < len(f.Fields) {
 		return f.Fields[f.at].Field.linked()
@@ -252,7 +243,7 @@ func (f *Fieldset) shows(i int) bool {
 
 func (f *Fieldset) tree() groupTree {
 	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, f.shows)
-	if !f.single() && !f.outerSubmit {
+	if f.Submit != "" {
 		t.addLast()
 	}
 	return t
@@ -299,9 +290,9 @@ func (f *Fieldset) goTo(s place) {
 	}
 }
 
-// step moves the cursor to the item before or after, as in a list: out at
+// walk moves the cursor to the item before or after, as in a list: out at
 // the ends where the edges allow, around them otherwise.
-func (f *Fieldset) step(key string, e edges) outcome {
+func (f *Fieldset) walk(key string, e edges) outcome {
 	all := f.places()
 	if len(all) == 0 {
 		return kept
@@ -383,7 +374,7 @@ func (f *Fieldset) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, t
 // key handles a key, before the fields settle.
 func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	if f.at < len(f.Fields) && f.Fields[f.at].Field.editing() {
-		_, cmd := f.Fields[f.at].Field.update(msg, false)
+		_, cmd := f.Fields[f.at].Field.update(msg)
 		return kept, cmd
 	}
 	if !f.entering() {
@@ -401,15 +392,15 @@ func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 			return paneEdge(key, e), nil
 		}
 	case "up", "down":
-		return f.step(key, e), nil
+		return f.walk(key, e), nil
 	case "left", "right":
 		if !f.entering() {
 			return f.unit(key, e), nil
 		}
 	}
 	if f.at == len(f.Fields) {
-		if key == "enter" && f.submit() {
-			return completed, nil
+		if key == "enter" || key == "space" {
+			return submitted, nil
 		}
 		return kept, nil
 	}
@@ -417,7 +408,7 @@ func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 }
 
 // back goes to the field before, on the item its cursor was on, or out of
-// the form from the first.
+// the fieldset from the first.
 func (f *Fieldset) back() outcome {
 	units := f.fields()
 	pos := slices.Index(units, f.at)
@@ -456,24 +447,26 @@ func (f *Fieldset) edit(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// update passes a message to the field at the cursor, and answers when the
-// field takes the answer with no Submit row in view.
+// update passes a message to the field at the cursor. A field that takes
+// the answer goes on to the next, and the last completes the fieldset.
 func (f *Fieldset) update(msg tea.Msg) (outcome, tea.Cmd) {
-	out, cmd := f.Fields[f.at].Field.update(msg, f.alone())
-	switch {
-	case out == outOpen || out == outLink:
+	out, cmd := f.Fields[f.at].Field.update(msg)
+	switch out {
+	case outOpen, outLink:
 		return out, cmd
-	case out == completed && f.alone():
-		return completed, cmd
-	case out == completed:
+	case completed:
+		units := f.fields()
+		if slices.Index(units, f.at) == len(units)-1 {
+			return completed, cmd
+		}
 		f.jump(1)
 	}
 	return kept, cmd
 }
 
-// submit checks every answer again, since one can be rejected for what
+// accepted checks every answer again, since one can be rejected for what
 // another field holds, and moves to the first rejected one as displayed.
-func (f *Fieldset) submit() bool {
+func (f *Fieldset) accepted() bool {
 	for _, i := range f.tree().order {
 		if i < len(f.Fields) && !f.Fields[i].Field.accepted() {
 			f.goTo(place{i, 0})
@@ -510,9 +503,9 @@ func (f *Fieldset) items(width int, focus bool) paneRows {
 	r := v.rows(width, func(i, _, width int) ([]string, int) {
 		if i == len(f.Fields) {
 			if f.at == i && focus {
-				return []string{Focus.Render("❯ Submit")}, 0
+				return []string{Focus.Render("❯ " + f.Submit)}, 0
 			}
-			return []string{"  Submit"}, 0
+			return []string{"  " + f.Submit}, 0
 		}
 		return f.Fields[i].Field.draw(width, i == f.at && focus)
 	})
@@ -554,7 +547,7 @@ func drawUnder(role Role, text string, width int) []string {
 	return strings.Split(role.Render(indented(strings.Repeat(" ", answerIndent), text, width)), "\n")
 }
 
-// InputField is a Form's field for typing text.
+// InputField is a Fieldset's field for typing text.
 type InputField struct {
 	Title string
 	Input
@@ -601,7 +594,7 @@ func (f *InputField) resize(width int) {
 
 // update takes the text on enter once it passes its check, and edits it on
 // any other message.
-func (f *InputField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
+func (f *InputField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	if m, ok := msg.(tea.KeyPressMsg); ok && m.String() == "enter" {
 		if f.check() {
 			return completed, nil
@@ -648,7 +641,7 @@ func (f *InputField) answer() string {
 	return text
 }
 
-// SelectField is a Form's field that takes one of its numbered options.
+// SelectField is a Fieldset's field that takes one of its numbered options.
 // Pick is the index in Options, even when groups change their display
 // order. Enter picks the option at the cursor and goes on; a number picks
 // its option, and space the one at the cursor or, on the pick, undoes it,
@@ -670,8 +663,8 @@ type SelectField struct {
 	// has any, for a value the options do not offer, and lets / call the
 	// filter without Filter. Picking it sets Text.
 	Typed string
-	// Pick is the option picked, or -1 for none yet, which the form does not
-	// submit unless Text holds a typed value.
+	// Pick is the option picked, or -1 for none yet, which the fieldset does not
+	// accept unless Text holds a typed value.
 	Pick int
 	// Text is the filter's text picked from the Typed row, while Pick is -1.
 	Text string
@@ -739,7 +732,7 @@ func (f *SelectField) settle() bool {
 // update picks the option at the cursor on enter, or the option a complete
 // number names. Either releases the filter, picked or not; after the pick,
 // which the Typed row needs the filter's text for.
-func (f *SelectField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
+func (f *SelectField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, f.list().edit(msg)
@@ -858,7 +851,7 @@ func offers(options []Option, shows func(i int) bool) []bool {
 	return offered
 }
 
-// CheckField is a Form's field that checks any number of its numbered
+// CheckField is a Fieldset's field that checks any number of its numbered
 // options, as a MultiSelect does: space or x checks or unchecks the option at
 // the cursor, a checks every option, and n clears the direct checks. A number
 // moves to its option.
@@ -943,9 +936,8 @@ func (f *CheckField) filterAt() *searchFilter { return f.list().filterAt() }
 func (f *CheckField) blur()                   { f.message = message{} }
 func (f *CheckField) resize(int)              {}
 
-// update answers on enter, once the checks pass when alone, as a
-// MultiSelect does; elsewhere enter takes nothing.
-func (f *CheckField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
+// update completes on enter, as a MultiSelect does.
+func (f *CheckField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	switch {
 	case !ok:
@@ -956,9 +948,6 @@ func (f *CheckField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 	switch m.String() {
 	case "enter":
 		f.list().release()
-		if alone && !f.accepted() {
-			return kept, nil
-		}
 		return completed, nil
 	case "x":
 		m = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
@@ -993,7 +982,7 @@ func (f *CheckField) draw(width int, here bool) ([]string, int) {
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
 
-// OrderField is a Form's field that holds the options checked in Pool, in
+// OrderField is a Fieldset's field that holds the options checked in Pool, in
 // its Order, which it rearranges: shift+up and shift+down move the option at
 // the cursor, stopping at the ends, and d or delete unchecks it in Pool.
 // Enter takes the order.
@@ -1035,7 +1024,7 @@ func (f *OrderField) settle() bool {
 
 // update moves or unchecks the option at the cursor, or takes the order on
 // enter.
-func (f *OrderField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
+func (f *OrderField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, nil
@@ -1094,13 +1083,12 @@ func (f *OrderField) draw(width int, here bool) ([]string, int) {
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
 
-// ToggleField is a Form's field that is a Rows: space and e act on the row
+// ToggleField is a Fieldset's field that is a Rows: space and e act on the row
 // at the cursor as in Rows, such as taking a toggle row's next value,
 // editing a text row, or opening an open row's screen. Use it where the user
 // can predict the values; a SelectField or a CheckField lists them. A row
 // that takes enter in Rows takes it here too, and the field waits; on
-// another row, enter answers, as Rows does when the field is alone, and
-// elsewhere goes on to the next field. While a row takes every key, such as
+// another row, enter takes the answer, as it completes Rows. While a row takes every key, such as
 // a text row being edited, enter and esc go to the row. Rows that hold the
 // same key are refused as in Rows.
 type ToggleField struct {
@@ -1122,7 +1110,6 @@ func (f *ToggleField) Result() []string { return f.c.Result() }
 func (f *ToggleField) start() {
 	f.c = Rows{Rows: f.Rows, Picked: f.Picked, Filter: f.Filter}
 	f.c.start()
-	f.c.hold(true)
 	f.Picked = f.c.Picked
 }
 
@@ -1145,24 +1132,23 @@ func (f *ToggleField) blur()            { f.c.message = message{} }
 func (f *ToggleField) resize(width int) { f.c.resize(width) }
 
 // update passes a message to the rows. Enter on a row that does not take it
-// answers once the rows pass their checks when alone, as Rows does.
-func (f *ToggleField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
+// takes the answer.
+func (f *ToggleField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, f.c.edit(msg)
 	}
-	if m.String() == "enter" && !f.c.entering() && !f.c.takesEnter() {
+	out, cmd := f.c.press(m, edges{}, func() int { return 1 })
+	switch out {
+	case completed:
+		// The enter that takes the answer releases the filter, as in the
+		// other fields.
 		if f.c.filter.on() {
 			f.c.filter.release()
 			f.c.keepCursor()
 		}
-		if alone && !f.c.accepted() {
-			return kept, nil
-		}
-		return completed, nil
-	}
-	out, cmd := f.c.press(m, edges{}, func() int { return 1 })
-	if out == outOpen || out == outLink {
+		return completed, cmd
+	case outOpen, outLink:
 		return out, cmd
 	}
 	return kept, cmd

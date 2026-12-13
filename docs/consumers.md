@@ -6,10 +6,10 @@ Add teakit to the Go module that builds your terminal UI. Its module path is `gi
 
 | Application | Integration |
 |---|---|
-| Between wizard steps | Call `teakit.AskLeave(ctx, cfg)` when the preceding program has returned. It runs its own inline program and clears its frame on answer. Handle the returned error, then resume on `teakit.Stay`, leave on `teakit.Leave`, or end the wizard on `teakit.Interrupt`. |
-| Inside a running step or full-screen UI | Create a fresh question with `teakit.NewLeave(cfg)` and route input to it until answered. The parent program owns the terminal. Use `question.View()` for the default list and hint, or draw the question in the parent layout. |
+| A form on a screen stack | Give the `Form` a `Leave` that returns the question's screen, drawn by the tool, such as a `*teakit.Select`, and a function that reports, once it completes, whether the user chose to leave. The form asks it on Ctrl+C, and on Esc with nowhere further back, only while leaving loses changes; Esc on the question leaves, and Ctrl+C on it leaves at once. See the [runnable example](../cmd/demo-tui/leave.go). |
+| Inside a full-screen UI | Create a fresh question with `teakit.NewLeave(cfg)` and route input to it until answered. The parent program owns the terminal. Use `question.View()` for the default list and hint, or draw the question in the parent layout. |
 
-Each tool decides **when** to open the question: every time the user asks to leave, or only if the draft has changed. The title, explanatory text, and labels belong to the tool. Start by replacing one existing prompt; the rest of the screen flow can keep using its current components. See the [runnable example](../cmd/demo-tui/leave.go).
+The title, explanatory text, and labels belong to the tool.
 
 For a native list, pass `question.Cursor()` to the same renderer as the surrounding screens: index 0 is the stay row and index 1 is the leave row. In a compact footer, use that index to show which action Enter takes in the existing hint line. With either layout, the tool can keep its wording in the renderer and supply only extra answer keys in `LeaveConfig`.
 
@@ -31,17 +31,18 @@ if m.asking {
 }
 ```
 
-## Adopt the step runner
+## Adopt the screen stack
 
-For a wizard that runs each screen as its own program, call `(&teakit.ScreenStack{Screen: component}).Run(ctx)` and branch on what it returns, as `Run`'s doc comment lists; check `teakit.ErrInterrupt` and `teakit.ErrHome` before `teakit.ErrLeave`, which they wrap.
+For a flow that runs each screen as its own program, call `(&teakit.ScreenStack{Screen: component}).Run(ctx)` and branch on what it returns, as `Run`'s doc comment lists; check `teakit.ErrInterrupt` and `teakit.ErrHome` before `teakit.ErrLeave`, which they wrap. A screen a row or a tab opens goes on the stack over it, and the screen below is drawn again once it closes.
 
-Three fields tell the step where its screen stands in the flow:
+A screen that takes a submission goes in a `teakit.Form`, as one step or several in `Steps`; its doc comment states how it goes on, submits, and leaves, and `Leave` asks as [above](#adopt-the-leave-question). A screen outside a form has nothing to submit: it ends when it completes, and Esc and Ctrl+C leave it without asking.
+
+Two fields tell the stack where its screen stands in the flow:
 
 | Field | Set it when | What it changes |
 |---|---|---|
-| `Back` | The flow has a page before this one | Esc returns to it at once with `teakit.ErrBack` and asks nothing. Keep the screen's value and show it again when the user comes back to it: it holds what they entered, and a form starts where its cursor was. Where a menu or the home screen is behind, leave it unset, so that Esc asks before the screen's changes are lost and ends with `teakit.ErrLeave` |
+| `Back` | The flow has a page before this one | Esc returns to it at once with `teakit.ErrBack` and asks nothing. Keep the screen's value and show it again when the user comes back to it: it holds what they entered, and a form starts where its cursor was. Where a menu or the home screen is behind, leave it unset, so that Esc ends with `teakit.ErrLeave`, after a form's leave question where it asks one |
 | `Home` | A home screen is above this one | Ctrl+C ends with `teakit.ErrHome`, for the tool to show the home screen; without it, with `teakit.ErrInterrupt` |
-| `Unsaved` | Leaving the flow loses something this showing of the screen did not change, such as the answers of other pages | Ctrl+C asks first, and Esc where `Back` is unset. A screen counts its own changes from each showing |
 
 | Screen | Integration |
 |---|---|
@@ -49,15 +50,14 @@ Three fields tell the step where its screen stands in the flow:
 | A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the checks of a user who goes back. |
 | Values that already exist, one on each row | Use a `*teakit.Rows` whose `Rows` holds a row of each kind: `*ToggleRow`, `*TextRow`, `*OpenRow`, `*KeyRow`, `*LinkRow`, or `*EditRow`. Its `Picked` slice, one entry per row, changes in place, so it also keeps the picks of a user who goes back. After `nil`, act on `Result()`, the values in effect. Reach a row's own fields, such as `Note`, through the pointer you built it with. |
 | Picks and checks in several lists that narrow one another | Use a `*teakit.Fieldset` with `Across` set. A `SelectField` or `CheckField` narrows its options with `Offers`, which reads the other fields; a select field's `Pick` is the option picked, or -1 with a typed value in `Text`; a check field's `Order` lists the checked options in the order the user gave them, which an `OrderField` beside it rearranges. |
-| A key combination | Use a `*teakit.KeyRow` in a `Rows`, or a `*teakit.KeyBinding` for one key alone, whose `Value` is set when the step answers. |
+| A key combination | Use a `*teakit.KeyRow` in a `Rows`, or a `*teakit.KeyBinding` for one key alone, whose `Value` is set once it completes. |
 | Two of these screens side by side, where one acts on the other | Use a `*teakit.Split` with the pages in `Left` and `Right`. `OnChange` runs with 0 or 1 after a key changes what that page holds; change the other page there. |
-| Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place; one submission covers them all. |
-| Values the user gives, one question after another | Use a `*teakit.Fieldset` with `FieldsetField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
+| Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place; the submit item submits the form that holds them all. |
+| Values the user gives, one question after another | Use a `*teakit.Fieldset` with `FieldsetField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the fieldset does not accept. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
-| The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
 | A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrInterrupt` on Ctrl+C. |
 
-### A row list or a form
+### A row list or a fieldset
 
 A row list (`Rows`) shows values that already exist, such as settings, each on one line beside its label. Each row is a control of its own kind:
 
@@ -71,7 +71,7 @@ A row list (`Rows`) shows values that already exist, such as settings, each on o
   Submit
 ```
 
-A form (`Fieldset`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the form goes on to the next set, then the Submit row, and Esc comes back the same way:
+A fieldset (`Fieldset`), the questions of a form, takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the fieldset goes on to the next set, then the Submit row where it has one, and Esc comes back the same way:
 
 ```
   Name
@@ -88,19 +88,19 @@ A form (`Fieldset`) takes values, one set after another, each under its title. U
   Submit
 ```
 
-- A screen that takes one text is a form of one field, which answers on Enter.
-- A form shown again starts where its cursor was when it was last shown, so a page the user comes back to stands on its Submit row. Build a new form for a new entry.
-- Put a value the user can predict on one row that Space moves through: a `*ToggleRow`, in a row list or among the rows of a form's `*ToggleField`. List every option where the user has to see them to answer: a `*SelectField` or a `*CheckField` in a form, a `*Select` or a `*MultiSelect` alone.
+- A screen that takes one text is a fieldset of one field, which completes on Enter.
+- A fieldset shown again starts where its cursor was when it was last shown, so a page the user comes back to stands on its Submit row. Build a new fieldset for a new entry.
+- Put a value the user can predict on one row that Space moves through: a `*ToggleRow`, in a row list or among the rows of a fieldset's `*ToggleField`. List every option where the user has to see them to answer: a `*SelectField` or a `*CheckField` in a fieldset, a `*Select` or a `*MultiSelect` alone.
 - For a row whose value has more options than Space can move through comfortably, use an `*OpenRow` that shows a `*Select`.
 - The tool decides which of the two a screen is.
 
-To hide the shell's earlier text while the wizard runs, wrap the flow in `teakit.AltScreen(ctx, os.Stderr, func(ctx context.Context) error { ... })` and run every screen inside with the flow's `ctx`. Program options, progress, and Ctrl+C between screens are covered in its doc comment.
+To hide the shell's earlier text while the flow runs, wrap the flow in `teakit.AltScreen(ctx, os.Stderr, func(ctx context.Context) error { ... })` and run every screen inside with the flow's `ctx`. Program options, progress, and Ctrl+C between screens are covered in its doc comment.
 
-A full-screen model embeds a step as `teakit.NewScreenStackModel(step)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not go on from a diff. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
+A full-screen model embeds a screen stack as `teakit.NewScreenStackModel(stack)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not go on from a diff. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
 
 ### Where the details are
 
-Each type's doc comment (`go doc github.com/undervoke/teakit.Rows`) states what its fields take and hold. The demos show each in use: [groups](../cmd/demo-tui/groups.go), [dependencies](../cmd/demo-tui/dependencies.go), [rows](../cmd/demo-tui/rows.go), [row kinds](../cmd/demo-tui/rowtypes.go), [keys](../cmd/demo-tui/keys.go), [form](../cmd/demo-tui/form.go), [form of toggle and check sets](../cmd/demo-tui/formsets.go), [tabs](../cmd/demo-tui/tabs.go), [column of tabs](../cmd/demo-tui/lefttabs.go), [nested containers](../cmd/demo-tui/nested.go), [fields side by side](../cmd/demo-tui/across.go), [checks side by side](../cmd/demo-tui/acrosschecks.go), [ordered checks](../cmd/demo-tui/ordered.go), [pages side by side](../cmd/demo-tui/split.go).
+Each type's doc comment (`go doc github.com/undervoke/teakit.Rows`) states what its fields take and hold. The demos show each in use: [groups](../cmd/demo-tui/groups.go), [dependencies](../cmd/demo-tui/dependencies.go), [rows](../cmd/demo-tui/rows.go), [row kinds](../cmd/demo-tui/rowtypes.go), [keys](../cmd/demo-tui/keys.go), [fieldset](../cmd/demo-tui/form.go), [fieldset of toggle and check sets](../cmd/demo-tui/formsets.go), [form over two steps](../cmd/demo-tui/steps.go), [view with nothing to submit](../cmd/demo-tui/view.go), [tabs](../cmd/demo-tui/tabs.go), [column of tabs](../cmd/demo-tui/lefttabs.go), [nested containers](../cmd/demo-tui/nested.go), [fields side by side](../cmd/demo-tui/across.go), [checks side by side](../cmd/demo-tui/acrosschecks.go), [ordered checks](../cmd/demo-tui/ordered.go), [pages side by side](../cmd/demo-tui/split.go).
 
 ## Style text by its role
 

@@ -2,7 +2,7 @@
 
 Bubble Tea components with one set of key conventions, shared by my terminal tools. It is built for my own projects: the API may change at any time, and versions stay at v0.
 
-Start with the **leave question**: embed it in a full-screen model or run it as an inline wizard step. Run a question, form, or diff with `ScreenStack{Screen: component}`, or show a cancellable wait with `Wait`. The **step runner** can use the alternate screen so the shell's earlier text stays hidden. See [using and updating teakit](docs/consumers.md) for integration, version selection, and update PRs.
+Run a question, fieldset, or diff with `ScreenStack{Screen: component}`, and put a screen that takes a submission in a `Form`, which goes through its steps and asks the tool's **leave question** before leaving loses changes. Show a cancellable wait with `Wait`. The **screen stack** can use the alternate screen so the shell's earlier text stays hidden. See [using and updating teakit](docs/consumers.md) for integration, version selection, and update PRs.
 
 Try every component and see the code behind it. Name a component, such as `select`, to go straight to it, or `styles` to see each role's look. A last argument of `altscreen` runs it on the alternate screen.
 
@@ -20,21 +20,21 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | teakit fixes | Each tool supplies |
 |---|---|
 | The key meanings below | Keys of its own |
-| The leave question's answers, highlighted option, and default view | When to ask (always, or only with unsaved changes), the question's wording, and its layout, styles, and key hints in the tool |
+| When a form asks before leaving: on Ctrl+C, and on Esc with nowhere further back, only while leaving loses changes; and an embeddable leave question's answers, highlighted option, and default view (`LeaveModel`) | The question's screen, its wording, and what leaving loses besides the steps' own changes |
 | A diff's layout, file after file, as a screen to read (`Diff`) and as text to print | The diff's content, how the user chooses what goes into it, and what going on from it does |
-| Questions with numbered options that take one option (`Select`) or any number of them (`MultiSelect`), forms (`Fieldset`) of text, select, check, and toggle fields, all of which scroll on a short terminal; cancellable waits; and text wrapping | What its screens show, and which answers it accepts |
-| Nested group order, pinned headers, and separators for options, rows, and form fields | Group labels and membership, item input order, jump depth, and separator wording |
+| Questions with numbered options that take one option (`Select`) or any number of them (`MultiSelect`), fieldsets (`Fieldset`) of text, select, check, and toggle fields, all of which scroll on a short terminal; cancellable waits; and text wrapping | What its screens show, and which answers it accepts |
+| Nested group order, pinned headers, and separators for options, rows, and fieldset fields | Group labels and membership, item input order, jump depth, and separator wording |
 | Option notes, read-only rows, rows the cursor passes over, and checkbox prerequisite closure | Notes, reasons, which rows the cursor passes over, prerequisites, and whether removal cascades or is locked |
-| Two pages side by side (`Split`) within one of four borders (`Border`), each showing only itself where the terminal is too narrow, with one submission over both | The pages, the border, and what a change in one does to the other |
+| Two pages side by side (`Split`) within one of four borders (`Border`), each showing only itself where the terminal is too narrow, with a Submit row over both | The pages, the border, and what a change in one does to the other |
 | Containers that show those screens one at a time: tabs (`Tabs`) and columns of tabs (`LeftTabs`) nested in any order, with favorites, tabs that open another screen, and one submission over every page, with the changes listed at the submit item | The pages and how they nest, their labels and descriptions, and what submission lists, reviews, and refuses |
-| Form fields side by side (`Fieldset.Across`), each column scrolling on its own within one of four borders (`Border`), stacked where the terminal is too narrow; options a field offers narrowed by what the others hold; a typed value in a select field; and the order of a check field's checks (`OrderField`) | The fields, the border, how one narrows the others, and whether a typed value is offered |
+| Fieldset fields side by side (`Fieldset.Across`), each column scrolling on its own within one of four borders (`Border`), stacked where the terminal is too narrow; options a field offers narrowed by what the others hold; a typed value in a select field; and the order of a check field's checks (`OrderField`) | The fields, the border, how one narrows the others, and whether a typed value is offered |
 | A search filter, hidden until the user calls it with /, that narrows a list of options or rows, or on tabs the rows of every page below | Which lists and tabs offer one (`Filter`), and the keywords an option or a row matches besides its label, note, and groups |
-| Rows that are each a control of their own kind (`Rows`): rows that move through their values (`ToggleRow`, `EditRow`, `KeyRow`), links to other rows (`LinkRow`), text edited in place (`TextRow`), and rows that open a screen (`OpenRow`); rows turned off with their prerequisites, changed values in color, aligned columns, and a Submit row of its own where a row takes Enter and no container submits the list | The rows and their kinds, the values and which of them leave a row off, how a value is edited and shown, the screen a row opens, and which values submission refuses |
+| Rows that are each a control of their own kind (`Rows`): rows that move through their values (`ToggleRow`, `EditRow`, `KeyRow`), links to other rows (`LinkRow`), text edited in place (`TextRow`), and rows that open a screen (`OpenRow`); rows turned off with their prerequisites, changed values in color, aligned columns, and a Submit row (`Submit`) | The rows and their kinds, the values and which of them leave a row off, how a value is edited and shown, the screen a row opens, and which values submission refuses |
 | Key combinations as macOS knows them (`Key`, `ParseKey`, `DecodeKey`, `FormatKey`), entered for a key row (`KeyRow`) or alone (`KeyBinding`): pressed in a window on macOS and typed elsewhere; rows that hold the same key are marked and refused on submission | Each row's default key and scope, how many keys it may hold, and the check that refuses a key or warns about it |
-| An input, in a select or a form: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
+| An input, in a select or a fieldset: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
 | The roles a text can have (`Header`, `Subhead`, `Focus`, `Chosen`, `Muted`, `Success`, `Warning`, `Error`), each one's look, and the role of each part of its screens | Which of its own words have a role |
-| When a form checks its fields: all of them on submit, and a text field also on Enter; a field hidden by what the others hold is skipped | The check, which may read the other fields, and when a field shows |
-| An optional runner that runs each screen as its own program and erases the screen when the user leaves it | The flow between screens, when leaving loses something, whether to use the runner or a full-screen model, whether the flow runs on the alternate screen, validation of its own values, and the wording of its screens and key hints |
+| When a form checks what it holds: every step shown on submit, and a text field also on Enter; a field hidden by what the others hold is skipped | The check, which may read the other fields, when a field shows, and what the submission itself refuses (`Form.Accept`) |
+| A screen stack (`ScreenStack`) that runs a screen as its own program, opens screens over it and draws it again when they close, and erases it when the user leaves it; a form (`Form`) that goes through its steps, submits them, and leaves them; a form opened over another closes alone and returns to it | The flow between screens, which screens take a submission, whether to use the stack or a full-screen model, whether the flow runs on the alternate screen, validation of its own values, and the wording of its screens and key hints |
 
 ## Keys
 
@@ -42,31 +42,32 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 
 | While | Key | Meaning |
 |---|---|---|
-| Anywhere | Esc, or q/Q | Go back the way Enter went on. Where Enter has not gone on, return at once to the page before in the flow, which keeps what was entered; where there is none, leave, asking first when the screen's own changes would be lost or the tool says leaving loses something |
+| Anywhere | Esc, or q/Q | Go back the way Enter went on. Where Enter has not gone on, return at once to the form's step before, or the page before in the flow, which keep what was entered; where there is none, leave, in a form asking first when leaving loses changes |
 | Anywhere | Esc with something open | First put back a text row being edited, release a search filter that is on, or cancel a wait; on a screen a row opened, come back to the rows as they were |
-| Anywhere | Enter | On a Submit row or a submit item, submit. Without one in view, answer with what the screen holds |
-| Anywhere | Ctrl+C | Leave the flow, for the home screen where the tool has one. It asks first when the changes of the screen, or of a screen it opened, would be lost, or the tool says leaving loses something; it leaves at once on the leave question, during a wait and, on the alternate screen, between screens |
-| Anywhere outside text | / | Call the search filter of the place that holds the focus, where the tool offers one, on a line above what it narrows: a select, a multi-select, a form's set of options or rows, or a row list. On tabs or a column, and in a page without a filter of its own, call the filter of the nearest tabs around that offer one, which narrows the rows of every page below and hides the tabs left with none. With that filter already on, go on typing in its query |
+| Anywhere | Enter | Do what the place does with it. Once the screen's selection is complete, a form goes on to its next step and submits from its last, and a screen outside a form ends with what it holds |
+| On a Submit row or a submit item | Enter or Space | Submit the form that holds it; inside tabs that have a submit tab, go to that tab first, which reviews and confirms what it covers |
+| Anywhere | Ctrl+C | Leave the form, asking first when leaving loses changes; a form opened over another closes alone and returns to it. Outside a form, leave the flow at once, for the home screen where the tool has one. It leaves at once on the leave question, during a wait and, on the alternate screen, between screens |
+| Anywhere outside text | / | Call the search filter of the place that holds the focus, where the tool offers one, on a line above what it narrows: a select, a multi-select, a fieldset's set of options or rows, or a row list. On tabs or a column, and in a page without a filter of its own, call the filter of the nearest tabs around that offer one, which narrows the rows of every page below and hides the tabs left with none. With that filter already on, go on typing in its query |
 | In a list of options or rows | Up/Down, k/j | Move between the options or rows |
 | In a list of options or rows | Left/Right, h/l | Jump to the first item of the previous or next group at the chosen depth; without groups, move a page, stopping at the ends |
-| In a list of options | A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. It only moves there in a multi-select, a check field, an order field, and onto a select's input; in a form's select field it picks that option |
+| In a list of options | A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. It only moves there in a multi-select, a check field, an order field, and onto a select's input; in a fieldset's select field it picks that option |
 | In a multi-select or a check field | Space, x | Check or uncheck the option at the cursor |
 | In a multi-select or a check field | a / n | Check every option that is not read-only / clear direct checks, keeping automatic ones |
-| In a form's select field | Space | Pick the option at the cursor or undo its pick, staying in the field |
+| In a fieldset's select field | Space | Pick the option at the cursor or undo its pick, staying in the field |
 | In a row list or a toggle field | Space | Take the row's next value, or do what e does on a row that has no values to move through |
 | In a row list or a toggle field | e | Edit a row that has an edit function, enter a key for a key row, edit a text row in place, or show the screen of a row that opens one; on another row, the same as Space |
-| In a row list or a toggle field | Enter | On a row that e edits or opens, do what e does, and the answer waits. On another row, answer: a row list submits unless a submit item in view does, and a toggle field takes its answer |
-| In a form | Up/Down, k/j | Move through the items of every set as through one list, then the Submit row |
-| In a form | Left/Right, h/l | Go to the first item of the group or the set before or after, stopping at the ends |
-| In a form | Enter | Do what the set does with it. Once a set takes its answer, by Enter or a number, go on to the first item of the next set, and from the last set to the Submit row |
-| In a form | Esc, or q/Q | Go to the set before, on the item its cursor was on, and from the Submit row to the last set; from the first set, as anywhere |
-| In a form's text field | Typing | Goes into the text, letters and / included; elsewhere in a form they act as keys |
+| In a row list or a toggle field | Enter | On a row that e edits or opens, do what e does, and the answer waits. On another row, a row list completes and a toggle field takes its answer |
+| In a fieldset | Up/Down, k/j | Move through the items of every set as through one list, then the Submit row |
+| In a fieldset | Left/Right, h/l | Go to the first item of the group or the set before or after, stopping at the ends |
+| In a fieldset | Enter | Do what the set does with it. Once a set takes its answer, by Enter or a number, go on to the first item of the next set, and from the last set to the Submit row, or without one complete the fieldset |
+| In a fieldset | Esc, or q/Q | Go to the set before, on the item its cursor was on, and from the Submit row to the last set; from the first set, as anywhere |
+| In a fieldset's text field | Typing | Goes into the text, letters and / included; elsewhere in a fieldset they act as keys |
 | In an order field | Shift+Up/Down | Move the option at the cursor up or down, stopping at the ends |
 | In an order field | d or Delete | Remove the option at the cursor, which unchecks it in its check field |
 | While a text row is edited | Any key | Goes into the text, letters and Left/Right included. Enter takes the text once it passes its check, and Esc puts back what the row had |
 | While typing in a search filter | Any key | Goes into the query, which narrows as it is typed. Enter and Down apply it and go to the first match, Up to the last, and on tabs to the tabs; they do nothing while nothing is shown to go to, and with an empty query they do what Esc does |
 | With a search filter on | Esc | Release it first, typed in or applied: its query is cleared and its line hidden. While typing, the focus goes back where / found it; with the query applied, it stays where it is. With the filters of a page and of the tabs around it both on, the page's goes first |
-| With a search filter applied | Enter | In a select, a multi-select, or a form's set, the Enter that takes the selection, or the number that picks as Enter does, also releases the filter, whether or not the selection is accepted. In a row list and on tabs, only Esc releases it |
+| With a search filter applied | Enter | In a select, a multi-select, or a fieldset's set, the Enter that takes the selection, or the number that picks as Enter does, also releases the filter, whether or not the selection is accepted. In a row list and on tabs, only Esc releases it |
 | On tabs | Left/Right, h/l | Move to the tab before or after |
 | On tabs | Down, Space, or Enter | Go into the active tab's page or sub-tabs, or show the screen it opens |
 | On tabs, or past the first item of a page below tabs or the first tab of a nested column | Up | Go to what is above: the tabs, or the container around. On the outermost tabs, wrap around to the last row |
@@ -80,8 +81,7 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | On the top item of a page beside a column | Left, h | Go to the column |
 | In a column of tabs or its pages, outside text | PgUp/PgDn, { / } | Switch the column of tabs (`LeftTabs`) nearest the focus to the tab before or after, tabs there included. From a page, the focus goes onto that column, which keeps the new tab's page shown beside it |
 | In a container | Esc or Backspace | Go out one level: from a page to its tabs, from tabs to the container around. On the outermost tabs, Esc does what it does anywhere and Backspace nothing |
-| On a submit tab's row | Space or Enter | Submit every page; Cancel leaves as Esc does on the outermost tabs |
-| On a column's submit item | Enter | Submit every page |
+| On a submit tab's row | Space or Enter | Submit the form that holds the tabs; Cancel leaves as Esc does on the outermost tabs |
 | On a submit tab's rows | PgUp/PgDn | Scroll the changes |
 | In two pages side by side (`Split`), outside text | Tab / Shift+Tab | Move to the other page |
 | In a diff | Up/Down, k/j | Scroll a row |

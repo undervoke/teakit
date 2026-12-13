@@ -3,13 +3,13 @@ package teakit
 import tea "charm.land/bubbletea/v2"
 
 // KeyBinding asks for one key combination, as a KeyRow holds one.
-// Use it as a Step's Screen.
+// Use it as a ScreenStack's or a Form's Screen.
 type KeyBinding struct {
 	// Title is shown above the key, and on the window it is pressed in.
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body func(width int) string
-	// Value is the key as ParseKey writes it, set when the step answers. One
+	// Value is the key as ParseKey writes it, set once it completes. One
 	// that cannot be entered stands for none yet, and entry starts at once.
 	Value string
 	// Check is as Rows.CheckKey, for this key alone.
@@ -33,8 +33,6 @@ func (k *KeyBinding) start() {
 		k.c.CheckKey = func(key Key, _ int) (string, error) { return k.Check(key) }
 	}
 	k.c.start()
-	// Enter answers with the key here, as the row's own Submit row would.
-	k.c.hold(true)
 }
 
 // begin enters a key at once when there is none yet.
@@ -60,9 +58,14 @@ func (k *KeyBinding) press(msg tea.KeyPressMsg, e edges, room func() int) (outco
 		k.c.message = message{Error, "No key is entered yet."}
 		return kept, nil
 	}
-	out := k.c.submit()
-	if out == completed {
-		k.Value = k.c.value[0]
+	return completed, nil
+}
+
+// accepted checks the key, and takes it as Value once it passes.
+func (k *KeyBinding) accepted() bool {
+	if !k.c.accepted() {
+		return false
 	}
-	return out, nil
+	k.Value = k.c.value[0]
+	return true
 }

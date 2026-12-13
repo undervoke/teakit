@@ -21,14 +21,14 @@ func demoFormSets(ctx context.Context) (string, error) {
 		return &teakit.ToggleRow{Option: teakit.Option{Label: label}, Values: []string{"ask", "allow", "deny"}, Current: "ask"}
 	}
 	// A set takes rows of any kind. A new pattern is a value to take, so its
-	// row opens a form of one field.
+	// row opens a form of its own, which is left or submitted on its own.
 	var files *teakit.ToggleField
 	pattern := &teakit.InputField{Title: "Which files does the pattern match?", Input: teakit.Input{Placeholder: "such as docs/**"}}
 	add := &teakit.OpenRow{
 		Option: teakit.Option{Label: "+ add pattern"},
 		Opens: func() teakit.Screen {
 			pattern.Value = files.Result()[3]
-			return &teakit.Fieldset{Fields: []teakit.FieldsetField{{Field: pattern}}, Hint: "enter add · esc back"}
+			return form(&teakit.Fieldset{Fields: []teakit.FieldsetField{{Field: pattern}}, Hint: "enter add · esc or ctrl+c back"})
 		},
 		Answered: func() { files.Picked[3] = pattern.Value },
 	}
@@ -52,9 +52,10 @@ func demoFormSets(ctx context.Context) (string, error) {
 	f := &teakit.Fieldset{
 		Title:  "Access rules",
 		Fields: []teakit.FieldsetField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}},
+		Submit: "Submit",
 		Hint:   "↑/↓ move · space change · space/x check · enter open › or next set · ←/→ set · esc back",
 	}
-	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(f), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var parts []string

@@ -3,13 +3,11 @@
 package teakit
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // Decision is the answer to the leave question. Pending means unanswered.
@@ -156,75 +154,3 @@ func (m LeaveModel) Cursor() int { return m.cursor }
 
 // Decision reports the answer, or Pending while unanswered.
 func (m LeaveModel) Decision() Decision { return m.decision }
-
-// leaveScreen shows the question for AskLeave like a Step that has nothing
-// else to show.
-type leaveScreen struct {
-	inner         LeaveModel
-	width, height int
-}
-
-func (s *leaveScreen) Init() tea.Cmd { return s.inner.Init() }
-
-func (s *leaveScreen) Update(msg tea.Msg) tea.Cmd {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		s.width, s.height = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		if _, shown := s.view(); !shown && msg.String() != "ctrl+c" {
-			return nil
-		}
-	}
-	next, cmd := s.inner.Update(msg)
-	s.inner = next
-	return cmd
-}
-
-func (s *leaveScreen) View() string {
-	view, _ := s.view()
-	return view
-}
-
-func (s *leaveScreen) view() (string, bool) {
-	return leaveView(s.inner.cfg, s.inner.Cursor(), screenWidth(s.width, 0), s.height)
-}
-
-// leaveView draws both answers or a notice that the terminal is too short
-// to answer. It drops the text above the options before the hint below.
-func leaveView(cfg LeaveConfig, cursor, width, height int) (string, bool) {
-	cfg = NewLeave(cfg).cfg
-	l := optionList{options: []Option{{Label: cfg.StayLabel}, {Label: cfg.LeaveLabel}}, cursor: cursor}
-	c := chrome{title: Warning.Render(cfg.Title), hint: leaveHint(cfg), keepEmpty: true}
-	if cfg.Body != "" {
-		c.body = func(width int) string { return Wrap(cfg.Body, width) }
-	}
-	f := c.draw(width, l.items)
-	lines := f.lines()
-	if height <= 0 || len(lines) <= height {
-		return strings.Join(lines, "\n"), true
-	}
-	if len(f.items.all) > height {
-		return ansi.Truncate("Ctrl+C exits. Enlarge to answer.", width, "…"), false
-	}
-	start := min(len(lines)-height, len(f.above))
-	return strings.Join(lines[start:start+height], "\n"), true
-}
-
-func (s *leaveScreen) Done() bool { return s.inner.Decision() != Pending }
-
-// AskLeave runs the question as its own inline program, or under AltScreen
-// as the flow's current screen, and returns the decision. A program that
-// ends without an answer, as on a termination signal, returns Interrupt.
-func AskLeave(ctx context.Context, cfg LeaveConfig, opts ...tea.ProgramOption) (Decision, error) {
-	s := &leaveScreen{inner: NewLeave(cfg)}
-	if err := show(ctx, s, opts); err != nil {
-		if interrupted(ctx) {
-			return Interrupt, nil
-		}
-		return Pending, err
-	}
-	if !s.Done() {
-		return Interrupt, nil
-	}
-	return s.inner.Decision(), nil
-}

@@ -9,38 +9,33 @@ import (
 
 // Split shows two pages side by side within a Border, each with its own
 // title, body, and keys, the focus in one of them at a time. Tab and
-// Shift+Tab move the focus to the other page outside text. One submission
-// covers both pages: Submit, or without it a page that answers, submits
-// them once both pass their checks and Accept; the first refused gets the
-// focus. What one page does to the other is the tool's, through OnChange.
-// Where a page would be narrower than 20 cells, only the page with the
-// focus shows. Use it as a Step's Screen, or as the page of a container's
-// tab.
+// Shift+Tab move the focus to the other page outside text. A page that
+// completes inside does nothing more. Submit places the row that submits the
+// Form holding the split, once both pages pass their checks; the first
+// refused gets the focus. What one page does to the other is the tool's,
+// through OnChange. Where a page would be narrower than 20 cells, only the
+// page with the focus shows. Use it as a ScreenStack's or a Form's Screen,
+// or as the page of a container's tab.
 type Split struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body        func(width int) string
 	Left, Right Page
 	Border      Border
-	// Submit, when set, labels a row below the pages whose enter submits
-	// both. It is then the only way to submit; down on a page's last item
-	// goes to it, and up or esc there goes back.
+	// Submit, when set, labels a row below the pages whose enter or space
+	// submits the Form that holds the split; down on a page's last item goes
+	// to it, and up or esc there goes back.
 	Submit string
-	// Accept, when set, runs on submission, after both pages pass their
-	// checks. Its error refuses the values, shown until the next key.
-	Accept func() error
 	// OnChange runs after a key or an edit changes what a page holds, with
 	// 0 for Left and 1 for Right. It may change what the other page holds.
 	OnChange func(page int)
 	// Hint is shown on the Submit row, and in a page without one.
 	Hint string
 
-	at      int  // the page with the focus, or 2 for the Submit row
-	from    int  // the page the Submit row was reached from
-	outer   bool // a container's Submit item submits the split
-	width   int
-	widths  []int // the width of each page side by side; nil for one at a time
-	message message
+	at     int // the page with the focus, or 2 for the Submit row
+	from   int // the page the Submit row was reached from
+	width  int
+	widths []int // the width of each page side by side; nil for one at a time
 }
 
 func (s *Split) pages() [2]Page { return [2]Page{s.Left, s.Right} }
@@ -63,30 +58,29 @@ func (s *Split) focused() Page {
 }
 
 func (s *Split) start() {
-	s.at, s.from, s.message = 0, 0, message{}
+	s.at, s.from = 0, 0
 	for _, p := range s.pages() {
 		p.start()
 	}
 	shareKeys(s.reviewed(nil))
-	s.hold(s.outer)
 }
 
 // begin and stop start and stop what the pages run in the background.
-func (s *Split) begin() tea.Cmd {
-	var cmds []tea.Cmd
-	for _, p := range s.pages() {
-		if b, ok := p.(interface{ begin() tea.Cmd }); ok {
-			cmds = append(cmds, b.begin())
-		}
-	}
-	return tea.Batch(cmds...)
-}
+func (s *Split) begin() tea.Cmd { return tea.Batch(begin(s.Left), begin(s.Right)) }
 
 func (s *Split) stop() {
 	for _, p := range s.pages() {
 		stopScreen(p)
 	}
 }
+
+// deliver and returned pass on what reaches a container's pages, as they
+// do for a container that is the screen.
+func (s *Split) deliver(msg tea.Msg) (tea.Cmd, bool) {
+	return deliverTo(msg, s.Left, s.Right)
+}
+
+func (s *Split) returned() tea.Cmd { return tea.Batch(returnedTo(s.Left), returnedTo(s.Right)) }
 
 // resize gives each page its width side by side, or the whole width where
 // they show one at a time.
@@ -101,13 +95,6 @@ func (s *Split) resize(width int) {
 		} else {
 			p.resize(width)
 		}
-	}
-}
-
-func (s *Split) hold(held bool) {
-	s.outer = held
-	for _, p := range s.pages() {
-		p.hold(held || s.Submit != "")
 	}
 }
 
@@ -170,7 +157,7 @@ func (s *Split) opened() (Screen, func()) {
 }
 
 // accepted checks both pages again, and gives the focus to the first that
-// does not pass; then runs Accept.
+// does not pass.
 func (s *Split) accepted() bool {
 	for k, p := range s.pages() {
 		if !p.accepted() {
@@ -178,26 +165,10 @@ func (s *Split) accepted() bool {
 			return false
 		}
 	}
-	if s.Accept != nil {
-		if err := s.Accept(); err != nil {
-			s.message = message{Error, err.Error()}
-			return false
-		}
-	}
 	return true
 }
 
-// finish submits both pages, or passes the submission to the container
-// whose Submit item submits them.
-func (s *Split) finish() outcome {
-	if s.outer || s.accepted() {
-		return completed
-	}
-	return kept
-}
-
 func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	s.message = message{}
 	key := msg.String()
 	if (key == "tab" || key == "shift+tab") && !s.entering() {
 		s.cross()
@@ -216,7 +187,8 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 			return kept, cmd
 		}
 	case completed:
-		return s.finish(), cmd
+		// What completes in a page goes no further than the split.
+		return kept, cmd
 	}
 	return out, cmd
 }
@@ -243,9 +215,7 @@ func (s *Split) edges(e edges) edges {
 func (s *Split) pressSubmit(key string, e edges) outcome {
 	switch key {
 	case "enter", "space":
-		if s.accepted() {
-			return completed
-		}
+		return submitted
 	case "up", "k", "esc", "backspace":
 		s.at = s.from
 	default:
@@ -286,9 +256,6 @@ func (s *Split) chrome() chrome {
 		if pc.hint != "" {
 			c.hint = pc.hint
 		}
-	}
-	if s.message.text != "" {
-		c.message = s.message
 	}
 	return c
 }

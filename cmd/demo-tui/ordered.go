@@ -42,9 +42,10 @@ func demoOrdered(ctx context.Context) (string, error) {
 		},
 		Fields: []teakit.FieldsetField{{Field: &teakit.OrderField{Title: "Sources", Pool: presets, Heads: []string{"Primary", "Fallback"}}}, {Field: presets}},
 		Across: true,
+		Submit: "Submit",
 		Hint:   "↑/↓ move · space/x check · shift+↑/↓ reorder · d remove · ←/→ field · / filter · enter next · esc back",
 	}
-	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(f), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var order []string

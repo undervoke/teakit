@@ -49,6 +49,7 @@ func demoKeys(ctx context.Context) (string, error) {
 			}
 			return "", nil
 		},
+		Submit:   "Submit",
 		Hint:     "↑/↓ move · enter/e enter a key · space off or default · esc back",
 		KeyHint:  "enter take · esc stop",
 		MenuHint: "←/→ choose · enter take · esc stop",
@@ -66,7 +67,7 @@ func demoKeys(ctx context.Context) (string, error) {
 			}
 		}
 	}
-	if err := (&teakit.ScreenStack{Screen: c, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: form(c), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var keys []string

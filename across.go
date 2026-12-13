@@ -10,7 +10,7 @@ import (
 // minColumn is the narrowest a field is drawn beside the others.
 const minColumn = 20
 
-// Border is how a form frames the columns of its fields laid across.
+// Border is how a fieldset frames the columns of its fields laid across.
 type Border int
 
 const (
@@ -223,15 +223,15 @@ func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 }
 
 // foot returns the Submit row below the columns, after a blank row, or
-// nothing where the form has none.
+// nothing where the fieldset has none.
 func (f *Fieldset) foot(focus bool) []string {
 	if !slices.Contains(f.tree().order, len(f.Fields)) {
 		return nil
 	}
 	if focus && f.at == len(f.Fields) {
-		return []string{"", Focus.Render("❯ Submit")}
+		return []string{"", Focus.Render("❯ " + f.Submit)}
 	}
-	return []string{"", "  Submit"}
+	return []string{"", "  " + f.Submit}
 }
 
 // window returns height rows of a field's column: its first row, then the

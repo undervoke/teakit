@@ -9,14 +9,12 @@ import (
 )
 
 // Rows is a list of rows, each a control of its own kind, with the values in
-// a column beside the labels. Use it as a Step's Screen; after the step,
-// Picked holds what was picked and Result the values in effect. A changed
-// value is shown in the Warning role. A TextRow, an OpenRow, an EditRow, or
-// a KeyRow takes enter ahead of the list, as e; on another row, enter
-// submits the list, unless a container's Submit item submits it. A list that
-// holds a row that takes enter, with no container's Submit item around it,
-// ends with a Submit row. With Filter, / calls a search filter that narrows
-// the rows, the Submit row staying; esc releases it.
+// a column beside the labels. Use it as a ScreenStack's or a Form's Screen;
+// after it closes, Picked holds what was picked and Result the values in
+// effect. A changed value is shown in the Warning role. A TextRow, an
+// OpenRow, an EditRow, or a KeyRow takes enter ahead of the list, as e; on
+// another row, enter completes the list. With Filter, / calls a search
+// filter that narrows the rows, the Submit row staying; esc releases it.
 type Rows struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -48,9 +46,13 @@ type Rows struct {
 	// missing Picked start as their Current; the rows then settle again,
 	// without running it again.
 	OnChange func(row int)
-	// Accept, when set, checks the values on submission, the list's own or a
-	// container's. Its error refuses them, shown until the next key.
+	// Accept, when set, checks the values on the list's completion and on
+	// the submission of the Form that holds it. Its error refuses them, shown
+	// until the next key.
 	Accept func(values []string) error
+	// Submit, when set, labels a last row whose enter or space submits the
+	// Form that holds the list.
+	Submit string
 	// CheckKey, when set, runs on each key entered for a KeyRow, with the
 	// row. Its error refuses the key, and entry goes on with the error shown;
 	// a warning it returns with the key stays below the list until the next
@@ -67,22 +69,21 @@ type Rows struct {
 	// Filter lets / call the search filter.
 	Filter bool
 
-	kept        [][]string // what a row moves through besides its values
-	value       []string   // the values in effect
-	missing     [][]int    // the prerequisites that are off
-	withdrawn   []bool     // one of them was on when the screen opened
-	message     message
-	noWindow    bool      // a window did not open, so keys are typed
-	keys        *keyBoard // the lists whose rows compete for keys; nil for this one alone
-	clash       [][]rowAt // the rows that hold the same key as each row
-	clashKey    []string  // the first key each row shares
-	hidden      []bool    // the rows a container's filter hides; nil for none
-	filter      searchFilter
-	from        int      // the cursor when / called the filter
-	keyTitle    string   // the window's title in place of the row's label
-	outerSubmit bool     // a container's Submit item submits it, not enter
-	linkTo      *Rows    // the list a followed link names
-	opening     *opening // the screen an OpenRow asks to show
+	kept      [][]string // what a row moves through besides its values
+	value     []string   // the values in effect
+	missing   [][]int    // the prerequisites that are off
+	withdrawn []bool     // one of them was on when the screen opened
+	message   message
+	noWindow  bool      // a window did not open, so keys are typed
+	keys      *keyBoard // the lists whose rows compete for keys; nil for this one alone
+	clash     [][]rowAt // the rows that hold the same key as each row
+	clashKey  []string  // the first key each row shares
+	hidden    []bool    // the rows a container's filter hides; nil for none
+	filter    searchFilter
+	from      int      // the cursor when / called the filter
+	keyTitle  string   // the window's title in place of the row's label
+	linkTo    *Rows    // the list a followed link names
+	opening   *opening // the screen an OpenRow asks to show
 }
 
 // opening is the screen row asks to show, and what runs on its answer.
@@ -93,7 +94,7 @@ type opening struct {
 }
 
 func (c *Rows) start() {
-	c.message, c.keys, c.outerSubmit, c.linkTo, c.opening = message{}, nil, false, nil, nil
+	c.message, c.keys, c.linkTo, c.opening = message{}, nil, nil, nil
 	c.filter.start()
 	c.kept = nil
 	c.grow()
@@ -153,18 +154,10 @@ func (c *Rows) listed(i int, v string) string {
 // counts the filter's matches.
 func (c *Rows) tree() groupTree {
 	t := optionsTree(c.filter.narrow(shown(c.options(), c.hidden)), false)
-	if c.submitRow() {
+	if c.Submit != "" {
 		t.addLast()
 	}
 	return t
-}
-
-// submitRow reports that the list ends with a Submit row: a row shown takes
-// enter, and nothing outside submits the list.
-func (c *Rows) submitRow() bool {
-	return !c.outerSubmit && slices.ContainsFunc(c.Rows, func(r Row) bool {
-		return !r.option().Excluded && r.spec().enter
-	})
 }
 
 // takesEnter reports that the row at the cursor takes enter ahead of the
@@ -351,15 +344,13 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	if c.Cursor = t.visibleFocus(c.Cursor); !slices.Contains(order, c.Cursor) {
 		c.Cursor = t.end(false, c.Cursor)
 	}
-	if key == "enter" {
-		switch {
-		case c.takesEnter():
-			key = "e"
-		case c.outerSubmit:
-			return kept, nil
-		default:
-			return c.submit(), nil
-		}
+	switch {
+	case c.Cursor == len(c.Rows) && (key == "enter" || key == "space"):
+		return submitted, nil
+	case key == "enter" && c.takesEnter():
+		key = "e"
+	case key == "enter":
+		return completed, nil
 	}
 	if out := listEdge(key, e, slices.Index(order, c.Cursor), len(order)); out != kept {
 		return out, nil
@@ -555,15 +546,6 @@ func (c *Rows) names(rows []int) string {
 	return strings.Join(names, ", ")
 }
 
-func (c *Rows) submit() outcome {
-	// A container checks all its lists on submission.
-	if c.keys == nil && !c.accepted() {
-		return kept
-	}
-	return completed
-}
-
-func (c *Rows) hold(held bool)                 { c.outerSubmit = held }
 func (c *Rows) reviewed(g *Group) []reviewPage { return []reviewPage{{g, c}} }
 func (c *Rows) held() string                   { return strings.Join(c.value, "\x1f") }
 
@@ -645,9 +627,9 @@ func (c *Rows) rows(width int, focus bool) rows {
 	return v.rows(width, func(i, _, room int) ([]string, int) {
 		if i == len(c.Rows) {
 			if l.focus && c.Cursor == i {
-				return []string{"", Focus.Render("❯ Submit")}, 1
+				return []string{"", Focus.Render("❯ " + c.Submit)}, 1
 			}
-			return []string{"", "  Submit"}, 1
+			return []string{"", "  " + c.Submit}, 1
 		}
 		row, _ := c.line(i, l, width-room, room)
 		lines := []string{row}

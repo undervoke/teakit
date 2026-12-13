@@ -39,41 +39,24 @@ func demoSteps(ctx context.Context) (string, error) {
 		Title:   "Options",
 		Options: []teakit.Option{{Label: "Restore sessions"}, {Label: "Show hidden files"}},
 	}
-	// The pages are built once and shown again as they are, so that going
-	// back and on keeps what each holds and where its cursor was.
-	pages := []*teakit.Fieldset{
-		{
+	// The form goes on to the next page once a page's last set takes its
+	// answer, and esc on a page's first set goes back to the page before,
+	// which keeps what it holds and where its cursor was.
+	pages := form(
+		&teakit.Fieldset{
 			Title:  "New profile (1/2)",
 			Fields: []teakit.FieldsetField{{Field: name}, {Field: shell}},
 			Hint:   "↑/↓ move · enter next set or page · esc set before or leave",
 		},
-		{
+		&teakit.Fieldset{
 			Title:  "New profile (2/2)",
 			Fields: []teakit.FieldsetField{{Field: editor}, {Field: options}},
+			Submit: "Submit",
 			Hint:   "↑/↓ move · space/x check · enter next set or submit · esc set or page before",
 		},
-	}
-	went := false
-	for i := 0; i < len(pages); {
-		err := (&teakit.ScreenStack{
-			Screen: pages[i],
-			// Back: esc on the first set goes to the page before without
-			// asking. Unsaved: once page 1 was submitted, leaving loses it,
-			// so leaving asks in either page.
-			Back:    i > 0,
-			Home:    hasHome,
-			Unsaved: went,
-			Leave:   teakit.LeaveConfig{Title: "Leave without submitting?"},
-		}).Run(ctx)
-		switch {
-		case err == nil:
-			went = true
-			i++
-		case errors.Is(err, teakit.ErrBack):
-			i--
-		default:
-			return "", err
-		}
+	)
+	if err := (&teakit.ScreenStack{Screen: pages, Home: hasHome}).Run(ctx); err != nil {
+		return "", err
 	}
 	answer := []string{name.Value, shell.Options[shell.Pick].Label, editor.Options[editor.Pick].Label}
 	for k, o := range options.Options {
