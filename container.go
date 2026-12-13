@@ -384,7 +384,7 @@ func stopScreen(p Screen) {
 func (s shelf) pressAction(at shelf, msg tea.KeyPressMsg, room func() int) (outcome, tea.Cmd) {
 	out, cmd := at.away.press(msg, edges{}, room)
 	switch out {
-	case answered, outEsc, outCancel:
+	case completed, outEsc, outCancel:
 	default:
 		return kept, cmd
 	}
@@ -392,7 +392,7 @@ func (s shelf) pressAction(at shelf, msg tea.KeyPressMsg, room func() int) (outc
 	reply := at.reply
 	_, acts := at.page().(action)
 	at.away, at.reply, at.bar = nil, nil, acts
-	if out == answered && reply != nil {
+	if out == completed && reply != nil {
 		reply()
 		s = s.again()
 		s.adopt()
@@ -801,9 +801,9 @@ func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, 
 	case outDown:
 		p.land(false)
 		return s.toTop(root), cmd
-	case answered:
+	case completed:
 		if c, ok := p.(container); ok && c.shelf().submit != "" {
-			return answered, cmd
+			return completed, cmd
 		}
 		return s.finish(root), cmd
 	case outLink:
@@ -844,7 +844,7 @@ func (s shelf) toTop(root bool) outcome {
 // finish submits every page, or passes the submission out.
 func (s shelf) finish(root bool) outcome {
 	if !root && s.submit == "" {
-		return answered
+		return completed
 	}
 	if !s.accepted() {
 		return kept
@@ -859,7 +859,7 @@ func (s shelf) finish(root bool) outcome {
 		*s.active, s.bar, s.pick = len(s.tabs), s.left, 0
 		return kept
 	}
-	return answered
+	return completed
 }
 
 // folded reports whether a column hides its active page, and panel whether

@@ -42,7 +42,7 @@ func demoSelectSearch(ctx context.Context) (string, error) {
 		},
 		InputHint: "type a zone · enter choose · ↑/↓ move · esc back",
 	}
-	if err := (&teakit.Step{Screen: s, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: s, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	if s.Cursor == len(s.Options)-1 {

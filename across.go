@@ -100,7 +100,7 @@ type fieldColumn struct{ field, width int }
 // columns shares width among the fields shown, each taking what it needs as
 // first drawn in the showing, so that a filter or a pick does not move the
 // columns, or returns nil where a column would be narrower than minColumn.
-func (f *Form) columns(width int) []fieldColumn {
+func (f *Fieldset) columns(width int) []fieldColumn {
 	var fields []int
 	for _, i := range f.tree().order {
 		if i < len(f.Fields) {
@@ -168,7 +168,7 @@ func shareWidths(need []int, avail int) []int {
 }
 
 // across lays the columns side by side above the Submit row.
-func (f *Form) across(cols []fieldColumn, focus bool) paneRows {
+func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 	type drawn struct {
 		rows   []string
 		cursor int
@@ -224,7 +224,7 @@ func (f *Form) across(cols []fieldColumn, focus bool) paneRows {
 
 // foot returns the Submit row below the columns, after a blank row, or
 // nothing where the form has none.
-func (f *Form) foot(focus bool) []string {
+func (f *Fieldset) foot(focus bool) []string {
 	if !slices.Contains(f.tree().order, len(f.Fields)) {
 		return nil
 	}
@@ -237,7 +237,7 @@ func (f *Form) foot(focus bool) []string {
 // window returns height rows of a field's column: its first row, then the
 // rows below from where the column last showed them, moved as little as
 // keeps the cursor in view where the field has it.
-func (f *Form) window(field int, rows []string, cursor int, here bool, height int) []string {
+func (f *Fieldset) window(field int, rows []string, cursor int, here bool, height int) []string {
 	if len(rows) <= height {
 		return append(rows, make([]string, height-len(rows))...)
 	}

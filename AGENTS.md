@@ -15,6 +15,6 @@
 
 ## Structure
 
-- `Rows` (one control per row) and `Form` (one question per set) stay separate item sets.
+- `Rows` (one control per row) and `Fieldset` (one question per set) stay separate item sets.
 - A row suits a value the user can predict, a set answers the user must see; the tool picks.
 - Esc reverses Enter's move but never a submitted value; details in [Keys](README.md#keys).

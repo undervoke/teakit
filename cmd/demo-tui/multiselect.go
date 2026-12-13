@@ -34,7 +34,7 @@ func demoMultiSelect(ctx context.Context) (string, error) {
 		},
 		Hint: "↑/↓ move · space/x check · a all · n clear · / filter · enter continue · esc back",
 	}
-	if err := (&teakit.Step{Screen: m, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: m, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var picked []string

@@ -99,14 +99,14 @@ func demoAcross(ctx context.Context, border teakit.Border) (string, error) {
 	variant.Offers = func(k int) bool {
 		return slices.Contains(offers(picked(provider), picked(model)), variants[k])
 	}
-	f := &teakit.Form{
+	f := &teakit.Fieldset{
 		Title:  "Add a profile",
-		Fields: []teakit.FormField{{Field: provider}, {Field: model}, {Field: variant}},
+		Fields: []teakit.FieldsetField{{Field: provider}, {Field: model}, {Field: variant}},
 		Across: true,
 		Border: border,
 		Hint:   "↑/↓ move · 1-9 pick · enter pick → · space pick or undo · ←/→ field · / filter · esc back",
 	}
-	if err := (&teakit.Step{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("%s · %s · %s", picked(provider), picked(model), picked(variant)), nil

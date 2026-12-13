@@ -33,7 +33,7 @@ if m.asking {
 
 ## Adopt the step runner
 
-For a wizard that runs each screen as its own program, call `(&teakit.Step{Screen: component}).Run(ctx)` and branch on what it returns, as `Run`'s doc comment lists; check `teakit.ErrInterrupt` and `teakit.ErrHome` before `teakit.ErrLeave`, which they wrap.
+For a wizard that runs each screen as its own program, call `(&teakit.ScreenStack{Screen: component}).Run(ctx)` and branch on what it returns, as `Run`'s doc comment lists; check `teakit.ErrInterrupt` and `teakit.ErrHome` before `teakit.ErrLeave`, which they wrap.
 
 Three fields tell the step where its screen stands in the flow:
 
@@ -48,11 +48,11 @@ Three fields tell the step where its screen stands in the flow:
 | A question that takes one option | Use a `*teakit.Select`. After `nil`, its `Cursor` is the option picked. For a value the options do not offer, set its `Input` to a `*teakit.Input` with the unit, placeholder, and check, and read `Input.Value`, which never includes the unit. |
 | A question that takes any number of options | Use a `*teakit.MultiSelect`. Its `Checked` slice, one entry per option, changes in place, so it also keeps the checks of a user who goes back. |
 | Values that already exist, one on each row | Use a `*teakit.Rows` whose `Rows` holds a row of each kind: `*ToggleRow`, `*TextRow`, `*OpenRow`, `*KeyRow`, `*LinkRow`, or `*EditRow`. Its `Picked` slice, one entry per row, changes in place, so it also keeps the picks of a user who goes back. After `nil`, act on `Result()`, the values in effect. Reach a row's own fields, such as `Note`, through the pointer you built it with. |
-| Picks and checks in several lists that narrow one another | Use a `*teakit.Form` with `Across` set. A `SelectField` or `CheckField` narrows its options with `Offers`, which reads the other fields; a select field's `Pick` is the option picked, or -1 with a typed value in `Text`; a check field's `Order` lists the checked options in the order the user gave them, which an `OrderField` beside it rearranges. |
+| Picks and checks in several lists that narrow one another | Use a `*teakit.Fieldset` with `Across` set. A `SelectField` or `CheckField` narrows its options with `Offers`, which reads the other fields; a select field's `Pick` is the option picked, or -1 with a typed value in `Text`; a check field's `Order` lists the checked options in the order the user gave them, which an `OrderField` beside it rearranges. |
 | A key combination | Use a `*teakit.KeyRow` in a `Rows`, or a `*teakit.KeyBinding` for one key alone, whose `Value` is set when the step answers. |
 | Two of these screens side by side, where one acts on the other | Use a `*teakit.Split` with the pages in `Left` and `Right`. `OnChange` runs with 0 or 1 after a key changes what that page holds; change the other page there. |
 | Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place; one submission covers them all. |
-| Values the user gives, one question after another | Use a `*teakit.Form` with `FormField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
+| Values the user gives, one question after another | Use a `*teakit.Fieldset` with `FieldsetField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the form does not submit. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
 | The leave question alone | Leave `Screen` nil, e.g. for an Exit row; `nil` means the user stayed. |
 | A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrInterrupt` on Ctrl+C. |
@@ -71,7 +71,7 @@ A row list (`Rows`) shows values that already exist, such as settings, each on o
   Submit
 ```
 
-A form (`Form`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the form goes on to the next set, then the Submit row, and Esc comes back the same way:
+A form (`Fieldset`) takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the form goes on to the next set, then the Submit row, and Esc comes back the same way:
 
 ```
   Name
@@ -96,7 +96,7 @@ A form (`Form`) takes values, one set after another, each under its title. Up an
 
 To hide the shell's earlier text while the wizard runs, wrap the flow in `teakit.AltScreen(ctx, os.Stderr, func(ctx context.Context) error { ... })` and run every screen inside with the flow's `ctx`. Program options, progress, and Ctrl+C between screens are covered in its doc comment.
 
-A full-screen model embeds a step as `teakit.NewStepModel(step)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not go on from a diff. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
+A full-screen model embeds a step as `teakit.NewScreenStackModel(step)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not go on from a diff. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
 
 ### Where the details are
 

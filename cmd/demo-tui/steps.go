@@ -41,21 +41,21 @@ func demoSteps(ctx context.Context) (string, error) {
 	}
 	// The pages are built once and shown again as they are, so that going
 	// back and on keeps what each holds and where its cursor was.
-	pages := []*teakit.Form{
+	pages := []*teakit.Fieldset{
 		{
 			Title:  "New profile (1/2)",
-			Fields: []teakit.FormField{{Field: name}, {Field: shell}},
+			Fields: []teakit.FieldsetField{{Field: name}, {Field: shell}},
 			Hint:   "↑/↓ move · enter next set or page · esc set before or leave",
 		},
 		{
 			Title:  "New profile (2/2)",
-			Fields: []teakit.FormField{{Field: editor}, {Field: options}},
+			Fields: []teakit.FieldsetField{{Field: editor}, {Field: options}},
 			Hint:   "↑/↓ move · space/x check · enter next set or submit · esc set or page before",
 		},
 	}
 	went := false
 	for i := 0; i < len(pages); {
-		err := (&teakit.Step{
+		err := (&teakit.ScreenStack{
 			Screen: pages[i],
 			// Back: esc on the first set goes to the page before without
 			// asking. Unsaved: once page 1 was submitted, leaving loses it,

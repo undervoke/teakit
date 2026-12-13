@@ -11,7 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Form is a screen of fields above a Submit row. The cursor is on one item
+// Fieldset is a screen of fields above a Submit row. The cursor is on one item
 // of one field: up and down move item by item through every field as through
 // one list, and left and right go to the first item of the group or the
 // field before or after, stopping at the ends. Enter does what the field
@@ -25,11 +25,11 @@ import (
 // releases it before going back. A form of one field has no Submit row, and
 // enter answers there as the same control does alone. Use a form as a Step's
 // Screen; after the step, each field holds its answer.
-type Form struct {
+type Fieldset struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
 	Body   func(width int) string
-	Fields []FormField
+	Fields []FieldsetField
 	// After draws separators at the end, after Submit if present.
 	After []string
 	Hint  string
@@ -51,9 +51,9 @@ type Form struct {
 	needsAt     int
 }
 
-// FormField places a field in a form. Before draws separators before the
+// FieldsetField places a field in a form. Before draws separators before the
 // field and any headers it introduces; an empty string draws a line.
-type FormField struct {
+type FieldsetField struct {
 	Field  Field
 	Group  *Group
 	Before []string
@@ -115,17 +115,17 @@ type Field interface {
 }
 
 // single reports that the form is one field.
-func (f *Form) single() bool { return len(f.Fields) == 1 }
+func (f *Fieldset) single() bool { return len(f.Fields) == 1 }
 
 // alone reports that no Submit row is in view, so that enter answers from
 // the field.
-func (f *Form) alone() bool { return f.single() && !f.outerSubmit }
+func (f *Fieldset) alone() bool { return f.single() && !f.outerSubmit }
 
-func (f *Form) entering() bool {
+func (f *Fieldset) entering() bool {
 	return f.at < len(f.Fields) && (f.Fields[f.at].Field.types() || f.Fields[f.at].Field.editing())
 }
 
-func (f *Form) land(last bool) {
+func (f *Fieldset) land(last bool) {
 	all := f.places()
 	if len(all) == 0 {
 		return
@@ -137,7 +137,7 @@ func (f *Form) land(last bool) {
 	}
 }
 
-func (f *Form) loses() bool {
+func (f *Fieldset) loses() bool {
 	for i, item := range f.Fields {
 		if item.Field.held() != f.answers[i] {
 			return true
@@ -148,7 +148,7 @@ func (f *Form) loses() bool {
 
 // start readies the form for a showing: shown again, the cursor starts on
 // the place it was on where that still shows, and otherwise at the top.
-func (f *Form) start() {
+func (f *Fieldset) start() {
 	last, again := place{field: f.at}, f.shown && f.at <= len(f.Fields)
 	if again && f.at < len(f.Fields) {
 		last.item, _ = f.Fields[f.at].Field.stops()
@@ -173,9 +173,9 @@ func (f *Form) start() {
 	f.land(false)
 }
 
-func (f *Form) hold(held bool) { f.outerSubmit = held }
-func (f *Form) accepted() bool { return f.submit() }
-func (f *Form) linked() Page {
+func (f *Fieldset) hold(held bool) { f.outerSubmit = held }
+func (f *Fieldset) accepted() bool { return f.submit() }
+func (f *Fieldset) linked() Page {
 	if f.at < len(f.Fields) {
 		return f.Fields[f.at].Field.linked()
 	}
@@ -184,7 +184,7 @@ func (f *Form) linked() Page {
 
 // opened returns the screen the field at the cursor asks to show; once it
 // answers, the fields settle, as after a key.
-func (f *Form) opened() (Screen, func()) {
+func (f *Fieldset) opened() (Screen, func()) {
 	if f.at == len(f.Fields) {
 		return nil, nil
 	}
@@ -199,18 +199,18 @@ func (f *Form) opened() (Screen, func()) {
 		f.settle()
 	}
 }
-func (f *Form) narrow([]query) (int, bool) { return 0, true }
+func (f *Fieldset) narrow([]query) (int, bool) { return 0, true }
 
 // filterAt returns the filter of the field at the cursor; nil on the Submit
 // row.
-func (f *Form) filterAt() *searchFilter {
+func (f *Fieldset) filterAt() *searchFilter {
 	if f.at < len(f.Fields) {
 		return f.Fields[f.at].Field.filterAt()
 	}
 	return nil
 }
 
-func (f *Form) reviewed(g *Group) []reviewPage {
+func (f *Fieldset) reviewed(g *Group) []reviewPage {
 	var pages []reviewPage
 	for _, item := range f.Fields {
 		pages = append(pages, item.Field.reviewed(g)...)
@@ -218,7 +218,7 @@ func (f *Form) reviewed(g *Group) []reviewPage {
 	return pages
 }
 
-func (f *Form) tally(widest bool) tally {
+func (f *Fieldset) tally(widest bool) tally {
 	var t tally
 	for _, item := range f.Fields {
 		t.add(item.Field.tally(widest))
@@ -226,7 +226,7 @@ func (f *Form) tally(widest bool) tally {
 	return t
 }
 
-func (f *Form) held() string {
+func (f *Fieldset) held() string {
 	var parts []string
 	for _, item := range f.Fields {
 		parts = append(parts, item.Field.held())
@@ -234,7 +234,7 @@ func (f *Form) held() string {
 	return strings.Join(parts, "\x1f")
 }
 
-func (f *Form) resize(width int) {
+func (f *Fieldset) resize(width int) {
 	for _, item := range f.Fields {
 		room := width
 		for g := item.Group; g != nil; g = g.parent {
@@ -246,11 +246,11 @@ func (f *Form) resize(width int) {
 	}
 }
 
-func (f *Form) shows(i int) bool {
+func (f *Fieldset) shows(i int) bool {
 	return f.Fields[i].Shows == nil || f.Fields[i].Shows()
 }
 
-func (f *Form) tree() groupTree {
+func (f *Fieldset) tree() groupTree {
 	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, f.shows)
 	if !f.single() && !f.outerSubmit {
 		t.addLast()
@@ -263,7 +263,7 @@ type place struct{ field, item int }
 
 // places lists the items of the fields shown in display order, then the
 // Submit row. A field without items has none.
-func (f *Form) places() []place {
+func (f *Fieldset) places() []place {
 	var all []place
 	for _, i := range f.tree().order {
 		n := 1
@@ -278,7 +278,7 @@ func (f *Form) places() []place {
 }
 
 // here returns the position of the cursor in all, or -1 when it is on none.
-func (f *Form) here(all []place) int {
+func (f *Fieldset) here(all []place) int {
 	item := 0
 	if f.at < len(f.Fields) {
 		item, _ = f.Fields[f.at].Field.stops()
@@ -287,7 +287,7 @@ func (f *Form) here(all []place) int {
 }
 
 // goTo moves the cursor to s, taking it away from the field it leaves.
-func (f *Form) goTo(s place) {
+func (f *Fieldset) goTo(s place) {
 	if s.field != f.at && f.at < len(f.Fields) {
 		f.Fields[f.at].Field.blur()
 	}
@@ -301,7 +301,7 @@ func (f *Form) goTo(s place) {
 
 // step moves the cursor to the item before or after, as in a list: out at
 // the ends where the edges allow, around them otherwise.
-func (f *Form) step(key string, e edges) outcome {
+func (f *Fieldset) step(key string, e edges) outcome {
 	all := f.places()
 	if len(all) == 0 {
 		return kept
@@ -322,7 +322,7 @@ func (f *Form) step(key string, e edges) outcome {
 // inside its field, then of the field before or after, stopping at the
 // ends: left in the first field stops at its first item, so that it reaches
 // the top item, where it leaves when the edges allow.
-func (f *Form) unit(key string, e edges) outcome {
+func (f *Fieldset) unit(key string, e edges) outcome {
 	all := f.places()
 	if out := listEdge(key, e, f.here(all), len(all)); out != kept {
 		return out
@@ -340,7 +340,7 @@ func (f *Form) unit(key string, e edges) outcome {
 
 // fields lists the fields that have items, and the Submit row, in display
 // order.
-func (f *Form) fields() []int {
+func (f *Fieldset) fields() []int {
 	var units []int
 	for _, s := range f.places() {
 		if len(units) == 0 || units[len(units)-1] != s.field {
@@ -352,7 +352,7 @@ func (f *Form) fields() []int {
 
 // jump goes to the first item of the field dir from the cursor, stopping at
 // the ends.
-func (f *Form) jump(dir int) {
+func (f *Fieldset) jump(dir int) {
 	units := f.fields()
 	if len(units) == 0 {
 		return
@@ -365,7 +365,7 @@ func (f *Form) jump(dir int) {
 
 // settle offers each field's options for what the others hold, and undoes
 // the picks and checks no longer offered until none is.
-func (f *Form) settle() {
+func (f *Fieldset) settle() {
 	for undone := true; undone; {
 		undone = false
 		for _, item := range f.Fields {
@@ -374,14 +374,14 @@ func (f *Form) settle() {
 	}
 }
 
-func (f *Form) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
+func (f *Fieldset) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	out, cmd := f.key(msg, e)
 	f.settle()
 	return out, cmd
 }
 
 // key handles a key, before the fields settle.
-func (f *Form) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
+func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	if f.at < len(f.Fields) && f.Fields[f.at].Field.editing() {
 		_, cmd := f.Fields[f.at].Field.update(msg, false)
 		return kept, cmd
@@ -409,7 +409,7 @@ func (f *Form) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	}
 	if f.at == len(f.Fields) {
 		if key == "enter" && f.submit() {
-			return answered, nil
+			return completed, nil
 		}
 		return kept, nil
 	}
@@ -418,7 +418,7 @@ func (f *Form) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 
 // back goes to the field before, on the item its cursor was on, or out of
 // the form from the first.
-func (f *Form) back() outcome {
+func (f *Fieldset) back() outcome {
 	units := f.fields()
 	pos := slices.Index(units, f.at)
 	if pos <= 0 {
@@ -447,7 +447,7 @@ func letterKey(msg tea.KeyPressMsg) tea.KeyPressMsg {
 	return msg
 }
 
-func (f *Form) edit(msg tea.Msg) tea.Cmd {
+func (f *Fieldset) edit(msg tea.Msg) tea.Cmd {
 	if f.at == len(f.Fields) {
 		return nil
 	}
@@ -458,14 +458,14 @@ func (f *Form) edit(msg tea.Msg) tea.Cmd {
 
 // update passes a message to the field at the cursor, and answers when the
 // field takes the answer with no Submit row in view.
-func (f *Form) update(msg tea.Msg) (outcome, tea.Cmd) {
+func (f *Fieldset) update(msg tea.Msg) (outcome, tea.Cmd) {
 	out, cmd := f.Fields[f.at].Field.update(msg, f.alone())
 	switch {
 	case out == outOpen || out == outLink:
 		return out, cmd
-	case out == answered && f.alone():
-		return answered, cmd
-	case out == answered:
+	case out == completed && f.alone():
+		return completed, cmd
+	case out == completed:
 		f.jump(1)
 	}
 	return kept, cmd
@@ -473,7 +473,7 @@ func (f *Form) update(msg tea.Msg) (outcome, tea.Cmd) {
 
 // submit checks every answer again, since one can be rejected for what
 // another field holds, and moves to the first rejected one as displayed.
-func (f *Form) submit() bool {
+func (f *Fieldset) submit() bool {
 	for _, i := range f.tree().order {
 		if i < len(f.Fields) && !f.Fields[i].Field.accepted() {
 			f.goTo(place{i, 0})
@@ -483,7 +483,7 @@ func (f *Form) submit() bool {
 	return true
 }
 
-func (f *Form) chrome() chrome {
+func (f *Fieldset) chrome() chrome {
 	hint := f.Hint
 	if at := f.filterAt(); at != nil && at.caret {
 		hint = filterHint
@@ -491,7 +491,7 @@ func (f *Form) chrome() chrome {
 	return chrome{title: f.Title, body: f.Body, hint: hint}
 }
 
-func (f *Form) items(width int, focus bool) paneRows {
+func (f *Fieldset) items(width int, focus bool) paneRows {
 	if f.Across {
 		if cols := f.columns(width); cols != nil {
 			return f.across(cols, focus)
@@ -604,7 +604,7 @@ func (f *InputField) resize(width int) {
 func (f *InputField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	if m, ok := msg.(tea.KeyPressMsg); ok && m.String() == "enter" {
 		if f.check() {
-			return answered, nil
+			return completed, nil
 		}
 		return kept, nil
 	}
@@ -751,7 +751,7 @@ func (f *SelectField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	picked := f.pick()
 	f.list().release()
 	if picked {
-		return answered, r.cmd
+		return completed, r.cmd
 	}
 	return kept, r.cmd
 }
@@ -959,7 +959,7 @@ func (f *CheckField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 		if alone && !f.accepted() {
 			return kept, nil
 		}
-		return answered, nil
+		return completed, nil
 	case "x":
 		m = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
@@ -1044,7 +1044,7 @@ func (f *OrderField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	order, k := f.Pool.Order, f.cursor
 	switch key := m.String(); key {
 	case "enter":
-		return answered, nil
+		return completed, nil
 	case "shift+up", "shift+down":
 		to := k - 1
 		if key == "shift+down" {
@@ -1159,7 +1159,7 @@ func (f *ToggleField) update(msg tea.Msg, alone bool) (outcome, tea.Cmd) {
 		if alone && !f.c.accepted() {
 			return kept, nil
 		}
-		return answered, nil
+		return completed, nil
 	}
 	out, cmd := f.c.press(m, edges{}, func() int { return 1 })
 	if out == outOpen || out == outLink {

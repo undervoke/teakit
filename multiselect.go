@@ -107,7 +107,7 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outc
 		l.release()
 	}
 	if r.entered && (m.contained || l.accepted()) {
-		return answered, nil
+		return completed, nil
 	}
 	return r.out, r.cmd
 }

@@ -61,7 +61,7 @@ func (k *KeyBinding) press(msg tea.KeyPressMsg, e edges, room func() int) (outco
 		return kept, nil
 	}
 	out := k.c.submit()
-	if out == answered {
+	if out == completed {
 		k.Value = k.c.value[0]
 	}
 	return out, nil

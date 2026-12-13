@@ -28,7 +28,7 @@ func demoFormSets(ctx context.Context) (string, error) {
 		Option: teakit.Option{Label: "+ add pattern"},
 		Opens: func() teakit.Screen {
 			pattern.Value = files.Result()[3]
-			return &teakit.Form{Fields: []teakit.FormField{{Field: pattern}}, Hint: "enter add · esc back"}
+			return &teakit.Fieldset{Fields: []teakit.FieldsetField{{Field: pattern}}, Hint: "enter add · esc back"}
 		},
 		Answered: func() { files.Picked[3] = pattern.Value },
 	}
@@ -49,12 +49,12 @@ func demoFormSets(ctx context.Context) (string, error) {
 			return nil
 		},
 	}
-	f := &teakit.Form{
+	f := &teakit.Fieldset{
 		Title:  "Access rules",
-		Fields: []teakit.FormField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}},
+		Fields: []teakit.FieldsetField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}},
 		Hint:   "↑/↓ move · space change · space/x check · enter open › or next set · ←/→ set · esc back",
 	}
-	if err := (&teakit.Step{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var parts []string

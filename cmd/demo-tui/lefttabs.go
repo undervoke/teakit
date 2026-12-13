@@ -39,7 +39,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	// picked, adds its tab above itself, where the cursor then is.
 	service := &teakit.SelectField{Title: "Service", Typed: "add as typed",
 		Options: []teakit.Option{{Label: "Backup"}, {Label: "Calendar"}, {Label: "Mail"}}}
-	search := &teakit.Form{Title: "Add a service", Fields: []teakit.FormField{{Field: service}},
+	search := &teakit.Fieldset{Title: "Add a service", Fields: []teakit.FieldsetField{{Field: service}},
 		Hint: "/ filter · ↑/↓ move · enter add · esc back"}
 	services := &profiles.Sections[1]
 	services.Tabs = append(services.Tabs, teakit.Tab{Label: "Add a service…", Description: "search for a service to add",
@@ -61,7 +61,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
 	}
-	if err := (&teakit.Step{Screen: profiles, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: profiles, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return strings.Join(changed(pages), ", "), nil

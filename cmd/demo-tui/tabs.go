@@ -53,7 +53,7 @@ func demoTabs(ctx context.Context) (string, error) {
 		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
 	extensions.Hint = "↑/↓ move · space/x check · / filter · [/] tab · esc/backspace tabs"
-	if err := (&teakit.Step{Screen: t, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: t, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	changes := changed(pages)

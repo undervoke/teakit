@@ -61,9 +61,9 @@ func demoForm(ctx context.Context) (string, error) {
 			},
 		},
 	}
-	f := &teakit.Form{
+	f := &teakit.Fieldset{
 		Title: "Add a runner",
-		Fields: []teakit.FormField{
+		Fields: []teakit.FieldsetField{
 			{Field: name},
 			{Field: image},
 			// Simulators shows once the image with them is picked.
@@ -73,7 +73,7 @@ func demoForm(ctx context.Context) (string, error) {
 		},
 		Hint: "↑/↓ move · enter next or submit · ←/→ field · esc back",
 	}
-	if err := (&teakit.Step{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	label := image.Options[image.Pick].Label

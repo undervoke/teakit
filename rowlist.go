@@ -560,7 +560,7 @@ func (c *Rows) submit() outcome {
 	if c.keys == nil && !c.accepted() {
 		return kept
 	}
-	return answered
+	return completed
 }
 
 func (c *Rows) hold(held bool)                 { c.outerSubmit = held }

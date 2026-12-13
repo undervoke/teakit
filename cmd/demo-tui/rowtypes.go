@@ -65,7 +65,7 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			Edit:   func(string) (string, bool) { return rand.Text()[:12], true },
 		},
 	}
-	if err := (&teakit.Step{Screen: c, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: c, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	v := c.Result()

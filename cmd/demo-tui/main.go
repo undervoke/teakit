@@ -164,7 +164,7 @@ func newList(leave string) *teakit.Select {
 // Ctrl+C on the list ends the program; in a demo it returns to the list.
 func pick(ctx context.Context, list *teakit.Select, picked func() error) error {
 	for {
-		err := (&teakit.Step{Screen: list}).Run(ctx)
+		err := (&teakit.ScreenStack{Screen: list}).Run(ctx)
 		if errors.Is(err, teakit.ErrInterrupt) {
 			return err
 		}

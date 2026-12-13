@@ -81,7 +81,7 @@ type outcome int
 
 const (
 	kept outcome = iota
-	answered
+	completed
 	outEsc
 	outUp
 	outDown

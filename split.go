@@ -191,7 +191,7 @@ func (s *Split) accepted() bool {
 // whose Submit item submits them.
 func (s *Split) finish() outcome {
 	if s.outer || s.accepted() {
-		return answered
+		return completed
 	}
 	return kept
 }
@@ -215,7 +215,7 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 			s.from, s.at = s.at, 2
 			return kept, cmd
 		}
-	case answered:
+	case completed:
 		return s.finish(), cmd
 	}
 	return out, cmd
@@ -244,7 +244,7 @@ func (s *Split) pressSubmit(key string, e edges) outcome {
 	switch key {
 	case "enter", "space":
 		if s.accepted() {
-			return answered
+			return completed
 		}
 	case "up", "k", "esc", "backspace":
 		s.at = s.from

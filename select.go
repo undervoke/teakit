@@ -69,7 +69,7 @@ func (s *Select) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, 
 	switch {
 	case !r.entered:
 	case typing && s.Input.check(), !typing && l.pickAt():
-		return answered, nil
+		return completed, nil
 	}
 	return r.out, r.cmd
 }

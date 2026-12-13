@@ -25,10 +25,10 @@ var (
 	ErrHome = fmt.Errorf("home: %w", ErrLeave)
 )
 
-// Step is one screen of a flow. Run shows it as its own program, which
+// ScreenStack is one screen of a flow. Run shows it as its own program, which
 // leaving it by any key erases, or under AltScreen as the flow's current
 // screen.
-type Step struct {
+type ScreenStack struct {
 	// Screen is what the step shows; nil for the leave question alone.
 	Screen Screen
 	// Back is set when the flow has a page before this one, which esc returns
@@ -52,7 +52,7 @@ type Step struct {
 
 // leave returns the leave question's wording. Where leaving loses a screen's
 // own changes, it has a title even when the tool gives none.
-func (s *Step) leave(loses bool) LeaveConfig {
+func (s *ScreenStack) leave(loses bool) LeaveConfig {
 	cfg := s.Leave
 	if cfg.Title == "" && loses {
 		cfg.Title = "Leave without submitting?"
@@ -67,8 +67,8 @@ func (s *Step) leave(loses bool) LeaveConfig {
 // ErrInterrupt on ctrl+c otherwise, or when the program ended without an
 // answer, as on a termination signal; and ErrLeave when they otherwise left
 // the flow.
-func (s *Step) Run(ctx context.Context, opts ...tea.ProgramOption) error {
-	m := NewStepModel(s)
+func (s *ScreenStack) Run(ctx context.Context, opts ...tea.ProgramOption) error {
+	m := NewScreenStackModel(s)
 	if err := show(ctx, m, opts); err != nil {
 		if interrupted(ctx) {
 			return ErrInterrupt
@@ -81,11 +81,11 @@ func (s *Step) Run(ctx context.Context, opts ...tea.ProgramOption) error {
 	return m.result
 }
 
-// StepModel is a Step to embed in a host's model. It never quits the program;
+// ScreenStackModel is a Step to embed in a host's model. It never quits the program;
 // once it is Done, the owner reads Result and decides what follows. The host
 // passes it every message and runs the commands it returns.
-type StepModel struct {
-	s             *Step
+type ScreenStackModel struct {
+	s             *ScreenStack
 	quit          *LeaveModel // the leave question while it is up
 	leaving       error       // what leaving at the question ends with
 	width, height int
@@ -96,9 +96,9 @@ type StepModel struct {
 	reply         func() // runs on away's answer
 }
 
-// NewStepModel returns s for a new showing.
-func NewStepModel(s *Step) *StepModel {
-	m := &StepModel{s: s}
+// NewScreenStackModel returns s for a new showing.
+func NewScreenStackModel(s *ScreenStack) *ScreenStackModel {
+	m := &ScreenStackModel{s: s}
 	if s.Screen != nil {
 		s.Screen.start()
 	} else {
@@ -110,12 +110,12 @@ func NewStepModel(s *Step) *StepModel {
 
 // SetSize sets the host's allotted box, taking precedence over subsequent
 // tea.WindowSizeMsg values. View is at most height rows.
-func (m *StepModel) SetSize(width, height int) {
+func (m *ScreenStackModel) SetSize(width, height int) {
 	m.sized = true
 	m.resize(width, height)
 }
 
-func (m *StepModel) resize(width, height int) {
+func (m *ScreenStackModel) resize(width, height int) {
 	m.width, m.height = screenWidth(width, m.s.Width), height
 	if m.s.Screen != nil {
 		m.s.Screen.resize(m.width)
@@ -127,7 +127,7 @@ func (m *StepModel) resize(width, height int) {
 
 // shown is the screen shown: the one opened in the step's place, or else
 // its own.
-func (m *StepModel) shown() Screen {
+func (m *ScreenStackModel) shown() Screen {
 	if m.away != nil {
 		return m.away
 	}
@@ -136,7 +136,7 @@ func (m *StepModel) shown() Screen {
 
 // Init starts what the screen begins with: the window of a KeyBinding with
 // no key yet.
-func (m *StepModel) Init() tea.Cmd {
+func (m *ScreenStackModel) Init() tea.Cmd {
 	if b, ok := m.s.Screen.(interface{ begin() tea.Cmd }); ok {
 		return b.begin()
 	}
@@ -144,36 +144,36 @@ func (m *StepModel) Init() tea.Cmd {
 }
 
 // Done reports that the user left the step.
-func (m *StepModel) Done() bool { return m.done }
+func (m *ScreenStackModel) Done() bool { return m.done }
 
 // Result returns what Run would, once the model is Done.
-func (m *StepModel) Result() error { return m.result }
+func (m *ScreenStackModel) Result() error { return m.result }
 
 // ask puts up the leave question; leaving there ends with leaving.
-func (m *StepModel) ask(leaving error) {
+func (m *ScreenStackModel) ask(leaving error) {
 	q := NewLeave(m.question())
 	m.quit, m.leaving = &q, leaving
 }
 
 // question returns the leave question's wording.
-func (m *StepModel) question() LeaveConfig { return m.s.leave(m.loses()) }
+func (m *ScreenStackModel) question() LeaveConfig { return m.s.leave(m.loses()) }
 
 // loses reports whether leaving loses changes the step's screen holds, or
 // the screen a row of it opened in its place.
-func (m *StepModel) loses() bool {
+func (m *ScreenStackModel) loses() bool {
 	return m.s.Screen != nil && m.s.Screen.loses() || m.away != nil && m.away.loses()
 }
 
 // interrupted is what ctrl+c ends the step with: going home where there is
 // a home screen, or else leaving the flow.
-func (m *StepModel) interrupted() error {
+func (m *ScreenStackModel) interrupted() error {
 	if m.s.Home {
 		return ErrHome
 	}
 	return ErrInterrupt
 }
 
-func (m *StepModel) end(result error) tea.Cmd {
+func (m *ScreenStackModel) end(result error) tea.Cmd {
 	m.result, m.done = result, true
 	stopScreen(m.away)
 	stopScreen(m.s.Screen)
@@ -181,7 +181,7 @@ func (m *StepModel) end(result error) tea.Cmd {
 }
 
 // Update handles a message.
-func (m *StepModel) Update(msg tea.Msg) tea.Cmd {
+func (m *ScreenStackModel) Update(msg tea.Msg) tea.Cmd {
 	if m.done {
 		return nil
 	}
@@ -207,14 +207,14 @@ func (m *StepModel) Update(msg tea.Msg) tea.Cmd {
 }
 
 // head returns the rows above the screen.
-func (m *StepModel) head() []string {
+func (m *ScreenStackModel) head() []string {
 	if m.s.Head == nil {
 		return nil
 	}
 	return append(strings.Split(m.s.Head(m.width), "\n"), "")
 }
 
-func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
+func (m *ScreenStackModel) press(msg tea.KeyPressMsg) tea.Cmd {
 	s, p := m.s, m.s.Screen
 	// Ctrl+C leaves the flow, or goes home, asking first where that loses
 	// something, in a screen a row opened too; at the question it leaves at
@@ -252,9 +252,9 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 	if m.away != nil {
 		out, cmd := m.away.press(msg, edges{}, room)
 		switch out {
-		case answered, outEsc, outCancel:
+		case completed, outEsc, outCancel:
 			stopScreen(m.away)
-			if out == answered && m.reply != nil {
+			if out == completed && m.reply != nil {
 				m.reply()
 			}
 			m.away, m.reply = nil, nil
@@ -263,7 +263,7 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	out, cmd := p.press(msg, edges{}, room)
 	switch out {
-	case answered:
+	case completed:
 		return m.end(nil)
 	case outOpen:
 		if o, ok := p.(interface{ opened() (Screen, func()) }); ok {
@@ -289,14 +289,14 @@ func (m *StepModel) press(msg tea.KeyPressMsg) tea.Cmd {
 	return cmd
 }
 
-func (m *StepModel) frame() frame {
+func (m *ScreenStackModel) frame() frame {
 	p := m.shown()
 	f := p.chrome().draw(m.width, func(width int) paneRows { return p.items(width, true) })
 	return f.fit(m.head(), m.height)
 }
 
 // View draws the step.
-func (m *StepModel) View() string {
+func (m *ScreenStackModel) View() string {
 	if m.quit != nil {
 		view, _ := leaveView(m.question(), m.quit.Cursor(), m.width, m.height)
 		return view

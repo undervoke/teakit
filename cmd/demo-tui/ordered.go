@@ -35,16 +35,16 @@ func demoOrdered(ctx context.Context) (string, error) {
 			return nil
 		},
 	}
-	f := &teakit.Form{
+	f := &teakit.Fieldset{
 		Title: "Model Source",
 		Body: func(width int) string {
 			return teakit.Wrap("The first source is the primary; the others are tried in order when it fails.", width)
 		},
-		Fields: []teakit.FormField{{Field: &teakit.OrderField{Title: "Sources", Pool: presets, Heads: []string{"Primary", "Fallback"}}}, {Field: presets}},
+		Fields: []teakit.FieldsetField{{Field: &teakit.OrderField{Title: "Sources", Pool: presets, Heads: []string{"Primary", "Fallback"}}}, {Field: presets}},
 		Across: true,
 		Hint:   "↑/↓ move · space/x check · shift+↑/↓ reorder · d remove · ←/→ field · / filter · enter next · esc back",
 	}
-	if err := (&teakit.Step{Screen: f, Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	var order []string

@@ -66,7 +66,7 @@ func (d *Diff) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	}
 	// An enter held on the screen before must not go on from a diff unseen.
 	if key == "enter" && !msg.IsRepeat && !d.outerSubmit {
-		return answered, nil
+		return completed, nil
 	}
 	d.scroll(key, room())
 	return kept, nil
