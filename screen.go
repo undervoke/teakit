@@ -83,14 +83,15 @@ const (
 	// completed reports that the pane's selection is complete: the holder
 	// that acts on it checks the pane, then goes on.
 	completed
-	// submitted asks the Form that holds the pane to submit, from a Submit
-	// item the pane draws.
+	// submitted asks the Form that holds the pane to go on from its step,
+	// from a SubmitRow or SubmitField the tool placed; it passes through
+	// containers, where completed stays.
 	submitted
 	outEsc
 	outUp
 	outDown
 	outLeft
-	outCancel    // leave, as from the Cancel of a submit tab
+	outCancel    // leave, as from a LeaveRow
 	outLink      // open the page of the link at the cursor
 	outOpen      // open a screen over the stack: an action tab's, or the one Page.opened returns
 	outAsk       // open a Form's leave question over the stack

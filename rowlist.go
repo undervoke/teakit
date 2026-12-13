@@ -13,8 +13,9 @@ import (
 // after it closes, Picked holds what was picked and Result the values in
 // effect. A changed value is shown in the Warning role. Enter acts on a
 // TextRow, an OpenRow, and a ToggleRow at an OpenValue or a KeyValue ahead
-// of the list, as e does; on another row, enter completes the list. With Filter, / calls a search
-// filter that narrows the rows, the Submit row staying; esc releases it.
+// of the list, as e does; on a SubmitRow or a LeaveRow it does what that
+// row does, and on another row it completes the list. With Filter, / calls
+// a search filter that narrows the rows; esc releases it.
 type Rows struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -50,9 +51,6 @@ type Rows struct {
 	// the submission of the Form that holds it. Its error refuses them, shown
 	// until the next key.
 	Accept func(values []string) error
-	// Submit, when set, labels a last row whose enter or space submits the
-	// Form that holds the list.
-	Submit string
 	// CheckKey, when set, runs on each key entered for a KeyValue, with the
 	// row. Its error refuses the key, and entry goes on with the error shown;
 	// a warning it returns with the key stays below the list until the next
@@ -165,14 +163,9 @@ func (c *Rows) listed(i int, v string) string {
 }
 
 // tree is the rows shown, those that the container's filter and the list's
-// let through, and the Submit row when there is one, at len(Rows). It
-// counts the filter's matches.
+// let through. It counts the filter's matches.
 func (c *Rows) tree() groupTree {
-	t := optionsTree(c.filter.narrow(shown(c.options(), c.hidden)), false)
-	if c.Submit != "" {
-		t.addLast()
-	}
-	return t
+	return optionsTree(c.filter.narrow(shown(c.options(), c.hidden)), false)
 }
 
 // takesEnter reports that enter acts on the row at the cursor ahead of the
@@ -357,10 +350,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	if c.Cursor = t.visibleFocus(c.Cursor); !slices.Contains(order, c.Cursor) {
 		c.Cursor = t.end(false, c.Cursor)
 	}
-	switch {
-	case c.Cursor == len(c.Rows) && (key == "enter" || key == "space"):
-		return submitted, nil
-	case key == "enter" && !c.takesEnter():
+	if key == "enter" && !c.takesEnter() {
 		return completed, nil
 	}
 	if out := listEdge(key, e, slices.Index(order, c.Cursor), len(order)); out != kept {
@@ -387,10 +377,9 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 }
 
 // typeFilter handles a key while the caret is in the filter. Applying it
-// goes to the first or last row it lets through; the Submit row, which it
-// does not narrow, is no match.
+// goes to the first or last row it lets through.
 func (c *Rows) typeFilter(msg tea.KeyPressMsg) tea.Cmd {
-	matches := slices.DeleteFunc(c.tree().stops, func(i int) bool { return i == len(c.Rows) })
+	matches := c.tree().stops
 	move, cmd := c.filter.typed(msg, len(matches) > 0)
 	switch move {
 	case filterFirst:
@@ -449,6 +438,10 @@ func (c *Rows) change(key string) (outcome, tea.Cmd) {
 		return kept, nil
 	}
 	switch a.kind {
+	case actSubmit:
+		return submitted, nil
+	case actLeave:
+		return outCancel, nil
 	case actEnter:
 		return kept, a.enter(rowAt{c, i})
 	case actOpen:
@@ -624,20 +617,9 @@ func (c *Rows) rows(width int, focus bool) rows {
 	l.focus = focus && !c.filter.caret && slices.Contains(t.stops, c.Cursor)
 	v := listView{
 		groupTree: t, cursor: c.Cursor, after: c.After,
-		before: func(i int) []string {
-			if i == len(c.Rows) {
-				return nil
-			}
-			return c.Rows[i].option().Before
-		},
+		before: func(i int) []string { return c.Rows[i].option().Before },
 	}
 	return v.rows(width, func(i, _, room int) ([]string, int) {
-		if i == len(c.Rows) {
-			if l.focus && c.Cursor == i {
-				return []string{"", Focus.Render("❯ " + c.Submit)}, 1
-			}
-			return []string{"", "  " + c.Submit}, 1
-		}
 		row, _ := c.line(i, l, width-room, room)
 		lines := []string{row}
 		if i == c.Cursor && l.focus {

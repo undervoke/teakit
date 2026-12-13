@@ -199,14 +199,10 @@ func (l *layout) fit(width, room int) bool {
 }
 
 // block lays out what the innermost container shows: its page, with the
-// page's title and body, or the rows of a submit tab. Without focus, neither
-// shows its cursor.
+// page's title and body. Without focus, the page shows no cursor.
 func (s shelf) block(width, room int, focus bool) frame {
 	p := s.page()
-	if p == nil {
-		return s.submitBlock(width, room, focus)
-	}
-	if room == 0 {
+	if p == nil || room == 0 {
 		return frame{}
 	}
 	c := p.chrome()
@@ -305,8 +301,7 @@ func (v level) barRow() string {
 	return spaces(v.indent) + clip(row, v.width-v.indent)
 }
 
-// barLine draws the tabs in cols cells. The active tab and the submit entry
-// always show, the neighbors of the active one join while they fit, and < and
+// barLine draws the tabs in cols cells. The active tab always shows, the neighbors of the active one join while they fit, and < and
 // > stand for those left out. Framed, every tab has a free cell on each side
 // for the walls around the active one, which left and right return.
 func (v level) barLine(cols int, framed bool) (string, int, int) {
@@ -330,26 +325,15 @@ func (v level) barLine(cols int, framed bool) (string, int, int) {
 		cells[k] = ansi.StringWidth(text[k])
 		total += cells[k]
 	}
-	m := n
-	if v.submit != "" {
-		m = n - 1
-	}
-	first, last := 0, m-1
-	if total > cols && m > 0 {
+	first, last := 0, n-1
+	if total > cols && n > 0 {
 		cols -= box
-		if m < n {
-			cols -= cells[m] + 1
-		}
-		first = min(at, m-1)
+		first = min(at, n-1)
 		last = first
 		used := cells[first] + 2 + 4*box
-		grew := true
-		if at == m && used > cols {
-			first, grew = m, false
-		}
-		for grew {
+		for grew := true; grew; {
 			grew = false
-			if last < m-1 && used+1+cells[last+1] <= cols {
+			if last < n-1 && used+1+cells[last+1] <= cols {
 				last++
 				used += 1 + cells[last]
 				grew = true
@@ -402,7 +386,7 @@ func (v level) barLine(cols int, framed bool) (string, int, int) {
 		}
 		tab(k)
 	}
-	if last < m-1 {
+	if last < n-1 {
 		if framed {
 			gap()
 			row.WriteString(" ")
@@ -411,23 +395,14 @@ func (v level) barLine(cols int, framed bool) (string, int, int) {
 		row.WriteString(Muted.Render(">"))
 		cell++
 	}
-	if m < n {
-		// A gap parts the submit entry from the tabs before it; with none
-		// shown, the opening gap is its wall.
-		if m > 0 {
-			wall = wall || framed && m == at
-			gap()
-		}
-		tab(m)
-	}
 	if framed {
 		gap()
 	}
 	return strings.TrimRight(row.String(), " "), left, right
 }
 
-// columnLine is a row of a column: a blank, a section's heading, a tab, the
-// active tab between the top and bottom of its box, or the submit item.
+// columnLine is a row of a column: a blank, a section's heading, a tab, or
+// the active tab between the top and bottom of its box.
 type columnLine struct {
 	kind columnKind
 	i    int // the section or the entry
@@ -442,7 +417,6 @@ const (
 	columnActive
 	columnTop
 	columnBottom
-	columnSubmit
 	columnFavorites
 )
 
@@ -458,14 +432,6 @@ func (v level) columnLines() ([]columnLine, int) {
 	}
 	for _, i := range v.order() {
 		if v.skips(i) {
-			continue
-		}
-		if i == len(v.tabs) {
-			lines = append(lines, columnLine{kind: columnBlank})
-			if i == *v.active {
-				active = len(lines)
-			}
-			lines = append(lines, columnLine{columnSubmit, i})
 			continue
 		}
 		section := v.section[i]
@@ -505,14 +471,10 @@ func (v level) columnWidth() int {
 	if v.starred != "" {
 		cells = max(cells, 2+ansi.StringWidth(v.starred)+2)
 	}
-	for i := range v.entries() {
-		indent := 4
-		if i == len(v.tabs) {
-			indent = 2
-		}
-		cells = max(cells, indent+ansi.StringWidth(v.label(i, true))+2)
+	for i := range v.tabs {
+		cells = max(cells, 4+ansi.StringWidth(v.label(i, true))+2)
 		// Any tab may become a favorite, which names its section.
-		if v.starred != "" && i < len(v.tabs) {
+		if v.starred != "" {
 			cells = max(cells, 4+ansi.StringWidth(v.favoriteLabel(i, true, 1<<16))+2)
 		}
 	}
@@ -606,8 +568,6 @@ func (v level) columnCell(line columnLine, bare bool) string {
 		indent, role, label = 2, Subhead, v.heads[line.i]+v.sectionTally(line.i, false).String()
 	case columnFavorites:
 		indent, role, label = 2, Subhead, v.starred
-	case columnSubmit:
-		indent, label = 2, v.label(line.i, false)
 	case columnTab, columnActive:
 		label = v.label(line.i, false)
 		if v.favorite(line.i) {
@@ -624,8 +584,7 @@ func (v level) columnCell(line columnLine, bare bool) string {
 			wall, lead = " ", b.v+lead[1:]
 		}
 	}
-	focused := v.cursor && (line.kind == columnActive || line.kind == columnSubmit && line.i == *v.active)
-	if focused {
+	if v.cursor && line.kind == columnActive {
 		lead, seg, role = lead[:len(lead)-1], "❯ "+label+" ", Focus
 	}
 	rest := spaces(cells - ansi.StringWidth(lead+seg))

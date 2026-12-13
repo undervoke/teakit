@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"strings"
-	"time"
 
 	"github.com/undervoke/teakit"
 )
@@ -35,20 +34,15 @@ func demoTabs(ctx context.Context) (string, error) {
 			{Label: "Editor", Page: editor},
 			{Label: "Extensions", Page: extensions},
 		},
-		Submit:  "Apply",
-		Actions: []teakit.SubmitAction{{Label: "Apply"}, {Label: "Apply and reload"}, {Label: "Discard", Cancel: true}},
-		// Review stands for a slow check, such as a dry run, that the submit
-		// tab runs in the background.
-		Review: func(ctx context.Context) (teakit.Confirmation, error) {
-			select {
-			case <-time.After(time.Second):
-				return teakit.Confirmation{Title: "Save workspace settings?"}, nil
-			case <-ctx.Done():
-				return teakit.Confirmation{}, ctx.Err()
-			}
-		},
 		Hint: "←/→ tab · ↓ in · / filter · esc back",
 	}
+	// The last tab lists what changed above the rows that apply it or
+	// leave; which row applied it is where the page's cursor stays.
+	apply := review("Apply workspace settings?", t.Changes,
+		&teakit.SubmitRow{Option: teakit.Option{Label: "Apply"}},
+		&teakit.SubmitRow{Option: teakit.Option{Label: "Apply and reload"}},
+		&teakit.LeaveRow{Option: teakit.Option{Label: "Discard"}})
+	t.Tabs = append(t.Tabs, teakit.Tab{Label: "Apply", Page: apply})
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
@@ -62,7 +56,7 @@ func demoTabs(ctx context.Context) (string, error) {
 			changes = append(changes, option.Label)
 		}
 	}
-	if t.Chosen == 1 {
+	if apply.Cursor == 1 {
 		changes = append(changes, "reload")
 	}
 	return strings.Join(changes, ", "), nil

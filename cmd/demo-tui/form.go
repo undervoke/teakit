@@ -70,9 +70,9 @@ func demoForm(ctx context.Context) (string, error) {
 			{Field: simulators, Shows: func() bool { return image.Pick == 2 }},
 			{Field: disk},
 			{Field: fallback},
+			{Field: &teakit.SubmitField{Label: "Submit"}},
 		},
-		Submit: "Submit",
-		Hint:   "↑/↓ move · enter next or submit · ←/→ field · esc back",
+		Hint: "↑/↓ move · enter next or submit · ←/→ field · esc back",
 	}
 	if err := (&teakit.ScreenStack{Screen: form(f), Home: hasHome}).Run(ctx); err != nil {
 		return "", err

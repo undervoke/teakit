@@ -1,7 +1,6 @@
 package teakit
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -29,13 +28,6 @@ type Tab struct {
 	Answered func()
 }
 
-// SubmitAction is a row of a submit tab. It submits, as Submit does, or with
-// Cancel leaves, as Cancel does.
-type SubmitAction struct {
-	Label  string
-	Cancel bool
-}
-
 // Section heads tabs in the column of LeftTabs.
 type Section struct {
 	Label string
@@ -46,18 +38,18 @@ type Section struct {
 // with what its pages count: the values changed, or the options checked and
 // in all. [ and ], or Home and End, switch to the tab before or after from
 // anywhere inside it, leaving the focus on the tabs, and on its tabs so do
-// left and right. A page that completes inside does nothing more. Submit
-// places the entry that submits the Form holding the tabs, which then checks
-// every page and gives the first refused the focus; a page's own Submit goes
-// to that entry. Prerequisites stay
-// within a page.
+// left and right. A page that completes inside does nothing more; what
+// submits the Form holding the tabs is a SubmitRow or SubmitField the tool
+// places in a page, such as one of a tab that shows Changes, and the Form's
+// checks give the first page refused the focus. Prerequisites stay within a
+// page.
 // With Filter, / on the tabs, or in a page with no search filter of its own,
 // calls the tabs' filter above them, which narrows the rows of the Rows and
 // MultiSelect pages below to those that hold every typed term in their label,
 // note, Keywords, or groups, or in the labels of the tabs and sections
 // between, and hides the tabs left with no rows. Rows it hides keep their
-// values and still count for prerequisites, key clashes, the confirmation,
-// and submission. Esc releases the innermost filter on around the focus
+// values and still count for prerequisites, key clashes, Changes, and
+// submission. Esc releases the innermost filter on around the focus
 // first. Use it as a ScreenStack's or a Form's Screen, or as the page of
 // another container's tab, where it shows as sub-tabs. Frames give way to rows of tabs on a
 // terminal too small for them.
@@ -66,26 +58,7 @@ type Tabs struct {
 	// Body is the explanation under the title; nil for none.
 	Body func(width int) string
 	Tabs []Tab
-	// Submit, when set, labels a last tab whose Submit submits the Form
-	// that holds the tabs, and whose Cancel leaves it.
-	Submit string
-	// Actions, when set, take the place of the submit tab's Submit and
-	// Cancel, in order. They are read at every draw, so a page's OnChange may
-	// change them.
-	Actions []SubmitAction
-	// Chosen is the position of the submit tab's row that ended the step,
-	// set in place, or -1 when a key did.
-	Chosen int
-	// Confirm, when set with Submit, gives the list that the submit tab
-	// shows in place, above Submit: the rows of every Rows page that
-	// change, under the labels of their tabs.
-	Confirm func() Confirmation
-	// Review, when set, takes Confirm's place on the submit tab: it runs in
-	// the background while the tab is shown, with a context that ends when
-	// the tab is left, and Submit waits for it. Its error refuses the values.
-	// Its result stays until a value changes.
-	Review func(ctx context.Context) (Confirmation, error)
-	// Active is the tab shown, set in place; len(Tabs) is the submit tab.
+	// Active is the tab shown, set in place.
 	Active int
 	// Hint is shown while the tabs have the focus, and in a page without one.
 	Hint string
@@ -97,8 +70,8 @@ type Tabs struct {
 
 // LeftTabs shows its tabs in a column of sections, and the active page in a
 // panel right of it, hidden at first. Left and right on the column go to the
-// first tab of the section before or after, the favorites and the Submit
-// item counting as sections, and enter goes into the page; left on a page's
+// first tab of the section before or after, the favorites counting as a
+// section, and enter goes into the page; left on a page's
 // top item comes back. { and }, or PgUp and PgDn, switch to the tab before
 // or after from anywhere inside it, leaving the focus on the column; [ and ]
 // switch the nearest Tabs around it, not its own tabs. Otherwise it is like Tabs, whose page it can be.
@@ -114,15 +87,8 @@ type LeftTabs struct {
 	// Favorites, when set, labels a subhead atop the column that holds the
 	// tabs with Favorite, in the column's order, each as "section - label".
 	Favorites string
-	// Submit, when set, labels a last item of the column that submits the
-	// Form that holds the tabs.
-	Submit string
-	// Confirm and Review are as in Tabs, with the submit item's panel in
-	// place of the submit tab.
-	Confirm func() Confirmation
-	Review  func(ctx context.Context) (Confirmation, error)
 	// Active is the tab shown, set in place, counted through the sections in
-	// order; the count of all tabs is the Submit item.
+	// order.
 	Active int
 	// Hint is shown while the column has the focus, and in a page without
 	// one.
@@ -138,12 +104,10 @@ type deck struct {
 	bar      bool // the tabs have the focus, not the page
 	expanded bool // a column shows the active page beside it
 	narrow   bool // a column gives way to a row of tabs, its page always below
-	pick     int  // the action at the cursor on the submit tab's page
 	width    int
 	message  message
 	hidden   []bool // the tabs that a filter hides
 	filter   tabsFilter
-	preview  *preview      // the confirmation of the submit entry
 	seen     map[Page]bool // the pages started, so that tabs added start too
 }
 
@@ -161,12 +125,7 @@ type shelf struct {
 	left    bool
 	frame   bool
 	filters bool // / calls its search filter
-	submit  string
-	confirm func() Confirmation
-	actions []SubmitAction
-	chosen  *int // nil for a container without actions of its own
 	active  *int
-	examine func(context.Context) (Confirmation, error)
 	again   func() shelf // builds the shelf anew, after the tool changed the tabs
 }
 
@@ -176,18 +135,13 @@ type container interface {
 }
 
 func (t *Tabs) shelf() shelf {
-	actions := t.Actions
-	if len(actions) == 0 {
-		actions = []SubmitAction{{Label: "Submit"}, {Label: "Cancel", Cancel: true}}
-	}
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: actionPages(t.Tabs),
-		filters: t.Filter, submit: t.Submit, confirm: t.Confirm, examine: t.Review, actions: actions, chosen: &t.Chosen,
-		active: &t.Active, again: t.shelf}
+		filters: t.Filter, active: &t.Active, again: t.shelf}
 }
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
-		filters: l.Filter, submit: l.Submit, confirm: l.Confirm, examine: l.Review, active: &l.Active,
+		filters: l.Filter, active: &l.Active,
 		starred: l.Favorites, again: l.shelf}
 	var at [][2]int
 	for k, section := range l.Sections {
@@ -277,6 +231,10 @@ func (t *Tabs) tally(widest bool) tally        { return t.shelf().tally(widest) 
 func (t *Tabs) narrow(qs []query) (int, bool)  { return t.shelf().narrowPages(qs) }
 func (t *Tabs) held() string                   { return t.shelf().held() }
 
+// Changes lists the rows of the Rows pages below that changed, for the tool
+// to show where it asks to submit them.
+func (t *Tabs) Changes() []Change { return changes(t.shelf().reviewPages(nil)) }
+
 func (l *LeftTabs) start()                           { l.shelf().start() }
 func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, true) }
 func (l *LeftTabs) chrome() chrome                   { return l.shelf().chrome() }
@@ -302,14 +260,16 @@ func (l *LeftTabs) tally(widest bool) tally        { return l.shelf().tally(wide
 func (l *LeftTabs) narrow(qs []query) (int, bool)  { return l.shelf().narrowPages(qs) }
 func (l *LeftTabs) held() string                   { return l.shelf().held() }
 
+// Changes is as in Tabs.
+func (l *LeftTabs) Changes() []Change { return changes(l.shelf().reviewPages(nil)) }
+
 // pressRoot and editRoot are press and edit for the outermost container,
-// which narrows the rows below after each key and edit, and keeps the
-// preview of the submit entry current. A container inside another is
+// which narrows the rows below after each key and edit. A container inside another is
 // reached through its shelf, never through these.
 func (s shelf) pressRoot(msg tea.KeyPressMsg, room func() int) (outcome, tea.Cmd) {
 	out, cmd := s.press(msg, room, true)
 	s.refilter(nil)
-	return out, tea.Batch(cmd, s.refresh())
+	return out, cmd
 }
 
 func (s shelf) editRoot(msg tea.Msg) tea.Cmd {
@@ -339,7 +299,7 @@ func (s shelf) opened() (Screen, func()) {
 		}
 		s = s.again()
 		s.adopt()
-		if *s.active >= s.entries() {
+		if *s.active >= len(s.tabs) {
 			*s.active = 0
 		}
 		s.resize(s.width, true)
@@ -356,18 +316,17 @@ func (s shelf) returned() tea.Cmd {
 		}
 	}
 	s.refilter(nil)
-	cmds := []tea.Cmd{s.refresh()}
+	var cmds []tea.Cmd
 	for _, p := range s.leaves() {
 		cmds = append(cmds, returnedTo(p))
 	}
 	return tea.Batch(cmds...)
 }
 
-// begin, stop, and deliver run, end, and settle what the containers below
-// run in the background, their reviews and what the other pages below run,
-// such as a Split's own containers.
+// begin, stop, and deliver run, end, and settle what the pages below run in
+// the background, such as a Split's own containers.
 func (s shelf) begin() tea.Cmd {
-	cmds := []tea.Cmd{s.refresh()}
+	var cmds []tea.Cmd
 	for _, p := range s.leaves() {
 		cmds = append(cmds, begin(p))
 	}
@@ -375,16 +334,12 @@ func (s shelf) begin() tea.Cmd {
 }
 
 func (s shelf) stop() {
-	s.stopPreview()
 	for _, p := range s.leaves() {
 		stopScreen(p)
 	}
 }
 
 func (s shelf) deliver(msg tea.Msg) (tea.Cmd, bool) {
-	if cmd, ok := s.settlePreview(msg); ok {
-		return cmd, true
-	}
 	return deliverTo(msg, s.leaves()...)
 }
 
@@ -415,19 +370,12 @@ func (s shelf) adopt() {
 	}
 }
 
-func (s shelf) entries() int {
-	if s.submit != "" {
-		return len(s.tabs) + 1
-	}
-	return len(s.tabs)
-}
-
-// order lists the entries as they show: the favorites, the other tabs, and
-// the submit entry, each in input order.
+// order lists the tabs as they show: the favorites, then the others, each
+// in input order.
 func (s shelf) order() []int {
 	var first, rest []int
-	for i := range s.entries() {
-		if i < len(s.tabs) && s.favorite(i) {
+	for i := range s.tabs {
+		if s.favorite(i) {
 			first = append(first, i)
 		} else {
 			rest = append(rest, i)
@@ -438,13 +386,10 @@ func (s shelf) order() []int {
 
 func (s shelf) favorite(i int) bool { return s.starred != "" && s.tabs[i].Favorite }
 
-// sectionOf returns the section entry i shows under in a column: -1 for the
-// favorites, and len(heads) for the submit entry.
+// sectionOf returns the section tab i shows under in a column: -1 for the
+// favorites.
 func (s shelf) sectionOf(i int) int {
-	switch {
-	case i >= len(s.tabs):
-		return len(s.heads)
-	case s.favorite(i):
+	if s.favorite(i) {
 		return -1
 	}
 	return s.section[i]
@@ -475,7 +420,7 @@ func (s shelf) jumpSection(dir int) {
 // before when none follows, or when a favorite is followed by none.
 func (s shelf) toggleFavorite() {
 	i := *s.active
-	if s.starred == "" || i >= len(s.tabs) {
+	if s.starred == "" {
 		return
 	}
 	shown := s.shownEntries()
@@ -483,7 +428,7 @@ func (s shelf) toggleFavorite() {
 	if at+1 < len(shown) {
 		next = shown[at+1]
 	}
-	if at > 0 && (next < 0 || s.favorite(i) && (next >= len(s.tabs) || !s.favorite(next))) {
+	if at > 0 && (next < 0 || s.favorite(i) && !s.favorite(next)) {
 		next = shown[at-1]
 	}
 	s.star(i)
@@ -492,7 +437,7 @@ func (s shelf) toggleFavorite() {
 	}
 }
 
-// entry returns the page of entry i: nil for the submit entry.
+// entry returns the page of tab i: nil for none.
 func (s shelf) entry(i int) Page {
 	if i >= 0 && i < len(s.tabs) {
 		return s.tabs[i].Page
@@ -523,9 +468,8 @@ func (s shelf) path() []shelf {
 }
 
 func (s shelf) start() {
-	s.bar, s.pick, s.message = false, 0, message{}
-	s.choose(-1)
-	if *s.active < 0 || *s.active >= s.entries() {
+	s.bar, s.message = false, message{}
+	if *s.active < 0 || *s.active >= len(s.tabs) {
 		*s.active = 0
 	}
 	s.seen = map[Page]bool{}
@@ -535,7 +479,6 @@ func (s shelf) start() {
 	}
 	// A column starts with the focus on it, its pages hidden.
 	s.bar, s.expanded = s.left, false
-	s.preview = nil
 	s.filter.start()
 	s.refilter(nil)
 	s.shareKeys()
@@ -699,18 +642,13 @@ func (s shelf) land(last bool) {
 		s.bar = true
 	case p != nil:
 		p.land(last)
-	case s.left:
-		s.bar = true
-	case last:
-		s.pick = len(s.actions) - 1
 	default:
-		s.pick = 0
+		s.bar = true
 	}
 }
 
 func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, tea.Cmd) {
 	key := msg.String()
-	s.choose(-1)
 	if root {
 		for _, level := range s.path() {
 			level.message = message{}
@@ -745,7 +683,7 @@ func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, 
 	}
 	p := s.page()
 	if p == nil {
-		return s.pressSubmit(key, root, room)
+		return kept, nil
 	}
 	in := edges{level: true, up: !s.left, down: !s.left, left: s.left}
 	var out outcome
@@ -768,16 +706,6 @@ func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, 
 	case completed:
 		// What completes in a page goes no further than the container.
 		return kept, cmd
-	case submitted:
-		// A submission from inside goes through the container's own submit
-		// entry, which reviews and confirms what it covers.
-		if s.submit != "" {
-			if in, ok := s.inner(); ok {
-				in.bar = false
-			}
-			*s.active, s.bar = len(s.tabs), true
-			return kept, tea.Batch(cmd, s.refresh())
-		}
 	case outLink:
 		if root {
 			s.follow()
@@ -805,19 +733,9 @@ func (s shelf) toTop(root bool) outcome {
 	return outDown
 }
 
-// finish asks the Form that holds the container to submit, from the submit
-// entry, once the confirmation shown in place is ready; the Form checks
-// every page.
-func (s shelf) finish() outcome {
-	if s.preview != nil && !s.submitted() {
-		return kept
-	}
-	return submitted
-}
-
 // folded reports whether a column hides its active page, and panel whether
-// it shows the page beside it. The submit item and an action tab have no page
-// to show, so neither holds.
+// it shows the page beside it. An action tab has no page to show, so neither
+// holds.
 func (s shelf) folded() bool { return s.foldable() && !s.expanded }
 func (s shelf) panel() bool  { return s.foldable() && s.expanded }
 
@@ -827,7 +745,7 @@ func (s shelf) foldable() bool {
 }
 
 func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
-	n := s.entries()
+	n := len(s.tabs)
 	_, acts := s.page().(action)
 	switch {
 	case key == "esc", key == "backspace" && !root:
@@ -853,8 +771,8 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 			*s.active = s.shift(1)
 		case "space":
 			// Space shows or hides a page beside the column. A row of tabs
-			// always shows it, so there space goes into it, and on the
-			// submit item or an action tab it does what enter does.
+			// always shows it, so there space goes into it, and on an action
+			// tab it does what enter does.
 			if !s.narrow && s.foldable() {
 				s.expanded = !s.expanded
 				break
@@ -862,8 +780,6 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 			fallthrough
 		case "enter":
 			switch {
-			case s.page() == nil:
-				return s.finish(), nil
 			case acts:
 				return outOpen, nil
 			default:
@@ -909,8 +825,7 @@ func containerKey(msg tea.KeyPressMsg) string {
 // reports whether key is one: [ and ], or Home and End, on the nearest Tabs;
 // { and }, or PgUp and PgDn, on the nearest LeftTabs. The focus is left on
 // the tabs switched, from inside its pages too. A page that scrolls long
-// content keeps Home, End, PgUp, and PgDn while it has the focus, and the
-// actions of a submit tab keep PgUp and PgDn to scroll its changes.
+// content keeps Home, End, PgUp, and PgDn while it has the focus.
 func (s shelf) switchContainer(key string) bool {
 	switch key {
 	case "home", "end":
@@ -921,7 +836,7 @@ func (s shelf) switchContainer(key string) bool {
 	case "[", "]":
 		s.switchNearest(false, key == "[" || key == "home")
 	case "pgup", "pgdown":
-		if s.pageScrolls() || s.atActions() {
+		if s.pageScrolls() {
 			return false
 		}
 		fallthrough
@@ -934,7 +849,7 @@ func (s shelf) switchContainer(key string) bool {
 }
 
 // focusedPage returns the page that has the focus, or nil when the focus
-// is on tabs or on a submit entry.
+// is on tabs.
 func (s shelf) focusedPage() Page {
 	path := s.path()
 	for _, level := range path {
@@ -950,18 +865,6 @@ func (s shelf) focusedPage() Page {
 func (s shelf) pageScrolls() bool {
 	p, ok := s.focusedPage().(interface{ scrolls() bool })
 	return ok && p.scrolls()
-}
-
-// atActions reports whether the focus is on the actions of a submit tab.
-func (s shelf) atActions() bool {
-	path := s.path()
-	for _, level := range path {
-		if level.holds() {
-			return false
-		}
-	}
-	last := path[len(path)-1]
-	return !last.left && last.page() == nil
 }
 
 // switchNearest switches the nearest container of a kind, a LeftTabs when
@@ -992,7 +895,7 @@ func (s shelf) switchNearest(left, back bool) {
 }
 
 func (s shelf) goIn() {
-	s.bar, s.pick, s.expanded = false, 0, true
+	s.bar, s.expanded = false, true
 	if in, ok := s.inner(); ok {
 		in.bar = true
 	}
@@ -1024,42 +927,6 @@ func (s shelf) wrapUp() {
 		return
 	}
 	last.land(true)
-}
-
-func (s shelf) pressSubmit(key string, root bool, room func() int) (outcome, tea.Cmd) {
-	switch key {
-	case "pgup", "pgdown":
-		if p := s.preview; p != nil {
-			p.top = max(p.top+pageDirection(key)*pageSize(room()), 0)
-		}
-	case "esc", "backspace":
-		s.bar = true
-	case "up", "k":
-		if s.pick == 0 {
-			s.bar = true
-		}
-		s.pick = max(s.pick-1, 0)
-	case "down", "j":
-		if s.pick == len(s.actions)-1 {
-			s.pick = 0
-			return s.toTop(root), nil
-		}
-		s.pick++
-	case "space", "enter":
-		s.choose(s.pick)
-		if s.actions[s.pick].Cancel {
-			return outCancel, nil
-		}
-		return s.finish(), nil
-	}
-	return kept, nil
-}
-
-// choose reports action k, or -1 for none, as the one that ended the step.
-func (s shelf) choose(k int) {
-	if s.chosen != nil {
-		*s.chosen = k
-	}
 }
 
 // focused returns the chrome of what has the focus, with the hint of the
@@ -1145,17 +1012,7 @@ func (s shelf) tally(widest bool) tally {
 	return t
 }
 
-// label returns entry i's label with its tally. The submit entry counts
-// every page.
+// label returns tab i's label with its tally.
 func (s shelf) label(i int, widest bool) string {
-	var t tally
-	if p := s.entry(i); p != nil {
-		t = p.tally(widest)
-	} else {
-		t = s.tally(widest)
-	}
-	if i < len(s.tabs) {
-		return s.tabs[i].Label + t.String()
-	}
-	return s.submit + t.String()
+	return s.tabs[i].Label + s.tabs[i].Page.tally(widest).String()
 }

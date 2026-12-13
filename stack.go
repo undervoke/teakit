@@ -191,7 +191,7 @@ func (m *ScreenStackModel) Update(msg tea.Msg) tea.Cmd {
 		return m.press(msg)
 	}
 	// What a screen runs in the background reaches it even while another
-	// covers it, such as the review of a submit entry.
+	// covers it.
 	screens := make([]Screen, len(m.entries))
 	for i, e := range m.entries {
 		screens[i] = e.screen

@@ -16,9 +16,9 @@ import (
 // through every field as through one list, and left and right go to the
 // first item of the group or the field before or after, stopping at the
 // ends. Enter does what the field does with it, and a field that takes the
-// answer, by enter or a number, goes on to the first item of the next field;
-// the last completes the fieldset, or goes on to the Submit row where Submit
-// places one. Esc goes back to the field before, on the item its cursor was
+// answer, by enter or a number, goes on to the first item of the next field,
+// such as a SubmitField the tool places there, and the last completes the
+// fieldset. Esc goes back to the field before, on the item its cursor was
 // on, and from the first field out of the fieldset. / calls the search
 // filter of a field that has one, which narrows its options or rows; the
 // enter that takes the answer releases it, whether the field takes the
@@ -30,22 +30,19 @@ type Fieldset struct {
 	// Body is the explanation under the title; nil for none.
 	Body   func(width int) string
 	Fields []FieldsetField
-	// After draws separators at the end, after the Submit row if present.
+	// After draws separators at the end.
 	After []string
 	Hint  string
-	// Submit, when set, labels a row after the fields whose enter or space
-	// submits the Form that holds the fieldset.
-	Submit string
-	// Across lays the fields side by side above the Submit row, each in a
-	// column that scrolls on its own below its first row, where every column
-	// is at least 20 cells wide inside its Border; elsewhere the fields
-	// stack. Groups, Before, and After show only while the fields stack.
+	// Across lays the fields side by side, each in a column that scrolls on
+	// its own below its first row, with the SubmitFields below them, where
+	// every column is at least 20 cells wide inside its Border; elsewhere the
+	// fields stack. Groups, Before, and After show only while the fields stack.
 	Across bool
 	// Border frames the columns laid across; the zero value draws a line
 	// between them.
 	Border Border
 
-	at      int         // the field at the cursor, or len(Fields) for the Submit row
+	at      int         // the field at the cursor
 	shown   bool        // the fieldset was shown before
 	answers []string    // each field's answer when the fieldset was shown
 	tops    map[int]int // the first row each column shows below its first, across
@@ -142,8 +139,8 @@ func (f *Fieldset) loses() bool {
 // start readies the fieldset for a showing: shown again, the cursor starts on
 // the place it was on where that still shows, and otherwise at the top.
 func (f *Fieldset) start() {
-	last, again := place{field: f.at}, f.shown && f.at <= len(f.Fields)
-	if again && f.at < len(f.Fields) {
+	last, again := place{field: f.at}, f.shown && f.at < len(f.Fields)
+	if again {
 		last.item, _ = f.Fields[f.at].Field.stops()
 	}
 	f.answers, f.shown, f.tops, f.needs = nil, true, nil, nil
@@ -176,7 +173,7 @@ func (f *Fieldset) linked() Page {
 // opened returns the screen the field at the cursor asks to show; once it
 // answers, the fields settle, as after a key.
 func (f *Fieldset) opened() (Screen, func()) {
-	if f.at == len(f.Fields) {
+	if f.at >= len(f.Fields) {
 		return nil, nil
 	}
 	screen, answered := f.Fields[f.at].Field.opened()
@@ -192,8 +189,7 @@ func (f *Fieldset) opened() (Screen, func()) {
 }
 func (f *Fieldset) narrow([]query) (int, bool) { return 0, true }
 
-// filterAt returns the filter of the field at the cursor; nil on the Submit
-// row.
+// filterAt returns the filter of the field at the cursor.
 func (f *Fieldset) filterAt() *searchFilter {
 	if f.at < len(f.Fields) {
 		return f.Fields[f.at].Field.filterAt()
@@ -242,25 +238,18 @@ func (f *Fieldset) shows(i int) bool {
 }
 
 func (f *Fieldset) tree() groupTree {
-	t := buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, f.shows)
-	if f.Submit != "" {
-		t.addLast()
-	}
-	return t
+	return buildTree(len(f.Fields), func(i int) *Group { return f.Fields[i].Group }, f.shows)
 }
 
-// place is an item of a field, or the Submit row at field len(Fields).
+// place is an item of a field.
 type place struct{ field, item int }
 
-// places lists the items of the fields shown in display order, then the
-// Submit row. A field without items has none.
+// places lists the items of the fields shown in display order. A field
+// without items has none.
 func (f *Fieldset) places() []place {
 	var all []place
 	for _, i := range f.tree().order {
-		n := 1
-		if i < len(f.Fields) {
-			_, n = f.Fields[i].Field.stops()
-		}
+		_, n := f.Fields[i].Field.stops()
 		for k := range n {
 			all = append(all, place{i, k})
 		}
@@ -329,8 +318,7 @@ func (f *Fieldset) unit(key string, e edges) outcome {
 	return kept
 }
 
-// fields lists the fields that have items, and the Submit row, in display
-// order.
+// fields lists the fields that have items, in display order.
 func (f *Fieldset) fields() []int {
 	var units []int
 	for _, s := range f.places() {
@@ -398,10 +386,7 @@ func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 			return f.unit(key, e), nil
 		}
 	}
-	if f.at == len(f.Fields) {
-		if key == "enter" || key == "space" {
-			return submitted, nil
-		}
+	if f.at >= len(f.Fields) {
 		return kept, nil
 	}
 	return f.update(msg)
@@ -439,7 +424,7 @@ func letterKey(msg tea.KeyPressMsg) tea.KeyPressMsg {
 }
 
 func (f *Fieldset) edit(msg tea.Msg) tea.Cmd {
-	if f.at == len(f.Fields) {
+	if f.at >= len(f.Fields) {
 		return nil
 	}
 	_, cmd := f.update(msg)
@@ -452,7 +437,7 @@ func (f *Fieldset) edit(msg tea.Msg) tea.Cmd {
 func (f *Fieldset) update(msg tea.Msg) (outcome, tea.Cmd) {
 	out, cmd := f.Fields[f.at].Field.update(msg)
 	switch out {
-	case outOpen, outLink:
+	case outOpen, outLink, submitted:
 		return out, cmd
 	case completed:
 		units := f.fields()
@@ -468,7 +453,7 @@ func (f *Fieldset) update(msg tea.Msg) (outcome, tea.Cmd) {
 // another field holds, and moves to the first rejected one as displayed.
 func (f *Fieldset) accepted() bool {
 	for _, i := range f.tree().order {
-		if i < len(f.Fields) && !f.Fields[i].Field.accepted() {
+		if !f.Fields[i].Field.accepted() {
 			f.goTo(place{i, 0})
 			return false
 		}
@@ -493,20 +478,9 @@ func (f *Fieldset) items(width int, focus bool) paneRows {
 	}
 	v := listView{
 		groupTree: f.tree(), cursor: f.at, after: f.After, gaps: true,
-		before: func(i int) []string {
-			if i < len(f.Fields) {
-				return f.Fields[i].Before
-			}
-			return nil
-		},
+		before: func(i int) []string { return f.Fields[i].Before },
 	}
 	r := v.rows(width, func(i, _, width int) ([]string, int) {
-		if i == len(f.Fields) {
-			if f.at == i && focus {
-				return []string{Focus.Render("❯ " + f.Submit)}, 0
-			}
-			return []string{"  " + f.Submit}, 0
-		}
 		return f.Fields[i].Field.draw(width, i == f.at && focus)
 	})
 	return paneRows{r.items, r.window}
@@ -545,6 +519,45 @@ func drawUnder(role Role, text string, width int) []string {
 		return nil
 	}
 	return strings.Split(role.Render(indented(strings.Repeat(" ", answerIndent), text, width)), "\n")
+}
+
+// SubmitField is a Fieldset's field the tool places where it submits the
+// Form that holds the fieldset: its enter and space submit from the last
+// step, and from an earlier one go on to the next once that step passes its
+// checks. Outside a Form it does nothing.
+type SubmitField struct {
+	Label string
+}
+
+func (s *SubmitField) start()                       {}
+func (s *SubmitField) types() bool                  { return false }
+func (s *SubmitField) stops() (at, n int)           { return 0, 1 }
+func (s *SubmitField) point(int)                    {}
+func (s *SubmitField) blur()                        {}
+func (s *SubmitField) group(int) bool               { return false }
+func (s *SubmitField) resize(int)                   {}
+func (s *SubmitField) editing() bool                { return false }
+func (s *SubmitField) filterAt() *searchFilter      { return nil }
+func (s *SubmitField) accepted() bool               { return true }
+func (s *SubmitField) held() string                 { return "" }
+func (s *SubmitField) settle() bool                 { return false }
+func (s *SubmitField) reviewed(*Group) []reviewPage { return nil }
+func (s *SubmitField) tally(bool) tally             { return tally{} }
+func (s *SubmitField) opened() (Screen, func())     { return nil, nil }
+func (s *SubmitField) linked() Page                 { return nil }
+
+func (s *SubmitField) update(msg tea.Msg) (outcome, tea.Cmd) {
+	if k, ok := msg.(tea.KeyPressMsg); ok && (k.String() == "enter" || k.String() == "space") {
+		return submitted, nil
+	}
+	return kept, nil
+}
+
+func (s *SubmitField) draw(_ int, here bool) ([]string, int) {
+	if here {
+		return []string{Focus.Render("❯ " + s.Label)}, 0
+	}
+	return []string{"  " + s.Label}, 0
 }
 
 // InputField is a Fieldset's field for typing text.

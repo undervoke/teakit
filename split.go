@@ -1,7 +1,6 @@
 package teakit
 
 import (
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,9 +9,9 @@ import (
 // Split shows two pages side by side within a Border, each with its own
 // title, body, and keys, the focus in one of them at a time. Tab and
 // Shift+Tab move the focus to the other page outside text. A page that
-// completes inside does nothing more. Submit places the row that submits the
-// Form holding the split, once both pages pass their checks; the first
-// refused gets the focus. What one page does to the other is the tool's,
+// completes inside does nothing more; what submits the Form holding the
+// split is a SubmitRow or SubmitField the tool places in a page, and the
+// Form's checks give the first page refused the focus. What one page does to the other is the tool's,
 // through OnChange. Where a page would be narrower than 20 cells, only the
 // page with the focus shows. Use it as a ScreenStack's or a Form's Screen,
 // or as the page of a container's tab.
@@ -22,43 +21,24 @@ type Split struct {
 	Body        func(width int) string
 	Left, Right Page
 	Border      Border
-	// Submit, when set, labels a row below the pages whose enter or space
-	// submits the Form that holds the split; down on a page's last item goes
-	// to it, and up or esc there goes back.
-	Submit string
 	// OnChange runs after a key or an edit changes what a page holds, with
 	// 0 for Left and 1 for Right. It may change what the other page holds.
 	OnChange func(page int)
-	// Hint is shown on the Submit row, and in a page without one.
+	// Hint is shown in a page without one.
 	Hint string
 
-	at     int // the page with the focus, or 2 for the Submit row
-	from   int // the page the Submit row was reached from
+	at     int // the page with the focus
 	width  int
 	widths []int // the width of each page side by side; nil for one at a time
 }
 
 func (s *Split) pages() [2]Page { return [2]Page{s.Left, s.Right} }
 
-// shown returns the page shown where they show one at a time: the one with
-// the focus, or from the Submit row the one it was reached from.
-func (s *Split) shown() int {
-	if s.at == 2 {
-		return s.from
-	}
-	return s.at
-}
-
-// focused returns the page with the focus; nil on the Submit row.
-func (s *Split) focused() Page {
-	if s.at < 2 {
-		return s.pages()[s.at]
-	}
-	return nil
-}
+// focused returns the page with the focus.
+func (s *Split) focused() Page { return s.pages()[s.at] }
 
 func (s *Split) start() {
-	s.at, s.from = 0, 0
+	s.at = 0
 	for _, p := range s.pages() {
 		p.start()
 	}
@@ -106,10 +86,7 @@ func (s *Split) land(last bool) {
 	s.pages()[s.at].land(last)
 }
 
-func (s *Split) entering() bool {
-	p := s.focused()
-	return p != nil && p.entering()
-}
+func (s *Split) entering() bool { return s.focused().entering() }
 
 func (s *Split) loses() bool {
 	return s.Left.loses() || s.Right.loses()
@@ -171,64 +148,22 @@ func (s *Split) accepted() bool {
 func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	key := msg.String()
 	if (key == "tab" || key == "shift+tab") && !s.entering() {
-		s.cross()
+		s.at = 1 - s.at
 		return kept, nil
 	}
-	if s.at == 2 {
-		return s.pressSubmit(key, e), nil
-	}
 	before := s.held()
-	out, cmd := s.pages()[s.at].press(msg, s.edges(e), room)
+	e.left = e.left && s.at == 0
+	out, cmd := s.focused().press(msg, e, room)
 	s.changed(before)
-	switch out {
-	case outDown:
-		if s.Submit != "" {
-			s.from, s.at = s.at, 2
-			return kept, cmd
-		}
-	case completed:
+	if out == completed {
 		// What completes in a page goes no further than the split.
 		return kept, cmd
 	}
 	return out, cmd
 }
 
-// cross moves the focus to the other page, from the Submit row to the page
-// it was reached from.
-func (s *Split) cross() {
-	switch s.at {
-	case 2:
-		s.at = s.from
-	default:
-		s.at = 1 - s.at
-	}
-}
-
-// edges are the ways out of the page with the focus: those of the split,
-// left only from the left page, and down to the Submit row.
-func (s *Split) edges(e edges) edges {
-	e.left = e.left && s.at == 0
-	e.down = e.down || s.Submit != ""
-	return e
-}
-
-func (s *Split) pressSubmit(key string, e edges) outcome {
-	switch key {
-	case "enter", "space":
-		return submitted
-	case "up", "k", "esc", "backspace":
-		s.at = s.from
-	default:
-		return paneEdge(key, e)
-	}
-	return kept
-}
-
 func (s *Split) edit(msg tea.Msg) tea.Cmd {
 	p := s.focused()
-	if p == nil {
-		return nil
-	}
 	before := s.held()
 	cmd := p.edit(msg)
 	s.changed(before)
@@ -250,12 +185,10 @@ func (s *Split) changed(before string) {
 
 func (s *Split) chrome() chrome {
 	c := chrome{title: s.Title, body: s.Body, hint: s.Hint, keepEmpty: true}
-	if p := s.focused(); p != nil {
-		pc := p.chrome()
-		c.field, c.message, c.note = pc.field, pc.message, pc.note
-		if pc.hint != "" {
-			c.hint = pc.hint
-		}
+	pc := s.focused().chrome()
+	c.field, c.message, c.note = pc.field, pc.message, pc.note
+	if pc.hint != "" {
+		c.hint = pc.hint
 	}
 	return c
 }
@@ -264,11 +197,8 @@ func (s *Split) items(width int, focus bool) paneRows {
 	if width != s.width {
 		s.resize(width)
 	}
-	foot := s.foot(focus)
 	if s.widths == nil {
-		p := s.pages()[s.shown()]
-		lay := func(room int) []string { return pageLines(p, width, room, focus && s.at < 2) }
-		return s.below(lay, foot)
+		return laid(func(room int) []string { return pageLines(s.focused(), width, room, focus) })
 	}
 	lay := func(room int) []string {
 		inner := room
@@ -289,37 +219,18 @@ func (s *Split) items(width int, focus bool) paneRows {
 			}
 		}
 		focused := -1
-		if focus && s.at < 2 {
+		if focus {
 			focused = s.at
 		}
 		return s.Border.join(cols, s.widths, focused)
 	}
-	return s.below(lay, foot)
+	return laid(lay)
 }
 
-// below puts foot below what lay draws in room rows, or in as many as it
-// takes for -1.
-func (s *Split) below(lay func(room int) []string, foot []string) paneRows {
-	return paneRows{
-		all: slices.Concat(lay(-1), foot),
-		window: func(room int) []string {
-			if room <= len(foot) {
-				return foot[len(foot)-room:]
-			}
-			return slices.Concat(lay(room-len(foot)), foot)
-		},
-	}
-}
-
-// foot returns the Submit row after a blank row, or nothing without one.
-func (s *Split) foot(focus bool) []string {
-	switch {
-	case s.Submit == "":
-		return nil
-	case focus && s.at == 2:
-		return []string{"", Focus.Render("❯ " + s.Submit)}
-	}
-	return []string{"", "  " + s.Submit}
+// laid returns what lay draws in room rows, or in as many as it takes for
+// -1.
+func laid(lay func(room int) []string) paneRows {
+	return paneRows{all: lay(-1), window: lay}
 }
 
 // pageLines draws page p with its title and body in width, fit in room rows,

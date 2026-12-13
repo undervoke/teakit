@@ -6,12 +6,13 @@ import tea "charm.land/bubbletea/v2"
 // steps, and leaving it. It draws nothing of its own: each step shows as it
 // would alone, one at a time. A step that completes, as a Select picked or
 // a Fieldset whose last field takes its answer, goes on to the next once it
-// passes its checks, and the last submits; a Submit item that a step draws,
-// such as a container's, submits from anywhere. Submission checks every
-// step, those not shown yet too, then Accept; the first refused shows, with
-// the focus on what it refused. Esc at the
-// outer edge of a step goes back to the step before, which keeps what it
-// holds; at the first step, or on a step's Cancel, it leaves the form.
+// passes its checks, and the last submits. A SubmitRow or SubmitField that
+// the tool places in a step does the same from anywhere in the step: the
+// step's own checks, then the next step, and from the last the submission.
+// Submission checks every step, those not shown yet too, then Accept; the
+// first refused shows, with the focus on what it refused. Esc at the outer
+// edge of a step goes back to the step before, which keeps what it holds;
+// at the first step, or on a LeaveRow, it leaves the form.
 // Ctrl+C leaves it from any step, and from a screen a step opened. Leaving
 // while a step holds unsubmitted changes, or with Unsaved set, asks first
 // through Leave. A step may open a Form of its own, as an OpenRow's screen:
@@ -134,7 +135,7 @@ func (f *Form) press(msg tea.KeyPressMsg, _ edges, room func() int) (outcome, te
 	f.message = message{}
 	out, cmd := f.step().press(msg, edges{}, room)
 	switch out {
-	case completed:
+	case completed, submitted:
 		// The last step's checks run with the submission's.
 		if f.at+1 == len(f.Steps) {
 			out, shown := f.submit()
@@ -144,9 +145,6 @@ func (f *Form) press(msg tea.KeyPressMsg, _ edges, room func() int) (outcome, te
 			return kept, cmd
 		}
 		return kept, tea.Batch(cmd, f.show(f.at+1))
-	case submitted:
-		out, shown := f.submit()
-		return out, tea.Batch(cmd, shown)
 	case outEsc:
 		if f.at > 0 {
 			return kept, tea.Batch(cmd, f.show(f.at-1))

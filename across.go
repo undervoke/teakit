@@ -103,7 +103,7 @@ type fieldColumn struct{ field, width int }
 func (f *Fieldset) columns(width int) []fieldColumn {
 	var fields []int
 	for _, i := range f.tree().order {
-		if i < len(f.Fields) {
+		if _, below := f.Fields[i].Field.(*SubmitField); !below {
 			fields = append(fields, i)
 		}
 	}
@@ -167,7 +167,7 @@ func shareWidths(need []int, avail int) []int {
 	return widths
 }
 
-// across lays the columns side by side above the Submit row.
+// across lays the columns side by side above the SubmitFields.
 func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 	type drawn struct {
 		rows   []string
@@ -222,16 +222,20 @@ func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 	}
 }
 
-// foot returns the Submit row below the columns, after a blank row, or
-// nothing where the fieldset has none.
+// foot returns the SubmitFields shown below the columns, after a blank row,
+// or nothing where the fieldset has none.
 func (f *Fieldset) foot(focus bool) []string {
-	if !slices.Contains(f.tree().order, len(f.Fields)) {
+	var foot []string
+	for _, i := range f.tree().order {
+		if s, ok := f.Fields[i].Field.(*SubmitField); ok {
+			rows, _ := s.draw(0, focus && f.at == i)
+			foot = append(foot, rows...)
+		}
+	}
+	if len(foot) == 0 {
 		return nil
 	}
-	if focus && f.at == len(f.Fields) {
-		return []string{"", Focus.Render("❯ " + f.Submit)}
-	}
-	return []string{"", "  " + f.Submit}
+	return append([]string{""}, foot...)
 }
 
 // window returns height rows of a field's column: its first row, then the

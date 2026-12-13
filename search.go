@@ -186,7 +186,7 @@ func (f *searchFilter) narrow(options []Option) []Option {
 }
 
 // shows reports whether an entry is left to put the focus on.
-func (s shelf) shows() bool { return s.submit != "" || slices.Contains(s.hidden, false) }
+func (s shelf) shows() bool { return slices.Contains(s.hidden, false) }
 
 // focusLevel returns the position on the active path of the container whose
 // tabs or filter hold the focus, or of the innermost one, whose page does.
@@ -246,7 +246,7 @@ func (s shelf) typeFilter(msg tea.KeyPressMsg) (outcome, tea.Cmd) {
 	case filterBack:
 		level := s
 		for _, at := range s.filter.from {
-			if at.active >= level.entries() {
+			if at.active >= len(level.tabs) {
 				break
 			}
 			*level.active, level.bar = at.active, at.bar

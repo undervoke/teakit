@@ -21,7 +21,6 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 		Filter:    true,
 		Title:     "Profiles",
 		Favorites: "Favorites",
-		Submit:    "Save",
 		Hint:      "↑/↓ tab · space show/hide · enter in · f favorite · / filter · esc back",
 		Sections: []teakit.Section{
 			{Label: "Desktop tools", Tabs: []teakit.Tab{
@@ -30,11 +29,10 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 			}},
 			{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync, Favorite: true, Description: "when settings sync between machines"}}},
 		},
-		// Confirm lists the rows that change beside the Save item.
-		Confirm: func() teakit.Confirmation {
-			return teakit.Confirmation{Title: "Save profiles?"}
-		},
 	}
+	// A section of its own holds the tab that lists what changed above Save.
+	profiles.Sections = append(profiles.Sections, teakit.Section{Tabs: []teakit.Tab{{Label: "Save",
+		Page: review("Save profiles?", profiles.Changes, &teakit.SubmitRow{Option: teakit.Option{Label: "Save"}})}}})
 	// The last tab of Services opens a search for a service and, once one is
 	// picked, adds its tab above itself, where the cursor then is.
 	service := &teakit.SelectField{Title: "Service", Typed: "add as typed",
