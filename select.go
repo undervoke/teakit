@@ -12,9 +12,8 @@ import (
 // Select is a question with numbered options, one per line, that takes one of
 // them. With Filter, / calls a search filter above the options, which
 // narrows them to those that hold every typed term in their label, note,
-// Keywords, or groups; esc releases it. Use it as a ScreenStack's or a
-// Form's Screen; Cursor is the index in Options, even when groups change
-// their display order.
+// Keywords, or groups; esc releases it. Cursor is the index in Options,
+// even when groups change their display order.
 type Select struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -37,7 +36,8 @@ type Select struct {
 	Filter bool
 
 	listState
-	from string // the input's text at the start of the showing
+	hidden []bool // the options a container's filter hides; nil for none
+	from   string // the input's text at the start of the showing
 }
 
 // Move returns the index delta steps from cursor among n options, wrapping
@@ -48,7 +48,7 @@ func Move(cursor, delta, n int) int {
 
 func (s *Select) list() list {
 	return list{listState: &s.listState, options: s.Options, after: s.After, cursor: &s.Cursor,
-		depth: s.JumpDepth, input: s.Input, one: true, filters: s.Filter}
+		depth: s.JumpDepth, input: s.Input, one: true, hidden: s.hidden, filters: s.Filter}
 }
 
 func (s *Select) start() {
@@ -73,6 +73,19 @@ func (s *Select) loses() bool    { return s.typed() != s.from }
 func (s *Select) entering() bool { return s.list().entering() }
 
 func (s *Select) edit(msg tea.Msg) tea.Cmd { return s.list().edit(msg) }
+
+func (s *Select) land(last bool)               { s.list().land(last) }
+func (s *Select) filterAt() *searchFilter      { return s.list().filterAt() }
+func (s *Select) reviewed(*Group) []reviewPage { return nil }
+func (s *Select) linked() Page                 { return nil }
+func (s *Select) opened() (Screen, func())     { return nil, nil }
+func (s *Select) tally(bool) tally             { return tally{} }
+func (s *Select) held() string                 { return s.typed() }
+
+func (s *Select) narrow(qs []query) (int, bool) {
+	s.hidden = hide(s.Options, qs)
+	return reach(s.Options, qs)
+}
 
 // press completes with the option at the cursor on enter or a complete
 // number, or with the input's text, which its holder then checks. Either

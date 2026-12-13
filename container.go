@@ -38,14 +38,12 @@ type Section struct {
 // with what its pages count: the values changed, or the options checked and
 // in all. [ and ], or Home and End, switch to the tab before or after from
 // anywhere inside it, leaving the focus on the tabs, and on its tabs so do
-// left and right. A page that completes inside does nothing more; what
-// submits the Form holding the tabs is a SubmitRow or SubmitField the tool
-// places in a page, such as one of a tab that shows Changes, and the Form's
-// checks give the first page refused the focus. Prerequisites stay within a
-// page.
+// left and right. A page that completes inside does nothing more; a
+// declaration in Option.Form goes to the Form holding the tabs. The Form's
+// checks give the first page refused the focus. Prerequisites stay within a page.
 // With Filter, / on the tabs, or in a page with no search filter of its own,
-// calls the tabs' filter above them, which narrows the rows of the Rows and
-// MultiSelect pages below to those that hold every typed term in their label,
+// calls the tabs' filter above them, which narrows the rows and options of
+// the pages below to those that hold every typed term in their label,
 // note, Keywords, or groups, or in the labels of the tabs and sections
 // between, and hides the tabs left with no rows. Rows it hides keep their
 // values and still count for prerequisites, key clashes, Changes, and
@@ -216,7 +214,7 @@ func (t *Tabs) loses() bool                      { return t.shelf().loses() }
 func (t *Tabs) land(last bool)                   { t.shelf().land(last) }
 func (t *Tabs) filterAt() *searchFilter          { return nil }
 func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return t.shelf().pressRoot(msg, room)
+	return t.shelf().pressRoot(msg, e, room)
 }
 func (t *Tabs) begin() tea.Cmd                      { return t.shelf().begin() }
 func (t *Tabs) stop()                               { t.shelf().stop() }
@@ -245,7 +243,7 @@ func (l *LeftTabs) loses() bool                      { return l.shelf().loses() 
 func (l *LeftTabs) land(last bool)                   { l.shelf().land(last) }
 func (l *LeftTabs) filterAt() *searchFilter          { return nil }
 func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return l.shelf().pressRoot(msg, room)
+	return l.shelf().pressRoot(msg, e, room)
 }
 func (l *LeftTabs) begin() tea.Cmd                      { return l.shelf().begin() }
 func (l *LeftTabs) stop()                               { l.shelf().stop() }
@@ -266,8 +264,8 @@ func (l *LeftTabs) Changes() []Change { return changes(l.shelf().reviewPages(nil
 // pressRoot and editRoot are press and edit for the outermost container,
 // which narrows the rows below after each key and edit. A container inside another is
 // reached through its shelf, never through these.
-func (s shelf) pressRoot(msg tea.KeyPressMsg, room func() int) (outcome, tea.Cmd) {
-	out, cmd := s.press(msg, room, true)
+func (s shelf) pressRoot(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+	out, cmd := s.press(msg, e.form, room, true)
 	s.refilter(nil)
 	return out, cmd
 }
@@ -647,7 +645,7 @@ func (s shelf) land(last bool) {
 	}
 }
 
-func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, tea.Cmd) {
+func (s shelf) press(msg tea.KeyPressMsg, form bool, room func() int, root bool) (outcome, tea.Cmd) {
 	key := msg.String()
 	if root {
 		for _, level := range s.path() {
@@ -685,11 +683,11 @@ func (s shelf) press(msg tea.KeyPressMsg, room func() int, root bool) (outcome, 
 	if p == nil {
 		return kept, nil
 	}
-	in := edges{level: true, up: !s.left, down: !s.left, left: s.left}
+	in := edges{level: true, up: !s.left, down: !s.left, left: s.left, form: form}
 	var out outcome
 	var cmd tea.Cmd
 	if c, ok := p.(container); ok {
-		out, cmd = c.shelf().press(msg, room, false)
+		out, cmd = c.shelf().press(msg, form, room, false)
 	} else {
 		out, cmd = p.press(msg, in, room)
 	}

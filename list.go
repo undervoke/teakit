@@ -245,6 +245,10 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 	t := l.tree()
 	*l.cursor = t.visibleFocus(*l.cursor)
 	pos := slices.Index(t.stops, *l.cursor)
+	if out := l.formEnter(e, key, t); out != kept {
+		l.release()
+		return listResult{out: out}
+	}
 	if l.typing() {
 		switch key {
 		case "up", "down":
@@ -282,6 +286,14 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 		}
 	}
 	return r
+}
+
+func (l list) formEnter(e edges, key string, t groupTree) outcome {
+	at := *l.cursor
+	if e.form && key == "enter" && at >= 0 && at < len(l.options) && slices.Contains(t.stops, at) {
+		return e.formEnter(key, l.options[at].Form)
+	}
+	return kept
 }
 
 // picked reports whether option j, or the Typed row past the options, is

@@ -52,7 +52,7 @@ Two fields tell the stack where its screen stands in the flow:
 | Picks and checks in several lists that narrow one another | Use a `*teakit.Fieldset` with `Across` set. A `SelectField` or `CheckField` narrows its options with `Offers`, which reads the other fields; a select field's `Pick` is the option picked, or -1 with a typed value in `Text`; a check field's `Order` lists the checked options in the order the user gave them, which an `OrderField` beside it rearranges. |
 | A key combination | Use a `ToggleRow` with a `*teakit.KeyValue` in a `Rows`, or a `*teakit.KeyBinding` for one key alone, whose `Value` is set once it completes. |
 | Two of these screens side by side, where one acts on the other | Use a `*teakit.Split` with the pages in `Left` and `Right`. `OnChange` runs with 0 or 1 after a key changes what that page holds; change the other page there. |
-| Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place. To submit them, add a tab whose page lists `Changes()` in its `Body` above a `*SubmitRow`, which submits the form that holds them all. |
+| Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place. A review tab can show a `*teakit.Select` that lists `Changes()` in its `Body` above options declared with `Form: teakit.Submit`. |
 | Values the user gives, one question after another | Use a `*teakit.Fieldset` with `FieldsetField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the fieldset does not accept. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
 | A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrInterrupt` on Ctrl+C. |
@@ -67,11 +67,9 @@ A row list (`Rows`) shows values that already exist, such as settings, each on o
   Parallel agents   3
   Research          on
   Terminal          Ghostty ›
-
-  Submit
 ```
 
-The tool draws what submits or leaves the form: a `*SubmitRow` or `*LeaveRow` among the rows, a `*SubmitField` among the fields.
+Declare what Enter does in the enclosing form on the items the tool already draws: `teakit.Option{Label: "Create", Form: teakit.Submit}` or `teakit.Option{Label: "Back · edit", Form: teakit.Back}`. For a review tab with several submit options, read `Select.Cursor` to tell which was used. The [form's key policy](../README.md#keys) applies through nested pages; other keys and items outside a form keep their usual behavior.
 
 A fieldset (`Fieldset`), the questions of a form, takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the fieldset goes on to the next set, and Esc comes back the same way:
 
@@ -86,8 +84,6 @@ A fieldset (`Fieldset`), the questions of a form, takes values, one set after an
     1. iTerm
   ❯ 2. Ghostty
     3. Other
-
-  Submit
 ```
 
 - A screen that takes one text is a fieldset of one field, which completes on Enter.

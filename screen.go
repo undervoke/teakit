@@ -12,10 +12,9 @@ type Screen interface {
 	pane
 }
 
-// Page is what a tab of a container shows: a *MultiSelect, *Rows,
-// *Fieldset, *Diff, or another container, a *Tabs, *LeftTabs, or *Split. A
-// Select completes on its pick, so it is a Screen of its own and no Page. A
-// container reaches its pages only through these methods.
+// Page is what a tab of a container shows: a *Select, *MultiSelect, *Rows,
+// *Fieldset, *Diff, or another container, a *Tabs, *LeftTabs, or *Split.
+// A container reaches its pages only through these methods.
 type Page interface {
 	pane
 	// land moves the cursor to the first item, or to the last, as the focus
@@ -74,6 +73,7 @@ type edges struct {
 	up    bool // up on the first item goes to the tabs above
 	down  bool // down on the last item goes to the outermost tabs
 	left  bool // left on the top item goes to the column of tabs on the left
+	form  bool // a declared item's Enter goes to the enclosing Form
 }
 
 type outcome int
@@ -83,15 +83,14 @@ const (
 	// completed reports that the pane's selection is complete: the holder
 	// that acts on it checks the pane, then goes on.
 	completed
-	// submitted asks the Form that holds the pane to go on from its step,
-	// from a SubmitRow or SubmitField the tool placed; it passes through
-	// containers, where completed stays.
+	// submitted and outBack pass through containers, where completed stays
+	// and outEsc may only move the focus out of a page.
 	submitted
+	outBack
 	outEsc
 	outUp
 	outDown
 	outLeft
-	outCancel    // leave, as from a LeaveRow
 	outLink      // open the page of the link at the cursor
 	outOpen      // open a screen over the stack: an action tab's, or the one Page.opened returns
 	outAsk       // open a Form's leave question over the stack

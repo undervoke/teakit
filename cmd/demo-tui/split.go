@@ -18,14 +18,12 @@ func demoSplit(ctx context.Context, border teakit.Border) (string, error) {
 	rows := make([]teakit.Row, len(tools))
 	options := make([]teakit.Option, len(tools))
 	for i, tool := range tools {
-		rules[i] = &teakit.ToggleRow{Option: teakit.Option{Label: tool}, Values: teakit.Texts("ask", "allow", "deny")}
+		rules[i] = &teakit.ToggleRow{Option: teakit.Option{Label: tool, Form: teakit.Submit}, Values: teakit.Texts("ask", "allow", "deny")}
 		rows[i] = rules[i]
 		options[i] = teakit.Option{Label: tool}
 	}
 	enabled := &teakit.MultiSelect{Title: "Tools", Options: options, Checked: []bool{true, true, false, true}}
-	// The tool draws its own Save row, where the split's form submits.
-	save := &teakit.SubmitRow{Option: teakit.Option{Label: "Save", Before: []string{""}}}
-	permissions := &teakit.Rows{Title: "Permissions", Rows: append(rows, save)}
+	permissions := &teakit.Rows{Title: "Permissions", Rows: rows}
 	// A tool left unchecked keeps its rule, which cannot change until the
 	// tool is checked again.
 	disable := func() {
@@ -50,7 +48,7 @@ func demoSplit(ctx context.Context, border teakit.Border) (string, error) {
 		Hint: "tab other page · ↑/↓ move · space change · esc back",
 	}
 	enabled.Hint = "tab permissions · ↑/↓ move · space/x check · esc back"
-	permissions.Hint = "tab tools · ↑/↓ move · space next value · enter on Save save · esc back"
+	permissions.Hint = "tab tools · ↑/↓ move · space next value · enter save · esc back"
 	if err := (&teakit.ScreenStack{Screen: form(s), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}

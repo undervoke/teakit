@@ -32,7 +32,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	}
 	// A section of its own holds the tab that lists what changed above Save.
 	profiles.Sections = append(profiles.Sections, teakit.Section{Tabs: []teakit.Tab{{Label: "Save",
-		Page: review("Save profiles?", profiles.Changes, &teakit.SubmitRow{Option: teakit.Option{Label: "Save"}})}}})
+		Page: review("Save profiles?", profiles.Changes, teakit.Option{Label: "Save", Form: teakit.Submit})}}})
 	// The last tab of Services opens a search for a service and, once one is
 	// picked, adds its tab above itself, where the cursor then is.
 	service := &teakit.SelectField{Title: "Service", Typed: "add as typed",

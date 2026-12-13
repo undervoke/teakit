@@ -36,12 +36,9 @@ func demoTabs(ctx context.Context) (string, error) {
 		},
 		Hint: "←/→ tab · ↓ in · / filter · esc back",
 	}
-	// The last tab lists what changed above the rows that apply it or
-	// leave; which row applied it is where the page's cursor stays.
 	apply := review("Apply workspace settings?", t.Changes,
-		&teakit.SubmitRow{Option: teakit.Option{Label: "Apply"}},
-		&teakit.SubmitRow{Option: teakit.Option{Label: "Apply and reload"}},
-		&teakit.LeaveRow{Option: teakit.Option{Label: "Discard"}})
+		teakit.Option{Label: "Apply", Form: teakit.Submit},
+		teakit.Option{Label: "Apply and reload", Form: teakit.Submit})
 	t.Tabs = append(t.Tabs, teakit.Tab{Label: "Apply", Page: apply})
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"

@@ -51,8 +51,8 @@ func demoFormSets(ctx context.Context) (string, error) {
 	}
 	f := &teakit.Fieldset{
 		Title:  "Access rules",
-		Fields: []teakit.FieldsetField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}, {Field: &teakit.SubmitField{Label: "Submit"}}},
-		Hint:   "↑/↓ move · space change · space/x check · enter open › or next set · ←/→ set · esc back",
+		Fields: []teakit.FieldsetField{{Field: name}, {Field: files}, {Field: shell}, {Field: include}},
+		Hint:   "↑/↓ move · space change · space/x check · enter open ›, go on, or submit · ←/→ set · esc back",
 	}
 	if err := (&teakit.ScreenStack{Screen: form(f), Home: hasHome}).Run(ctx); err != nil {
 		return "", err

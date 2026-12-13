@@ -9,8 +9,8 @@ import (
 // Split shows two pages side by side within a Border, each with its own
 // title, body, and keys, the focus in one of them at a time. Tab and
 // Shift+Tab move the focus to the other page outside text. A page that
-// completes inside does nothing more; what submits the Form holding the
-// split is a SubmitRow or SubmitField the tool places in a page, and the
+// completes inside does nothing more; a declaration in Option.Form goes
+// to the Form holding the split, and the
 // Form's checks give the first page refused the focus. What one page does to the other is the tool's,
 // through OnChange. Where a page would be narrower than 20 cells, only the
 // page with the focus shows. Use it as a ScreenStack's or a Form's Screen,

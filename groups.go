@@ -29,6 +29,9 @@ type Option struct {
 	Label  string
 	Group  *Group
 	Before []string
+	// Form gives Enter to the enclosing Form instead of the item; the zero
+	// value or an item outside a Form keeps its usual keys.
+	Form FormRole
 	// Note follows the label, in the Muted role.
 	Note string
 	// ReadOnly is why this option cannot be changed or picked anew. It can

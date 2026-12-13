@@ -101,10 +101,10 @@ func demoAcross(ctx context.Context, border teakit.Border) (string, error) {
 	}
 	f := &teakit.Fieldset{
 		Title:  "Add a profile",
-		Fields: []teakit.FieldsetField{{Field: provider}, {Field: model}, {Field: variant}, {Field: &teakit.SubmitField{Label: "Submit"}}},
+		Fields: []teakit.FieldsetField{{Field: provider}, {Field: model}, {Field: variant}},
 		Across: true,
 		Border: border,
-		Hint:   "↑/↓ move · 1-9 pick · enter pick → · space pick or undo · ←/→ field · / filter · esc back",
+		Hint:   "↑/↓ move · 1-9/enter pick and go on or submit · space pick or undo · ←/→ field · / filter · esc back",
 	}
 	if err := (&teakit.ScreenStack{Screen: form(f), Home: hasHome}).Run(ctx); err != nil {
 		return "", err

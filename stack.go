@@ -247,7 +247,7 @@ func (m *ScreenStackModel) apply(i int, out outcome) tea.Cmd {
 			return nil
 		}
 		return m.close(i, true, nil)
-	case outEsc, outCancel:
+	case outEsc:
 		if m.s.Back {
 			return m.close(i, false, ErrBack)
 		}

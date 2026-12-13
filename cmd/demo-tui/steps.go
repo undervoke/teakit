@@ -50,7 +50,7 @@ func demoSteps(ctx context.Context) (string, error) {
 		},
 		&teakit.Fieldset{
 			Title:  "New profile (2/2)",
-			Fields: []teakit.FieldsetField{{Field: editor}, {Field: options}, {Field: &teakit.SubmitField{Label: "Submit"}}},
+			Fields: []teakit.FieldsetField{{Field: editor}, {Field: options}},
 			Hint:   "↑/↓ move · space/x check · enter next set or submit · esc set or page before",
 		},
 	)

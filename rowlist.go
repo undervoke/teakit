@@ -13,8 +13,7 @@ import (
 // after it closes, Picked holds what was picked and Result the values in
 // effect. A changed value is shown in the Warning role. Enter acts on a
 // TextRow, an OpenRow, and a ToggleRow at an OpenValue or a KeyValue ahead
-// of the list, as e does; on a SubmitRow or a LeaveRow it does what that
-// row does, and on another row it completes the list. With Filter, / calls
+// of the list, as e does; on another row it completes the list. With Filter, / calls
 // a search filter that narrows the rows; esc releases it.
 type Rows struct {
 	Title string
@@ -347,13 +346,20 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	c.message = message{}
 	t := c.tree()
 	order := t.stops
-	if c.Cursor = t.visibleFocus(c.Cursor); !slices.Contains(order, c.Cursor) {
-		c.Cursor = t.end(false, c.Cursor)
+	c.Cursor = t.visibleFocus(c.Cursor)
+	pos := slices.Index(order, c.Cursor)
+	if len(order) > 0 {
+		if pos < 0 {
+			pos, c.Cursor = 0, order[0]
+		}
+		if out := e.formEnter(key, c.Rows[c.Cursor].option().Form); out != kept {
+			return out, nil
+		}
 	}
 	if key == "enter" && !c.takesEnter() {
 		return completed, nil
 	}
-	if out := listEdge(key, e, slices.Index(order, c.Cursor), len(order)); out != kept {
+	if out := listEdge(key, e, pos, len(order)); out != kept {
 		return out, nil
 	}
 	if len(order) == 0 {
@@ -365,7 +371,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 		if key == "up" || key == "k" {
 			delta = -1
 		}
-		c.Cursor = order[Move(slices.Index(order, c.Cursor), delta, len(order))]
+		c.Cursor = order[Move(pos, delta, len(order))]
 	case "left", "h", "right", "l":
 		c.Cursor = t.jump(c.Cursor, groupDirection(key), 1, pageSize(room()))
 	case "enter", "space", "e":
@@ -438,10 +444,6 @@ func (c *Rows) change(key string) (outcome, tea.Cmd) {
 		return kept, nil
 	}
 	switch a.kind {
-	case actSubmit:
-		return submitted, nil
-	case actLeave:
-		return outCancel, nil
 	case actEnter:
 		return kept, a.enter(rowAt{c, i})
 	case actOpen:

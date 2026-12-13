@@ -101,12 +101,7 @@ type fieldColumn struct{ field, width int }
 // first drawn in the showing, so that a filter or a pick does not move the
 // columns, or returns nil where a column would be narrower than minColumn.
 func (f *Fieldset) columns(width int) []fieldColumn {
-	var fields []int
-	for _, i := range f.tree().order {
-		if _, below := f.Fields[i].Field.(*SubmitField); !below {
-			fields = append(fields, i)
-		}
-	}
+	fields := f.tree().order
 	n := len(fields)
 	avail := width - f.Border.spare(n)
 	if n == 0 || avail < n*minColumn {
@@ -167,7 +162,7 @@ func shareWidths(need []int, avail int) []int {
 	return widths
 }
 
-// across lays the columns side by side above the SubmitFields.
+// across lays the columns side by side.
 func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 	type drawn struct {
 		rows   []string
@@ -184,7 +179,6 @@ func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 		fields[k] = drawn{rows, cursor, here}
 		height = max(height, len(rows))
 	}
-	foot := f.foot(focus)
 	focused := slices.IndexFunc(fields, func(d drawn) bool { return d.here })
 	widths := make([]int, len(cols))
 	for k, c := range cols {
@@ -211,31 +205,7 @@ func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 	if f.Border.frames() {
 		height += 2
 	}
-	return paneRows{
-		all: append(lay(height), foot...),
-		window: func(room int) []string {
-			if room <= len(foot) {
-				return foot[len(foot)-room:]
-			}
-			return append(lay(room-len(foot)), foot...)
-		},
-	}
-}
-
-// foot returns the SubmitFields shown below the columns, after a blank row,
-// or nothing where the fieldset has none.
-func (f *Fieldset) foot(focus bool) []string {
-	var foot []string
-	for _, i := range f.tree().order {
-		if s, ok := f.Fields[i].Field.(*SubmitField); ok {
-			rows, _ := s.draw(0, focus && f.at == i)
-			foot = append(foot, rows...)
-		}
-	}
-	if len(foot) == 0 {
-		return nil
-	}
-	return append([]string{""}, foot...)
+	return paneRows{all: lay(height), window: lay}
 }
 
 // window returns height rows of a field's column: its first row, then the

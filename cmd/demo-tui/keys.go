@@ -37,6 +37,7 @@ func demoKeys(ctx context.Context) (string, error) {
 	}
 	rows := make([]teakit.Row, 0, len(keyed)+1)
 	for _, r := range keyed {
+		r.Form = teakit.Submit
 		rows = append(rows, r)
 	}
 	c := &teakit.Rows{
@@ -44,8 +45,7 @@ func demoKeys(ctx context.Context) (string, error) {
 		Columns: []string{"App", "Default", "Key"},
 		Align:   []teakit.Align{teakit.AlignLeft, teakit.AlignCenter, teakit.AlignCenter},
 		Rows: append(rows, &teakit.ToggleRow{Option: teakit.Option{Label: "Spotlight", Note: "macOS keeps this key", Unfocusable: true},
-			Values: teakit.Texts("system"), Cells: []string{teakit.FormatKey("cmd+space")}},
-			&teakit.SubmitRow{Option: teakit.Option{Label: "Submit", Before: []string{""}}}),
+			Values: teakit.Texts("system"), Cells: []string{teakit.FormatKey("cmd+space")}}),
 		CheckKey: func(key teakit.Key, row int) (string, error) {
 			if key.Value == "cmd+q" {
 				return "", fmt.Errorf("%s quits the app in front.", teakit.FormatKey(key.Value))
@@ -55,7 +55,7 @@ func demoKeys(ctx context.Context) (string, error) {
 			}
 			return "", nil
 		},
-		Hint:     "↑/↓ move · space off, default, or own key · enter/e on a key enter another · esc back",
+		Hint:     "↑/↓ move · space off, default, or own key · e on a key enter another · enter save · esc back",
 		KeyHint:  "enter take · esc stop",
 		MenuHint: "←/→ choose · enter take · esc stop",
 	}

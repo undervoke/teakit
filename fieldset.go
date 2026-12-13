@@ -17,10 +17,9 @@ import (
 // first item of the group or the field before or after, stopping at the
 // ends. Enter does what the field does with it, and a field that takes the
 // answer, by enter or a number, goes on to the first item of the next field,
-// such as a SubmitField the tool places there, and the last completes the
-// fieldset. Esc goes back to the field before, on the item its cursor was
-// on, and from the first field out of the fieldset. / calls the search
-// filter of a field that has one, which narrows its options or rows; the
+// and the last completes the fieldset. Esc goes back to the field before,
+// on the item its cursor was on, and from the first field out of the
+// fieldset. / calls a field's search filter to narrow its options or rows; the
 // enter that takes the answer releases it, whether the field takes the
 // answer or not, and esc releases it before going back. Use a fieldset as a
 // ScreenStack's or a Form's Screen; after it closes, each field holds its
@@ -34,9 +33,9 @@ type Fieldset struct {
 	After []string
 	Hint  string
 	// Across lays the fields side by side, each in a column that scrolls on
-	// its own below its first row, with the SubmitFields below them, where
-	// every column is at least 20 cells wide inside its Border; elsewhere the
-	// fields stack. Groups, Before, and After show only while the fields stack.
+	// its own below its first row, where every column is at least 20 cells
+	// wide inside its Border; elsewhere the fields stack. Groups, Before, and
+	// After show only while the fields stack.
 	Across bool
 	// Border frames the columns laid across; the zero value draws a line
 	// between them.
@@ -85,7 +84,7 @@ type Field interface {
 	// means the item at the cursor took the answer, or on enter that the
 	// field has nothing to take; outOpen and outLink go out of the
 	// fieldset, which then passes on what opened and linked return.
-	update(msg tea.Msg) (outcome, tea.Cmd)
+	update(msg tea.Msg, form bool) (outcome, tea.Cmd)
 	// editing reports that the field takes every key, as a text row being
 	// edited or a filter being typed in does; the fieldset then passes it every
 	// message.
@@ -362,7 +361,7 @@ func (f *Fieldset) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, t
 // key handles a key, before the fields settle.
 func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	if f.at < len(f.Fields) && f.Fields[f.at].Field.editing() {
-		_, cmd := f.Fields[f.at].Field.update(msg)
+		_, cmd := f.Fields[f.at].Field.update(msg, false)
 		return kept, cmd
 	}
 	if !f.entering() {
@@ -372,7 +371,7 @@ func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	switch key {
 	case "esc":
 		if at := f.filterAt(); at != nil && at.on() {
-			return f.update(msg)
+			return f.update(msg, e.form)
 		}
 		return f.back(), nil
 	case "backspace":
@@ -389,7 +388,7 @@ func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	if f.at >= len(f.Fields) {
 		return kept, nil
 	}
-	return f.update(msg)
+	return f.update(msg, e.form)
 }
 
 // back goes to the field before, on the item its cursor was on, or out of
@@ -427,17 +426,17 @@ func (f *Fieldset) edit(msg tea.Msg) tea.Cmd {
 	if f.at >= len(f.Fields) {
 		return nil
 	}
-	_, cmd := f.update(msg)
+	_, cmd := f.update(msg, false)
 	f.settle()
 	return cmd
 }
 
 // update passes a message to the field at the cursor. A field that takes
 // the answer goes on to the next, and the last completes the fieldset.
-func (f *Fieldset) update(msg tea.Msg) (outcome, tea.Cmd) {
-	out, cmd := f.Fields[f.at].Field.update(msg)
+func (f *Fieldset) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
+	out, cmd := f.Fields[f.at].Field.update(msg, form)
 	switch out {
-	case outOpen, outLink, submitted:
+	case outOpen, outLink, submitted, outBack:
 		return out, cmd
 	case completed:
 		units := f.fields()
@@ -521,45 +520,6 @@ func drawUnder(role Role, text string, width int) []string {
 	return strings.Split(role.Render(indented(strings.Repeat(" ", answerIndent), text, width)), "\n")
 }
 
-// SubmitField is a Fieldset's field the tool places where it submits the
-// Form that holds the fieldset: its enter and space submit from the last
-// step, and from an earlier one go on to the next once that step passes its
-// checks. Outside a Form it does nothing.
-type SubmitField struct {
-	Label string
-}
-
-func (s *SubmitField) start()                       {}
-func (s *SubmitField) types() bool                  { return false }
-func (s *SubmitField) stops() (at, n int)           { return 0, 1 }
-func (s *SubmitField) point(int)                    {}
-func (s *SubmitField) blur()                        {}
-func (s *SubmitField) group(int) bool               { return false }
-func (s *SubmitField) resize(int)                   {}
-func (s *SubmitField) editing() bool                { return false }
-func (s *SubmitField) filterAt() *searchFilter      { return nil }
-func (s *SubmitField) accepted() bool               { return true }
-func (s *SubmitField) held() string                 { return "" }
-func (s *SubmitField) settle() bool                 { return false }
-func (s *SubmitField) reviewed(*Group) []reviewPage { return nil }
-func (s *SubmitField) tally(bool) tally             { return tally{} }
-func (s *SubmitField) opened() (Screen, func())     { return nil, nil }
-func (s *SubmitField) linked() Page                 { return nil }
-
-func (s *SubmitField) update(msg tea.Msg) (outcome, tea.Cmd) {
-	if k, ok := msg.(tea.KeyPressMsg); ok && (k.String() == "enter" || k.String() == "space") {
-		return submitted, nil
-	}
-	return kept, nil
-}
-
-func (s *SubmitField) draw(_ int, here bool) ([]string, int) {
-	if here {
-		return []string{Focus.Render("❯ " + s.Label)}, 0
-	}
-	return []string{"  " + s.Label}, 0
-}
-
 // InputField is a Fieldset's field for typing text.
 type InputField struct {
 	Title string
@@ -607,7 +567,7 @@ func (f *InputField) resize(width int) {
 
 // update takes the text on enter once it passes its check, and edits it on
 // any other message.
-func (f *InputField) update(msg tea.Msg) (outcome, tea.Cmd) {
+func (f *InputField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	if m, ok := msg.(tea.KeyPressMsg); ok && m.String() == "enter" {
 		if f.check() {
 			return completed, nil
@@ -745,14 +705,14 @@ func (f *SelectField) settle() bool {
 // update picks the option at the cursor on enter, or the option a complete
 // number names. Either releases the filter, picked or not; after the pick,
 // which the Typed row needs the filter's text for.
-func (f *SelectField) update(msg tea.Msg) (outcome, tea.Cmd) {
+func (f *SelectField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, f.list().edit(msg)
 	}
-	r := f.list().press(m, edges{}, func() int { return 1 })
+	r := f.list().press(m, edges{form: form}, func() int { return 1 })
 	if !r.entered {
-		return kept, r.cmd
+		return r.out, r.cmd
 	}
 	picked := f.pick()
 	f.list().release()
@@ -950,7 +910,7 @@ func (f *CheckField) blur()                   { f.message = message{} }
 func (f *CheckField) resize(int)              {}
 
 // update completes on enter, as a MultiSelect does.
-func (f *CheckField) update(msg tea.Msg) (outcome, tea.Cmd) {
+func (f *CheckField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	switch {
 	case !ok:
@@ -960,8 +920,16 @@ func (f *CheckField) update(msg tea.Msg) (outcome, tea.Cmd) {
 	}
 	switch m.String() {
 	case "enter":
-		f.list().release()
-		return completed, nil
+		l := f.list()
+		out := kept
+		if form {
+			out = l.formEnter(edges{form: true}, "enter", l.tree())
+		}
+		l.release()
+		if out == kept {
+			out = completed
+		}
+		return out, nil
 	case "x":
 		m = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
@@ -1037,7 +1005,7 @@ func (f *OrderField) settle() bool {
 
 // update moves or unchecks the option at the cursor, or takes the order on
 // enter.
-func (f *OrderField) update(msg tea.Msg) (outcome, tea.Cmd) {
+func (f *OrderField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, nil
@@ -1146,21 +1114,21 @@ func (f *ToggleField) resize(width int) { f.c.resize(width) }
 
 // update passes a message to the rows. Enter on a row that does not take it
 // takes the answer.
-func (f *ToggleField) update(msg tea.Msg) (outcome, tea.Cmd) {
+func (f *ToggleField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, f.c.edit(msg)
 	}
-	out, cmd := f.c.press(m, edges{}, func() int { return 1 })
+	out, cmd := f.c.press(m, edges{form: form}, func() int { return 1 })
 	switch out {
-	case completed:
+	case completed, submitted, outBack:
 		// The enter that takes the answer releases the filter, as in the
 		// other fields.
 		if f.c.filter.on() {
 			f.c.filter.release()
 			f.c.keepCursor()
 		}
-		return completed, cmd
+		return out, cmd
 	case outOpen, outLink:
 		return out, cmd
 	}

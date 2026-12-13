@@ -26,10 +26,8 @@ func changed(pages []*teakit.Rows) []string {
 	return changes
 }
 
-// review is the page of the tab where the tool asks to submit: the changes
-// listed above the rows that submit or leave, all drawn by the tool.
-func review(title string, changes func() []teakit.Change, rows ...teakit.Row) *teakit.Rows {
-	return &teakit.Rows{Title: title, Body: func(int) string { return listChanges(changes()) }, Rows: rows,
+func review(title string, changes func() []teakit.Change, options ...teakit.Option) *teakit.Select {
+	return &teakit.Select{Title: title, Body: func(int) string { return listChanges(changes()) }, Options: options,
 		Hint: "↑/↓ move · enter choose · [/] tab · esc/backspace tabs"}
 }
 

@@ -6,13 +6,12 @@ import tea "charm.land/bubbletea/v2"
 // steps, and leaving it. It draws nothing of its own: each step shows as it
 // would alone, one at a time. A step that completes, as a Select picked or
 // a Fieldset whose last field takes its answer, goes on to the next once it
-// passes its checks, and the last submits. A SubmitRow or SubmitField that
-// the tool places in a step does the same from anywhere in the step: the
-// step's own checks, then the next step, and from the last the submission.
-// Submission checks every step, those not shown yet too, then Accept; the
-// first refused shows, with the focus on what it refused. Esc at the outer
-// edge of a step goes back to the step before, which keeps what it holds;
-// at the first step, or on a LeaveRow, it leaves the form.
+// passes its checks, and the last submits. Enter on an Option declared
+// Submit does the same from anywhere in the step. Submission checks every
+// step, those not shown yet too, then Accept; the first refused shows, with
+// the focus on what it refused. Esc at the outer edge of a step, or Enter
+// on an Option declared Back, goes to the previous step, which keeps what
+// it holds; at the first step it leaves the form.
 // Ctrl+C leaves it from any step, and from a screen a step opened. Leaving
 // while a step holds unsubmitted changes, or with Unsaved set, asks first
 // through Leave. A step may open a Form of its own, as an OpenRow's screen:
@@ -43,6 +42,28 @@ type Form struct {
 	message message // why the submission was refused
 	asking  bool    // the leave question is open
 	leaving outcome // what leaving at the question ends with
+}
+
+// FormRole declares what Enter on an item does in the Form that holds it.
+type FormRole int
+
+const (
+	// Submit checks the step and goes on, or submits from the last step.
+	Submit FormRole = iota + 1
+	// Back goes to the previous step, or leaves from the first.
+	Back
+)
+
+func (e edges) formEnter(key string, role FormRole) outcome {
+	if e.form && key == "enter" {
+		switch role {
+		case Submit:
+			return submitted
+		case Back:
+			return outBack
+		}
+	}
+	return kept
 }
 
 func (f *Form) step() Screen { return f.Steps[f.at] }
@@ -133,7 +154,7 @@ func (f *Form) deliver(msg tea.Msg) (tea.Cmd, bool) {
 
 func (f *Form) press(msg tea.KeyPressMsg, _ edges, room func() int) (outcome, tea.Cmd) {
 	f.message = message{}
-	out, cmd := f.step().press(msg, edges{}, room)
+	out, cmd := f.step().press(msg, edges{form: true}, room)
 	switch out {
 	case completed, submitted:
 		// The last step's checks run with the submission's.
@@ -145,12 +166,10 @@ func (f *Form) press(msg tea.KeyPressMsg, _ edges, room func() int) (outcome, te
 			return kept, cmd
 		}
 		return kept, tea.Batch(cmd, f.show(f.at+1))
-	case outEsc:
+	case outEsc, outBack:
 		if f.at > 0 {
 			return kept, tea.Batch(cmd, f.show(f.at-1))
 		}
-		return f.leave(outEsc), cmd
-	case outCancel:
 		return f.leave(outEsc), cmd
 	case outOpen:
 		return outOpen, cmd

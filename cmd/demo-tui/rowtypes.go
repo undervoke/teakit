@@ -26,8 +26,8 @@ func demoRowTypes(ctx context.Context) (string, error) {
 		Options: []teakit.Option{{Label: "quick"}, {Label: "deep"}},
 		Hint:    "↑/↓ move · enter pick · esc back",
 	}
-	// Space turns research on or off; enter on on opens its depth.
-	research := &teakit.ToggleRow{Option: teakit.Option{Label: "Research", Note: "quick"}}
+	// Space turns research on or off; e while it is on opens its depth.
+	research := &teakit.ToggleRow{Option: teakit.Option{Label: "Research", Note: "quick", Form: teakit.Submit}}
 	research.Values = []teakit.Value{
 		teakit.OpenValue{
 			Text:     "on",
@@ -44,14 +44,14 @@ func demoRowTypes(ctx context.Context) (string, error) {
 	}
 	c := &teakit.Rows{
 		Title:    "Agents",
-		Hint:     "↑/↓ move · enter edit or open · space change · enter on the rest submit · esc back",
+		Hint:     "↑/↓ move · e edit or open · space change · enter submit · esc back",
 		TextHint: "enter take · esc put back",
 	}
 	// Each row already holds a value, which the user changes in place.
 	c.Rows = []teakit.Row{
-		&teakit.TextRow{Option: teakit.Option{Label: "Main agent"}, Input: teakit.Input{Value: "claude-main", Accept: named}},
-		&teakit.TextRow{Option: teakit.Option{Label: "Review agent"}, Input: teakit.Input{Value: "codex-review", Accept: named}},
-		&teakit.TextRow{Option: teakit.Option{Label: "Parallel agents"}, Input: teakit.Input{
+		&teakit.TextRow{Option: teakit.Option{Label: "Main agent", Form: teakit.Submit}, Input: teakit.Input{Value: "claude-main", Accept: named}},
+		&teakit.TextRow{Option: teakit.Option{Label: "Review agent", Form: teakit.Submit}, Input: teakit.Input{Value: "codex-review", Accept: named}},
+		&teakit.TextRow{Option: teakit.Option{Label: "Parallel agents", Form: teakit.Submit}, Input: teakit.Input{
 			Value: "3",
 			Accept: func(text string) error {
 				if n, err := strconv.Atoi(text); err != nil || n < 1 || n > 8 {
@@ -61,9 +61,9 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			},
 		}},
 		research,
-		// Too many terminals to toggle through, so enter opens a list of them.
+		// Too many terminals to toggle through, so e opens a list of them.
 		&teakit.OpenRow{
-			Option:  teakit.Option{Label: "Terminal"},
+			Option:  teakit.Option{Label: "Terminal", Form: teakit.Submit},
 			Current: "Ghostty",
 			Opens: func() teakit.Screen {
 				terminals.Cursor = slices.IndexFunc(terminals.Options, func(o teakit.Option) bool { return o.Label == c.Result()[4] })
@@ -71,7 +71,6 @@ func demoRowTypes(ctx context.Context) (string, error) {
 			},
 			Answered: func() { c.Picked[4] = terminals.Options[terminals.Cursor].Label },
 		},
-		&teakit.SubmitRow{Option: teakit.Option{Label: "Submit", Before: []string{""}}},
 	}
 	if err := (&teakit.ScreenStack{Screen: form(c), Home: hasHome}).Run(ctx); err != nil {
 		return "", err

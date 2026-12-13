@@ -70,7 +70,6 @@ func demoForm(ctx context.Context) (string, error) {
 			{Field: simulators, Shows: func() bool { return image.Pick == 2 }},
 			{Field: disk},
 			{Field: fallback},
-			{Field: &teakit.SubmitField{Label: "Submit"}},
 		},
 		Hint: "↑/↓ move · enter next or submit · ←/→ field · esc back",
 	}

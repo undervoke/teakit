@@ -7,8 +7,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Row is a row of Rows: a *ToggleRow, *LinkRow, *TextRow, *OpenRow,
-// *SubmitRow, or *LeaveRow. Rows reaches a row only through these methods. What a key does
+// Row is a row of Rows: a *ToggleRow, *LinkRow, *TextRow, or *OpenRow.
+// Rows reaches a row only through these methods. What a key does
 // on a row is one of the actions of rowAction, which Rows carries out, so a
 // new kind of row built from those actions changes nothing in Rows.
 type Row interface {
@@ -63,8 +63,6 @@ const (
 	actEnter                    // the row takes the keys, from enter on
 	actFollow                   // move the focus to the row link names
 	actOpen                     // show open's screen in place of the view; answered runs on its answer
-	actSubmit                   // submit the Form that holds the list
-	actLeave                    // leave the Form that holds the list
 )
 
 // rowAction is what a key does on a row, for Rows to carry out.
@@ -456,33 +454,3 @@ func (r *TextRow) lines(cells int) []string {
 	}
 	return []string{Error.Render(clip("    "+r.typing.text.invalid, cells))}
 }
-
-// SubmitRow is a row the tool places where it submits the Form that holds
-// the list: its enter, space, and e submit from the last step, and from an
-// earlier one go on to the next once that step passes its checks. Outside a
-// Form it does nothing. After the Form submits, the list's Cursor is on the
-// SubmitRow that submitted it.
-type SubmitRow struct {
-	Option
-
-	still
-}
-
-func (r *SubmitRow) option() *Option              { return &r.Option }
-func (r *SubmitRow) spec() rowSpec                { return rowSpec{} }
-func (r *SubmitRow) show(string) string           { return "" }
-func (r *SubmitRow) act(string, string) rowAction { return rowAction{kind: actSubmit} }
-
-// LeaveRow is a row the tool places where it leaves the Form that holds the
-// list, as Ctrl+C does: its enter, space, and e ask first while leaving
-// loses changes. Outside a Form it ends the screen as esc does.
-type LeaveRow struct {
-	Option
-
-	still
-}
-
-func (r *LeaveRow) option() *Option              { return &r.Option }
-func (r *LeaveRow) spec() rowSpec                { return rowSpec{} }
-func (r *LeaveRow) show(string) string           { return "" }
-func (r *LeaveRow) act(string, string) rowAction { return rowAction{kind: actLeave} }

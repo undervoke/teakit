@@ -41,7 +41,7 @@ func demoNested(ctx context.Context) (string, error) {
 		Hint: "←/→ tab · ↓ in · esc back",
 	}
 	t.Tabs = append(t.Tabs, teakit.Tab{Label: "Apply",
-		Page: review("Apply workspace settings?", t.Changes, &teakit.SubmitRow{Option: teakit.Option{Label: "Apply"}})})
+		Page: review("Apply workspace settings?", t.Changes, teakit.Option{Label: "Apply", Form: teakit.Submit})})
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
