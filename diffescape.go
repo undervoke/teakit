@@ -34,6 +34,15 @@ type diffAtom struct {
 	width int
 }
 
+// diffText makes raw text safe to draw on one row.
+func diffText(s string) string {
+	var text strings.Builder
+	for _, atom := range diffAtoms(s) {
+		text.WriteString(atom.text)
+	}
+	return text.String()
+}
+
 // diffAtoms groups graphemes, marks controls, and expands tabs to cell stops.
 func diffAtoms(s string) []diffAtom {
 	var atoms []diffAtom

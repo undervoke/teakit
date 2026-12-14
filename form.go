@@ -129,6 +129,17 @@ func (f *Form) loses() bool {
 	return f.Unsaved
 }
 
+// Changes lists changed rows in the steps started so far, in display order.
+func (f *Form) Changes() []Change {
+	var pages []reviewPage
+	for i, started := range f.started {
+		if p, ok := f.Steps[i].(interface{ reviewed(*Group) []reviewPage }); started && ok {
+			pages = append(pages, p.reviewed(nil)...)
+		}
+	}
+	return changes(pages)
+}
+
 func (f *Form) chrome() chrome {
 	c := f.step().chrome()
 	if f.message.text != "" {

@@ -30,9 +30,10 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 			{Label: "Services", Tabs: []teakit.Tab{{Label: "Sync", Page: sync, Favorite: true, Description: "when settings sync between machines"}}},
 		},
 	}
+	f := form(profiles)
 	// A section of its own holds the tab that lists what changed above Save.
 	profiles.Sections = append(profiles.Sections, teakit.Section{Tabs: []teakit.Tab{{Label: "Save",
-		Page: review("Save profiles?", profiles.Changes, teakit.Option{Label: "Save", Form: teakit.Submit})}}})
+		Page: review("Save profiles?", f, teakit.Option{Label: "Save", Form: teakit.Submit})}}})
 	// The last tab of Services opens a search for a service and, once one is
 	// picked, adds its tab above itself, where the cursor then is.
 	service := &teakit.SelectField{Title: "Service", Typed: "add as typed",
@@ -59,7 +60,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
 	}
-	if err := (&teakit.ScreenStack{Screen: form(profiles), Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return strings.Join(changed(pages), ", "), nil

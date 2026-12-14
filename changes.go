@@ -2,8 +2,7 @@ package teakit
 
 import "slices"
 
-// Change is a row of a container's Rows pages whose value changed, for the
-// tool to show where it asks to submit them.
+// Change describes a Rows value changed in a form.
 type Change struct {
 	// Path holds the labels of the tabs, sections, and groups above the row,
 	// outermost first.

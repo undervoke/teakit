@@ -88,6 +88,8 @@ func (s *Split) land(last bool) {
 
 func (s *Split) entering() bool { return s.focused().entering() }
 
+func (s *Split) scrolls() bool { return pageScrolls(s.focused()) }
+
 func (s *Split) loses() bool {
 	return s.Left.loses() || s.Right.loses()
 }
@@ -153,7 +155,19 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 	}
 	before := s.held()
 	e.left = e.left && s.at == 0
-	out, cmd := s.focused().press(msg, e, room)
+	out, cmd := s.focused().press(msg, e, func() int {
+		height, width := room(), s.width
+		if s.widths != nil {
+			width = s.widths[s.at]
+			if s.Border.frames() {
+				height = max(height-2, 0)
+			}
+		}
+		if height == 0 {
+			return 0
+		}
+		return pageFrame(s.focused(), width, height, true).room
+	})
 	s.changed(before)
 	if out == completed {
 		// What completes in a page goes no further than the split.
@@ -236,13 +250,8 @@ func laid(lay func(room int) []string) paneRows {
 // pageLines draws page p with its title and body in width, fit in room rows,
 // or in as many as it takes for -1.
 func pageLines(p Page, width, room int, focus bool) []string {
-	c := p.chrome()
-	f := chrome{title: c.title, body: c.body}.draw(width, func(width int) paneRows { return p.items(width, focus) })
-	if room < 0 {
-		return f.lines()
-	}
-	lines := f.fit(nil, room).lines()
-	if len(lines) > room {
+	lines := pageFrame(p, width, room, focus).lines()
+	if room >= 0 && len(lines) > room {
 		lines = lines[:room]
 	}
 	return lines

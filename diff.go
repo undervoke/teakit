@@ -43,18 +43,14 @@ type DiffFile struct {
 	Sections []DiffSection
 }
 
-// RenderDiff draws files as a Diff does, for text to print. Widths below 1
-// default to 80 columns.
-func RenderDiff(files []DiffFile, width int) string {
-	if width < 1 {
-		width = 80
-	}
-	rows, _ := diffRows(files, width)
-	return strings.Join(rows, "\n")
-}
+// Diff draws file-text diffs, with each file's head as an anchor.
+type Diff []DiffFile
 
-// diffRows draws files one after another, and returns where each one's head is.
-func diffRows(files []DiffFile, width int) (rows []string, heads []span) {
+// ValueDiff draws a form's changes, one row per value.
+type ValueDiff []Change
+
+// ScrollRows draws the files in order and marks their heads.
+func (files Diff) ScrollRows(width int) (rows []string, heads []Anchor) {
 	for i, f := range files {
 		place := ""
 		if len(files) > 1 {
@@ -63,16 +59,29 @@ func diffRows(files []DiffFile, width int) (rows []string, heads []span) {
 		if i > 0 {
 			rows = append(rows, "")
 		}
-		head := span{from: len(rows)}
+		start := len(rows)
 		rows = append(rows, f.head(place, width)...)
-		head.to = len(rows)
-		heads = append(heads, head)
+		if start < len(rows) {
+			heads = append(heads, Anchor{start, len(rows)})
+		}
 		numbers := diffNumWidth(f)
 		for _, s := range f.Sections {
 			rows = append(rows, s.rows(width, numbers)...)
 		}
 	}
 	return rows, heads
+}
+
+// ScrollRows draws before and after values without line numbers or anchors.
+func (changes ValueDiff) ScrollRows(width int) ([]string, []Anchor) {
+	rows := make([]string, 0, len(changes))
+	for _, c := range changes {
+		label := strings.Join(append(append([]string(nil), c.Path...), c.Label), " › ")
+		row := diffText(label) + "  " + diffStyle(diffSGRRed, diffText(c.From)) +
+			" → " + diffStyle(diffSGRGreen, diffText(c.To))
+		rows = append(rows, clip(row, width))
+	}
+	return rows, nil
 }
 
 // head draws the file's path, and beside it the file's place among the others

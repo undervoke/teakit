@@ -36,7 +36,8 @@ func demoTabs(ctx context.Context) (string, error) {
 		},
 		Hint: "←/→ tab · ↓ in · / filter · esc back",
 	}
-	apply := review("Apply workspace settings?", t.Changes,
+	f := form(t)
+	apply := review("Apply workspace settings?", f,
 		teakit.Option{Label: "Apply", Form: teakit.Submit},
 		teakit.Option{Label: "Apply and reload", Form: teakit.Submit})
 	t.Tabs = append(t.Tabs, teakit.Tab{Label: "Apply", Page: apply})
@@ -44,7 +45,7 @@ func demoTabs(ctx context.Context) (string, error) {
 		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
 	extensions.Hint = "↑/↓ move · space/x check · / filter · [/] tab · esc/backspace tabs"
-	if err := (&teakit.ScreenStack{Screen: form(t), Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	changes := changed(pages)

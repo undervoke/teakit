@@ -205,6 +205,10 @@ func (s shelf) block(width, room int, focus bool) frame {
 	if p == nil || room == 0 {
 		return frame{}
 	}
+	return pageFrame(p, width, room, focus)
+}
+
+func pageFrame(p Page, width, room int, focus bool) frame {
 	c := p.chrome()
 	f := chrome{title: c.title, body: c.body}.draw(width, func(width int) paneRows { return p.items(width, focus) })
 	return f.fit(nil, room)

@@ -2,7 +2,7 @@
 
 Bubble Tea components with one set of key conventions, shared by my terminal tools. It is built for my own projects: the API may change at any time, and versions stay at v0.
 
-Run a question, fieldset, or diff with `ScreenStack{Screen: component}`, and put a screen that takes a submission in a `Form`, which goes through its steps and asks the tool's **leave question** before leaving loses changes. Show a cancellable wait with `Wait`. The **screen stack** can use the alternate screen so the shell's earlier text stays hidden. See [using and updating teakit](docs/consumers.md) for integration, version selection, and update PRs.
+Run a question, fieldset, or scroll viewer with `ScreenStack{Screen: component}`, and put a screen that takes a submission in a `Form`, which goes through its steps and asks the tool's **leave question** before leaving loses changes. Show a cancellable wait with `Wait`. The **screen stack** can use the alternate screen so the shell's earlier text stays hidden. See [using and updating teakit](docs/consumers.md) for integration, version selection, and update PRs.
 
 Try every component and see the code behind it. Name a component, such as `select`, to go straight to it, or `styles` to see each role's look. A last argument of `altscreen` runs it on the alternate screen.
 
@@ -21,12 +21,13 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 |---|---|
 | The key meanings below | Keys of its own |
 | When a form asks before leaving: on Ctrl+C, or when going back from the first step, only while leaving loses changes; and an embeddable leave question's answers, highlighted option, and default view (`LeaveModel`) | The question's screen, its wording, and what leaving loses besides the steps' own changes |
-| A diff's layout, file after file, as a screen to read (`Diff`) and as text to print | The diff's content, how the user chooses what goes into it, and what going on from it does |
+| `ScrollViewer` reads long content by row or page, pinning its current anchor if there is one | Content and its anchors, and what going on from the viewer does |
+| File diffs (`Diff`) and value diffs (`ValueDiff`) for a viewer, a `Body`, or printing; `Form.Changes()` gathers changed rows from started steps | File differences, and whether and where to show a form's changes |
 | Questions with numbered options that take one option (`Select`) or any number of them (`MultiSelect`), fieldsets (`Fieldset`) of text, select, check, and toggle fields, all of which scroll on a short terminal; cancellable waits; and text wrapping | What its screens show, and which answers it accepts |
 | Nested group order, pinned headers, and separators for options, rows, and fieldset fields | Group labels and membership, item input order, jump depth, and separator wording |
 | Option notes, read-only rows, rows the cursor passes over, and checkbox prerequisite closure | Notes, reasons, which rows the cursor passes over, prerequisites, and whether removal cascades or is locked |
 | Two pages side by side (`Split`) within one of four borders (`Border`), each showing only itself where the terminal is too narrow | The pages, the border, and what a change in one does to the other |
-| Containers that show those screens one at a time: tabs (`Tabs`) and columns of tabs (`LeftTabs`) nested in any order, with favorites, tabs that open another screen, and the rows of every page that changed (`Changes`) | The pages and how they nest, their labels and descriptions, and the tab that lists the changes and submits |
+| Containers that show those screens one at a time: tabs (`Tabs`) and columns of tabs (`LeftTabs`) nested in any order, with favorites and tabs that open another screen | The pages and how they nest, and their labels and descriptions |
 | Fieldset fields side by side (`Fieldset.Across`), each column scrolling on its own within one of four borders (`Border`), stacked where the terminal is too narrow; options a field offers narrowed by what the others hold; a typed value in a select field; and the order of a check field's checks (`OrderField`) | The fields, the border, how one narrows the others, and whether a typed value is offered |
 | A search filter, hidden until the user calls it with /, that narrows a list of options or rows, or on tabs the rows of every page below | Which lists and tabs offer one (`Filter`), and the keywords an option or a row matches besides its label, note, and groups |
 | Rows that are each a control of their own kind (`Rows`): rows that move through their values (`ToggleRow`), each a value that stands for itself (`Text`), opens a screen on enter (`OpenValue`), or holds a key entered on enter (`KeyValue`), links to other rows (`LinkRow`), text edited in place (`TextRow`), and rows that open a screen (`OpenRow`); rows turned off with their prerequisites, changed values in color, and aligned columns | The rows and their kinds, the values and which of them leave a row off, how a value is edited and shown, the screen a row opens, and which values submission refuses |
@@ -83,10 +84,10 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | In a column of tabs or its pages, outside text | PgUp/PgDn, { / } | Switch the column of tabs (`LeftTabs`) nearest the focus to the tab before or after, tabs there included. From a page, the focus goes onto that column, which keeps the new tab's page shown beside it |
 | In a container | Esc or Backspace | Go out one level: from a page to its tabs, from tabs to the container around. On the outermost tabs, Esc does what it does anywhere and Backspace nothing |
 | In two pages side by side (`Split`), outside text | Tab / Shift+Tab | Move to the other page |
-| In a diff | Up/Down, k/j | Scroll a row |
-| In a diff | Left/Right, h/l | Go to the file before or after |
-| In a diff | Home/End, g/G, PgUp/PgDn | Go to its top or bottom, and scroll a page, before the tabs around it take these keys |
-| In a diff | Enter | Go on to what the tool does next; a held Enter does not |
+| In a scroll viewer | Up/Down, k/j | Scroll a row |
+| In a scroll viewer | Left/Right, h/l | Jump between anchors, such as file heads in a diff |
+| In a scroll viewer | Home/End, g/G, PgUp/PgDn | Go to the top or bottom, or scroll a page; the focused viewer takes these keys before its tabs do |
+| In a scroll viewer | Enter | Complete the viewer; a held Enter does not |
 | In text | Left/Right | Move within the text |
 | On the leave question | Esc, or q/Q unless the tool gives them an answer | Confirm leaving immediately |
 | While the key window is up | Any key in the terminal | Does nothing but Esc, which gives up on it |

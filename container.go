@@ -229,9 +229,7 @@ func (t *Tabs) tally(widest bool) tally        { return t.shelf().tally(widest) 
 func (t *Tabs) narrow(qs []query) (int, bool)  { return t.shelf().narrowPages(qs) }
 func (t *Tabs) held() string                   { return t.shelf().held() }
 
-// Changes lists the rows of the Rows pages below that changed, for the tool
-// to show where it asks to submit them.
-func (t *Tabs) Changes() []Change { return changes(t.shelf().reviewPages(nil)) }
+func (t *Tabs) scrolls() bool { return t.shelf().pageScrolls() }
 
 func (l *LeftTabs) start()                           { l.shelf().start() }
 func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, true) }
@@ -258,8 +256,7 @@ func (l *LeftTabs) tally(widest bool) tally        { return l.shelf().tally(wide
 func (l *LeftTabs) narrow(qs []query) (int, bool)  { return l.shelf().narrowPages(qs) }
 func (l *LeftTabs) held() string                   { return l.shelf().held() }
 
-// Changes is as in Tabs.
-func (l *LeftTabs) Changes() []Change { return changes(l.shelf().reviewPages(nil)) }
+func (l *LeftTabs) scrolls() bool { return l.shelf().pageScrolls() }
 
 // pressRoot and editRoot are press and edit for the outermost container,
 // which narrows the rows below after each key and edit. A container inside another is
@@ -861,7 +858,11 @@ func (s shelf) focusedPage() Page {
 // pageScrolls reports whether the focus is in a page that scrolls long
 // content.
 func (s shelf) pageScrolls() bool {
-	p, ok := s.focusedPage().(interface{ scrolls() bool })
+	return pageScrolls(s.focusedPage())
+}
+
+func pageScrolls(page Page) bool {
+	p, ok := page.(interface{ scrolls() bool })
 	return ok && p.scrolls()
 }
 

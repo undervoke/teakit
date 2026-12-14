@@ -52,9 +52,10 @@ Two fields tell the stack where its screen stands in the flow:
 | Picks and checks in several lists that narrow one another | Use a `*teakit.Fieldset` with `Across` set. A `SelectField` or `CheckField` narrows its options with `Offers`, which reads the other fields; a select field's `Pick` is the option picked, or -1 with a typed value in `Text`; a check field's `Order` lists the checked options in the order the user gave them, which an `OrderField` beside it rearranges. |
 | A key combination | Use a `ToggleRow` with a `*teakit.KeyValue` in a `Rows`, or a `*teakit.KeyBinding` for one key alone, whose `Value` is set once it completes. |
 | Two of these screens side by side, where one acts on the other | Use a `*teakit.Split` with the pages in `Left` and `Right`. `OnChange` runs with 0 or 1 after a key changes what that page holds; change the other page there. |
-| Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place. A review tab can show a `*teakit.Select` that lists `Changes()` in its `Body` above options declared with `Form: teakit.Submit`. |
+| Several of these screens at once | Use a `*teakit.Tabs` or `*teakit.LeftTabs` whose tabs hold them as pages, which may be containers themselves. Each page keeps its answers in place. |
 | Values the user gives, one question after another | Use a `*teakit.Fieldset` with `FieldsetField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the fieldset does not accept. An `Accept` that reads other fields is sound, since submitting runs every one again. |
-| Changes to review | Use a `*teakit.Diff` after the screens that choose what changes, with the lines of every file, which the tool computes, in `Files`. After `nil`, apply them; after `teakit.ErrBack`, ask again. For a short diff beside a question or a form, return `teakit.RenderDiff(files, width)` from its `Body`; print the same to keep it in the scrollback. |
+| File changes to review | Put `teakit.Diff(files)` in a `ScrollViewer` as its `Content`; the tool computes the file differences. For a short diff in a `Body` or to print, use `teakit.RenderScroll(teakit.Diff(files), width)`. |
+| Form values to review | To show changes above submit options, return `teakit.RenderScroll(teakit.ValueDiff(form.Changes()), width)` from the review `Select`'s `Body`. Declare the form before the closure so it reads changes when drawn. |
 | A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrInterrupt` on Ctrl+C. |
 
 ### A row list or a fieldset
@@ -94,7 +95,7 @@ A fieldset (`Fieldset`), the questions of a form, takes values, one set after an
 
 To hide the shell's earlier text while the flow runs, wrap the flow in `teakit.AltScreen(ctx, os.Stderr, func(ctx context.Context) error { ... })` and run every screen inside with the flow's `ctx`. Program options, progress, and Ctrl+C between screens are covered in its doc comment.
 
-A full-screen model embeds a screen stack as `teakit.NewScreenStackModel(stack)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not go on from a diff. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
+A full-screen model embeds a screen stack as `teakit.NewScreenStackModel(stack)`: call `SetSize` with its box, pass every message to `Update` and run every command it returns, and draw `View`. Once it is `Done`, read `Result`. Ask the terminal for key event types, as `tea.View.KeyboardEnhancements.ReportEventTypes`, so that a held Enter does not skip a scroll viewer. The model can move its own cursor with `teakit.Move`, so its options wrap like a teakit select's.
 
 ### Where the details are
 

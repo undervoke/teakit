@@ -38,10 +38,10 @@ func demoDiff(ctx context.Context) (string, error) {
 				files = append(files, e.files...)
 			}
 		}
-		review := &teakit.Diff{
-			Title: "Review the update",
-			Files: files,
-			Hint:  "↑/↓ scroll · ←/→ file · enter apply · esc back",
+		review := &teakit.ScrollViewer{
+			Title:   "Review the update",
+			Content: teakit.Diff(files),
+			Hint:    "↑/↓ scroll · pgup/pgdn page · ←/→ file · enter apply · esc back",
 		}
 		err := (&teakit.ScreenStack{Screen: review, Back: true, Home: hasHome}).Run(ctx)
 		if !errors.Is(err, teakit.ErrBack) {

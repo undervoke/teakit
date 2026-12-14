@@ -40,14 +40,15 @@ func demoNested(ctx context.Context) (string, error) {
 		},
 		Hint: "←/→ tab · ↓ in · esc back",
 	}
+	f := form(t)
 	t.Tabs = append(t.Tabs, teakit.Tab{Label: "Apply",
-		Page: review("Apply workspace settings?", t.Changes, teakit.Option{Label: "Apply", Form: teakit.Submit})})
+		Page: review("Apply workspace settings?", f, teakit.Option{Label: "Apply", Form: teakit.Submit})})
 	for _, page := range pages {
 		page.Hint = "↑/↓ move · space next · [/] tab · esc/backspace tabs"
 	}
 	general.Hint = "↑/↓ move · space next or go to · [/] tab · esc/backspace tabs"
 	sync.Hint = "↑/↓ move · space next · ← at top or esc/backspace column"
-	if err := (&teakit.ScreenStack{Screen: form(t), Home: hasHome}).Run(ctx); err != nil {
+	if err := (&teakit.ScreenStack{Screen: f, Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}
 	return strings.Join(changed(pages), ", "), nil
