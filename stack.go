@@ -57,14 +57,16 @@ type ScreenStack struct {
 // answer, as on a termination signal; and ErrLeave when they otherwise left.
 func (s *ScreenStack) Run(ctx context.Context, opts ...tea.ProgramOption) error {
 	m := NewScreenStackModel(s)
-	if err := show(ctx, m, opts); err != nil {
+	err := show(ctx, m, opts)
+	if !m.done {
+		// The program ended without an answer: stop what the screens run.
+		m.end(ErrInterrupt)
+	}
+	if err != nil {
 		if interrupted(ctx) {
 			return ErrInterrupt
 		}
 		return err
-	}
-	if !m.done {
-		return ErrInterrupt
 	}
 	return m.result
 }
@@ -131,18 +133,19 @@ func (m *ScreenStackModel) top() Screen { return m.entries[len(m.entries)-1].scr
 func (m *ScreenStackModel) Init() tea.Cmd { return begin(m.s.Screen) }
 
 // deliverTo passes msg to the first of screens that takes it, as the end of
-// what it runs in the background, and reports whether one did.
-func deliverTo(msg tea.Msg, screens ...Screen) (tea.Cmd, bool) {
+// what it runs in the background, and reports whether one did, with the
+// outcome that end has, such as a wait step's completion.
+func deliverTo(msg tea.Msg, screens ...Screen) (outcome, tea.Cmd, bool) {
 	for _, p := range screens {
 		if d, ok := p.(interface {
-			deliver(tea.Msg) (tea.Cmd, bool)
+			deliver(tea.Msg) (outcome, tea.Cmd, bool)
 		}); ok {
-			if cmd, ok := d.deliver(msg); ok {
-				return cmd, true
+			if out, cmd, ok := d.deliver(msg); ok {
+				return out, cmd, true
 			}
 		}
 	}
-	return nil, false
+	return kept, nil, false
 }
 
 // begin starts what screen p runs in the background, if anything.
@@ -195,9 +198,9 @@ func (m *ScreenStackModel) Update(msg tea.Msg) tea.Cmd {
 	screens := make([]Screen, len(m.entries))
 	for i, e := range m.entries {
 		screens[i] = e.screen
-	}
-	if cmd, ok := deliverTo(msg, screens...); ok {
-		return cmd
+		if out, cmd, ok := deliverTo(msg, e.screen); ok {
+			return tea.Batch(cmd, m.apply(i, out))
+		}
 	}
 	// A key window names the row that opened it, which a leave question may
 	// cover.
@@ -375,7 +378,7 @@ type WaitConfig struct {
 func Wait[T any](ctx context.Context, cfg WaitConfig, work func(context.Context) (T, error), opts ...tea.ProgramOption) (T, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	m := &waitModel[T]{cfg: cfg, spin: spinner.New(spinner.WithSpinner(spinner.MiniDot))}
+	m := &waitModel[T]{cfg: cfg, spin: newSpinner()}
 	m.work = func() tea.Msg {
 		v, err := work(ctx)
 		return waitResult[T]{m, v, err}

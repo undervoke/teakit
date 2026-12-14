@@ -56,8 +56,9 @@ func (s *Split) stop() {
 
 // deliver and returned pass on what reaches a container's pages, as they
 // do for a container that is the screen.
-func (s *Split) deliver(msg tea.Msg) (tea.Cmd, bool) {
-	return deliverTo(msg, s.Left, s.Right)
+func (s *Split) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) {
+	_, cmd, ok := deliverTo(msg, s.Left, s.Right)
+	return kept, cmd, ok
 }
 
 func (s *Split) returned() tea.Cmd { return tea.Batch(returnedTo(s.Left), returnedTo(s.Right)) }

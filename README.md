@@ -2,7 +2,7 @@
 
 Bubble Tea components with one set of key conventions, shared by my terminal tools. It is built for my own projects: the API may change at any time, and versions stay at v0.
 
-Run a question, fieldset, or scroll viewer with `ScreenStack{Screen: component}`, and put a screen that takes a submission in a `Form`, which goes through its steps and asks the tool's **leave question** before leaving loses changes. Show a cancellable wait with `Wait`. The **screen stack** can use the alternate screen so the shell's earlier text stays hidden. See [using and updating teakit](docs/consumers.md) for integration, version selection, and update PRs.
+Run a question, fieldset, or scroll viewer with `ScreenStack{Screen: component}`, and put a screen that takes a submission in a `Form`, which goes through its steps and asks the tool's **leave question** before leaving loses changes. Show a cancellable wait with `Wait`, or as a form's step with `WaitStep`. The **screen stack** can use the alternate screen so the shell's earlier text stays hidden. See [using and updating teakit](docs/consumers.md) for integration, version selection, and update PRs.
 
 Try every component and see the code behind it. Name a component, such as `select`, to go straight to it, or `styles` to see each role's look. A last argument of `altscreen` runs it on the alternate screen.
 
@@ -35,6 +35,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | An input, in a select or a fieldset: sized to its text, with its placeholder only until there is text, the unit as a fixed suffix, and without a unit the user types after the number | The unit, the placeholder, validation, and the form in which it stores the value |
 | The roles a text can have (`Header`, `Subhead`, `Focus`, `Chosen`, `Muted`, `Success`, `Warning`, `Error`), each one's look, and the role of each part of its screens | Which of its own words have a role |
 | When a form checks what it holds: every step shown on submit, and a text field also on Enter; a field hidden by what the others hold is skipped | The check, which may read the other fields, when a field shows, and what the submission itself refuses (`Form.Accept`) |
+| A wait as a form's step (`WaitStep`): a spinner while the work runs, the work's error in its place, the work run again each time the form reaches the step, and going back passing over it | The work, the wording of its error, and what its result changes in the steps after |
 | A screen stack (`ScreenStack`) that runs a screen as its own program, opens screens over it and draws it again when they close, and erases it when the user leaves it; a form (`Form`) that goes through its steps, submits them, and leaves them without drawing controls of its own; a form opened over another closes alone and returns to it | The flow between screens, the items drawn and declared as `Submit` or `Back` with `Option.Form`, whether to use the stack or a full-screen model, whether the flow runs on the alternate screen, validation of its own values, and the wording of its screens and key hints |
 
 ## Keys
@@ -48,6 +49,8 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | Anywhere | Enter | Do what the place does with it. Once the screen's selection is complete, a form goes on to its next step and submits from its last, and a screen outside a form ends with what it holds |
 | In a form, on an item declared `Option.Form: Submit` | Enter | Check the form's step and go on to the next, or from the last check every step and submit |
 | In a form, on an item declared `Option.Form: Back` | Enter | Go back a form step, or from the first leave, using the same leave question as Esc |
+| On a wait step | Esc, or q/Q | Cancel the work if it runs, and go back as anywhere. A failed wait keeps its error on the step until then |
+| In a form, on the step after a wait step | Esc, or q/Q | Go back past the wait step, which runs its work again when the form next reaches it |
 | Anywhere | Ctrl+C | Leave the form, asking first when leaving loses changes; a form opened over another closes alone and returns to it. Outside a form, leave the flow at once, for the home screen where the tool has one. It leaves at once on the leave question, during a wait and, on the alternate screen, between screens |
 | Anywhere outside text | / | Call the search filter of the place that holds the focus, where the tool offers one, on a line above what it narrows: a select, a multi-select, a fieldset's set of options or rows, or a row list. On tabs or a column, and in a page without a filter of its own, call the filter of the nearest tabs around that offer one, which narrows the rows of every page below and hides the tabs left with none. With that filter already on, go on typing in its query |
 | In a list of options or rows | Up/Down, k/j | Move between the options or rows |

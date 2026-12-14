@@ -11,7 +11,9 @@ import tea "charm.land/bubbletea/v2"
 // step, those not shown yet too, then Accept; the first refused shows, with
 // the focus on what it refused. Esc at the outer edge of a step, or Enter
 // on an Option declared Back, goes to the previous step, which keeps what
-// it holds; at the first step it leaves the form.
+// it holds; at the first step it leaves the form. A WaitStep goes on once
+// its work is done, runs it again each time it shows, and going back passes
+// over it.
 // Ctrl+C leaves it from any step, and from a screen a step opened. Leaving
 // while a step holds unsubmitted changes, or with Unsaved set, asks first
 // through Leave. A step may open a Form of its own, as an OpenRow's screen:
@@ -87,11 +89,12 @@ func (f *Form) ready(i int) {
 	f.Steps[i].resize(f.width)
 }
 
-// show goes to step i, and returns what it begins the first time it shows.
+// show goes to step i, and returns what it begins the first time it shows,
+// or each time for a step that runs as it shows.
 func (f *Form) show(i int) tea.Cmd {
 	f.ready(i)
 	f.at = i
-	if f.shown[i] {
+	if f.shown[i] && !passing(f.Steps[i]) {
 		return nil
 	}
 	f.shown[i] = true
@@ -152,40 +155,64 @@ func (f *Form) items(width int, focus bool) paneRows { return f.step().items(wid
 func (f *Form) edit(msg tea.Msg) tea.Cmd             { return f.step().edit(msg) }
 
 // deliver passes what a step runs in the background to it, even while
-// another screen covers the form.
-func (f *Form) deliver(msg tea.Msg) (tea.Cmd, bool) {
-	var shown []Screen
+// another screen covers the form. Its end moves the form only from the step
+// shown, and not while the leave question covers it: the step ends again
+// once the question closes.
+func (f *Form) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) {
 	for i, p := range f.Steps {
-		if f.shown[i] {
-			shown = append(shown, p)
+		if !f.shown[i] {
+			continue
 		}
+		out, cmd, ok := deliverTo(msg, p)
+		if !ok {
+			continue
+		}
+		if i != f.at || f.asking {
+			return kept, cmd, true
+		}
+		out, moved := f.move(out)
+		return out, tea.Batch(cmd, moved), true
 	}
-	return deliverTo(msg, shown...)
+	return kept, nil, false
 }
 
 func (f *Form) press(msg tea.KeyPressMsg, _ edges, room func() int) (outcome, tea.Cmd) {
 	f.message = message{}
 	out, cmd := f.step().press(msg, edges{form: true}, room)
+	out, moved := f.move(out)
+	return out, tea.Batch(cmd, moved)
+}
+
+// move carries out what the step shown ended with.
+func (f *Form) move(out outcome) (outcome, tea.Cmd) {
 	switch out {
 	case completed, submitted:
 		// The last step's checks run with the submission's.
 		if f.at+1 == len(f.Steps) {
-			out, shown := f.submit()
-			return out, tea.Batch(cmd, shown)
+			return f.submit()
 		}
 		if !accepted(f.step()) {
-			return kept, cmd
+			return kept, nil
 		}
-		return kept, tea.Batch(cmd, f.show(f.at+1))
+		return kept, f.show(f.at + 1)
 	case outEsc, outBack:
-		if f.at > 0 {
-			return kept, tea.Batch(cmd, f.show(f.at-1))
+		for i := f.at - 1; i >= 0; i-- {
+			if !passing(f.Steps[i]) {
+				return kept, f.show(i)
+			}
 		}
-		return f.leave(outEsc), cmd
+		return f.leave(outEsc), nil
 	case outOpen:
-		return outOpen, cmd
+		return outOpen, nil
 	}
-	return kept, cmd
+	return kept, nil
+}
+
+// passing reports that step p runs each time it shows, as a WaitStep, so
+// that going back passes over it.
+func passing(p Screen) bool {
+	r, ok := p.(interface{ passing() bool })
+	return ok && r.passing()
 }
 
 // submit checks every step, those not shown yet too, and shows the first

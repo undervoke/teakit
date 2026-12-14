@@ -216,10 +216,10 @@ func (t *Tabs) filterAt() *searchFilter          { return nil }
 func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	return t.shelf().pressRoot(msg, e, room)
 }
-func (t *Tabs) begin() tea.Cmd                      { return t.shelf().begin() }
-func (t *Tabs) stop()                               { t.shelf().stop() }
-func (t *Tabs) returned() tea.Cmd                   { return t.shelf().returned() }
-func (t *Tabs) deliver(msg tea.Msg) (tea.Cmd, bool) { return t.shelf().deliver(msg) }
+func (t *Tabs) begin() tea.Cmd                               { return t.shelf().begin() }
+func (t *Tabs) stop()                                        { t.shelf().stop() }
+func (t *Tabs) returned() tea.Cmd                            { return t.shelf().returned() }
+func (t *Tabs) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) { return t.shelf().deliver(msg) }
 
 func (t *Tabs) reviewed(g *Group) []reviewPage { return t.shelf().reviewPages(g) }
 func (t *Tabs) accepted() bool                 { return t.shelf().accepted() }
@@ -243,10 +243,10 @@ func (l *LeftTabs) filterAt() *searchFilter          { return nil }
 func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	return l.shelf().pressRoot(msg, e, room)
 }
-func (l *LeftTabs) begin() tea.Cmd                      { return l.shelf().begin() }
-func (l *LeftTabs) stop()                               { l.shelf().stop() }
-func (l *LeftTabs) returned() tea.Cmd                   { return l.shelf().returned() }
-func (l *LeftTabs) deliver(msg tea.Msg) (tea.Cmd, bool) { return l.shelf().deliver(msg) }
+func (l *LeftTabs) begin() tea.Cmd                               { return l.shelf().begin() }
+func (l *LeftTabs) stop()                                        { l.shelf().stop() }
+func (l *LeftTabs) returned() tea.Cmd                            { return l.shelf().returned() }
+func (l *LeftTabs) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) { return l.shelf().deliver(msg) }
 
 func (l *LeftTabs) reviewed(g *Group) []reviewPage { return l.shelf().reviewPages(g) }
 func (l *LeftTabs) accepted() bool                 { return l.shelf().accepted() }
@@ -334,8 +334,11 @@ func (s shelf) stop() {
 	}
 }
 
-func (s shelf) deliver(msg tea.Msg) (tea.Cmd, bool) {
-	return deliverTo(msg, s.leaves()...)
+// What ends in a page goes no further than the containers, as its
+// completion does.
+func (s shelf) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) {
+	_, cmd, ok := deliverTo(msg, s.leaves()...)
+	return kept, cmd, ok
 }
 
 // leaves returns the pages below that are not containers, each once.

@@ -69,6 +69,7 @@ var targets = []target{
 	{layouts, "SplitGrid", "the same pages in one frame joined by the line between them", split(teakit.BorderGrid), splitSource},
 	{layouts, "SplitBoxes", "the same pages, each in a box of its own", split(teakit.BorderBoxes), splitSource},
 	{display, "Wait", "show work in progress", demoWait, waitSource},
+	{display, "WaitStep", "wait for work as a form's step, with its error shown in place", demoWaitStep, waitStepSource},
 	{display, "Diff", "review changes", demoDiff, diffSource},
 	{display, "Styles", "see what each role looks like", demoStyles, stylesSource},
 }
