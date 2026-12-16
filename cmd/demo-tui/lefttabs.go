@@ -32,7 +32,7 @@ func demoLeftTabs(ctx context.Context) (string, error) {
 		Page: review("Save profiles?", f, teakit.Option{Label: "Save", Form: teakit.Submit})}}})
 	// The last tab of Services opens a search for a service and, once one is
 	// picked, adds its tab above itself, where the cursor then is.
-	service := &teakit.SelectField{Title: "Service", Typed: "add as typed",
+	service := &teakit.SelectField{Title: "Service", Typed: "add as typed", Filter: true,
 		Options: []teakit.Option{{Label: "Backup"}, {Label: "Calendar"}, {Label: "Mail"}}}
 	search := &teakit.Fieldset{Title: "Add a service", Fields: []teakit.FieldsetField{{Field: service}},
 		Hint: "/ filter · ↑/↓ move · enter add · esc back"}

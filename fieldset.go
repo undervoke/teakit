@@ -646,26 +646,32 @@ type SelectField struct {
 	// FilterShown keeps the search filter's box shown while it is off, and lets
 	// / call it as Filter does.
 	FilterShown bool
-	// Typed, when set, notes a last row that holds the filter's text while it
-	// has any, for a value the options do not offer, and lets / call the
-	// filter without Filter. Picking it sets Text.
+	// Typed, when set, notes a last row that takes typed text of its own, for
+	// a value the options do not offer. The search filter does not narrow
+	// it. Picking it sets Text.
 	Typed string
 	// Pick is the option picked, or -1 for none yet, which the fieldset does not
 	// accept unless Text holds a typed value.
 	Pick int
-	// Text is the filter's text picked from the Typed row, while Pick is -1.
+	// Text is the text picked from the Typed row, while Pick is -1.
 	Text string
 
 	listState
-	at      int // the option at the cursor, or the Typed row past them
+	at      int   // the option at the cursor, or the Typed row past them
+	entry   Input // the Typed row's text
 	invalid string
 }
 
 // list returns the field as the list it is, whose keys it takes: a number
 // or enter picks, and / calls its filter.
 func (f *SelectField) list() list {
-	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.at,
-		typed: f.Typed, one: true, pick: &f.Pick, text: &f.Text, filters: f.Filter || f.FilterShown || f.Typed != "", kept: f.FilterShown}
+	l := list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.at,
+		one: true, pick: &f.Pick, text: &f.Text, filters: f.Filter || f.FilterShown, kept: f.FilterShown}
+	if f.Typed != "" {
+		l.options = append(f.Options[:len(f.Options):len(f.Options)], Option{Note: f.Typed})
+		l.input = &f.entry
+	}
+	return l
 }
 
 func (f *SelectField) start() {
@@ -673,22 +679,30 @@ func (f *SelectField) start() {
 	if f.Pick >= 0 {
 		f.Text = ""
 	}
+	f.entry = Input{Value: f.Text}
 	f.list().start()
 }
 
 func (f *SelectField) stops() (int, int) { return f.list().tree().at(f.at) }
 
 func (f *SelectField) point(pos int) {
-	f.at, f.digit = f.list().tree().stops[pos], ""
+	l := f.list()
+	f.at, f.digit = l.tree().stops[pos], ""
+	l.focusInput()
 }
 
 func (f *SelectField) group(dir int) bool {
+	l := f.list()
 	f.digit = ""
-	return f.list().tree().toGroup(&f.at, dir)
+	defer l.focusInput()
+	return l.tree().toGroup(&f.at, dir)
 }
 
-func (f *SelectField) blur()                        { f.message = message{} }
-func (f *SelectField) types() bool                  { return false }
+func (f *SelectField) blur() {
+	f.message = message{}
+	f.entry.text.Blur()
+}
+func (f *SelectField) types() bool                  { return f.list().typing() }
 func (f *SelectField) editing() bool                { return f.filter.caret }
 func (f *SelectField) reviewed(*Group) []reviewPage { return nil }
 func (f *SelectField) resize(int)                   {}
@@ -772,7 +786,7 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 	l := f.list()
 	shown := l.shown()
 	v := listView{
-		groupTree: optionsTree(shown, false), cursor: f.at, after: f.After,
+		groupTree: optionsTree(shown, l.input != nil), cursor: f.at, after: f.After,
 		before: func(i int) []string { return shown[i].Before },
 	}
 	r := v.rows(width-2, func(i, rank, width int) ([]string, int) {
@@ -785,7 +799,11 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		case !here && picked:
 			marker = "> "
 		}
-		drawn := indented(marker+numbered(rank, len(v.numbers)), o.annotated(o.Label, ""), width)
+		label := o.Label
+		if l.entered(i) {
+			label = f.entry.view()
+		}
+		drawn := indented(marker+numbered(rank, len(v.numbers)), o.annotated(label, ""), width)
 		switch {
 		case o.ReadOnly != "" && !focused:
 			drawn = Muted.Render(drawn)
@@ -795,10 +813,6 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		return strings.Split(drawn, "\n"), 0
 	})
 	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, f.FilterShown, r, width, here)
-	// A typed pick shows below the options once its row is gone.
-	if f.Pick < 0 && f.Text != "" && l.typedText() == "" {
-		lines = append(lines, Chosen.Render(indented("    "+numbered(-1, len(v.numbers)), f.Text, width))+"  "+Muted.Render(f.Typed))
-	}
 	return append(lines, drawUnder(Error, cmp.Or(f.message.text, f.invalid), width)...), cursor
 }
 

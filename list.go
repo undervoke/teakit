@@ -25,8 +25,7 @@ type list struct {
 	after   []string
 	cursor  *int
 	depth   int    // the depth left and right jump between
-	input   *Input // a Select's input, in the last option's place
-	typed   string // the note of a SelectField's Typed row; empty for none
+	input   *Input // the input in the last option's place: a Select's, or a SelectField's Typed row
 	one     bool   // takes one pick: a Select or a SelectField
 	pick    *int   // a SelectField's pick; nil where enter answers with the cursor
 	text    *string
@@ -100,26 +99,20 @@ func (c *checkList) keepOrder() {
 }
 
 // shown returns the options as shown, the others excluded: those that are
-// not hidden and that the filter lets through, the input, and the Typed row
-// while the filter has text. It counts the filter's matches.
+// not hidden and that the filter lets through, and the input. It counts the
+// filter's matches.
 func (l list) shown() []Option {
 	n := len(l.options)
 	if l.input != nil && n > 0 {
 		n-- // the input stays
 	}
-	options := append(l.filter.narrow(l.options[:n], l.hidden), l.options[n:]...)
-	if text := l.typedText(); text != "" {
-		options = append(options, Option{Label: text, Note: l.typed})
-	}
-	return options
+	return append(l.filter.narrow(l.options[:n], l.hidden), l.options[n:]...)
 }
 
-// typedText returns the text of the Typed row, or "" while it is not shown.
-func (l list) typedText() string {
-	if l.typed == "" {
-		return ""
-	}
-	return strings.TrimSpace(l.filter.query.Value)
+// entered reports whether option j is the input of a list that keeps its
+// text as the pick: a SelectField's Typed row.
+func (l list) entered(j int) bool {
+	return l.input != nil && l.pick != nil && j == len(l.options)-1
 }
 
 func (l list) tree() groupTree { return optionsTree(l.shown(), l.input != nil) }
@@ -258,11 +251,10 @@ func (l list) formEnter(e edges, key string, t groupTree) outcome {
 	return kept
 }
 
-// picked reports whether option j, or the Typed row past the options, is
-// the field's pick.
+// picked reports whether option j, or the Typed row, is the field's pick.
 func (l list) picked(j int) bool {
-	if j == len(l.options) {
-		return *l.pick < 0 && *l.text != "" && *l.text == l.typedText()
+	if l.entered(j) {
+		return *l.pick < 0 && *l.text != "" && *l.text == strings.TrimSpace(l.input.Value)
 	}
 	return j == *l.pick
 }
@@ -274,8 +266,12 @@ func (l list) pickAt() bool {
 	if !slices.Contains(l.tree().stops, at) {
 		return false
 	}
-	if at == len(l.options) {
-		*l.pick, *l.text = -1, l.typedText()
+	if l.entered(at) {
+		text := strings.TrimSpace(l.input.Value)
+		if text == "" {
+			return false
+		}
+		*l.pick, *l.text = -1, text
 		return true
 	}
 	if why := l.options[at].ReadOnly; why != "" && (l.pick == nil || at != *l.pick) {

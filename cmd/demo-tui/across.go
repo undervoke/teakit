@@ -51,7 +51,7 @@ func demoAcross(ctx context.Context, border teakit.Border) (string, error) {
 		return out
 	}
 	provider := &teakit.SelectField{Title: "Provider", Options: options(providers), Pick: -1, Filter: true}
-	model := &teakit.SelectField{Title: "Model", Options: options(models), Pick: -1, Typed: "as typed"}
+	model := &teakit.SelectField{Title: "Model", Options: options(models), Pick: -1, Typed: "as typed", Filter: true}
 	variant := &teakit.SelectField{Title: "Variant", Options: options(variants), Pick: -1, Filter: true}
 	picked := func(f *teakit.SelectField) string {
 		if f.Pick >= 0 {
