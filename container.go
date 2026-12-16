@@ -805,7 +805,7 @@ func (s shelf) switchNearest(left, back bool) bool {
 	if s.focusedPage().switchNearest(left, back) {
 		return true
 	}
-	if s.left != left {
+	if s.left != left || len(s.tabs) == 0 {
 		return false
 	}
 	dir := 1
@@ -842,7 +842,7 @@ func (s shelf) wrapUp() {
 		level.bar = false
 	}
 	last := path[len(path)-1]
-	if last.left {
+	if last.left && len(last.tabs) > 0 {
 		shown := last.shownEntries()
 		*last.active = shown[len(shown)-1]
 		last.land(true)
