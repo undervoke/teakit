@@ -118,7 +118,6 @@ func (c *Rows) grow() {
 	}
 }
 
-func (c *Rows) resize(int)     {}
 func (c *Rows) entering() bool { return c.editor() >= 0 || c.filter.caret }
 func (c *Rows) filterAt() *searchFilter {
 	if !c.Filter {
@@ -515,6 +514,7 @@ func (c *Rows) names(rows []int) string {
 }
 
 func (c *Rows) reviewed(g *Group) []reviewPage { return []reviewPage{{g, c}} }
+func (c *Rows) resize(int)                     {}
 func (c *Rows) held() string                   { return strings.Join(c.value, "\x1f") }
 
 // tally counts the rows whose value in effect is not where they started.

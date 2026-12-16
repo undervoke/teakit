@@ -56,17 +56,17 @@ func (m *MultiSelect) start() {
 	m.from = m.held()
 }
 
-func (m *MultiSelect) resize(int)                   {}
 func (m *MultiSelect) edit(msg tea.Msg) tea.Cmd     { return m.list().edit(msg) }
+func (m *MultiSelect) reviewed(*Group) []reviewPage { return nil }
+func (m *MultiSelect) resize(int)                   {}
 func (m *MultiSelect) entering() bool               { return m.list().entering() }
 func (m *MultiSelect) loses() bool                  { return m.held() != m.from }
 func (m *MultiSelect) land(last bool)               { m.list().land(last) }
 func (m *MultiSelect) filterAt() *searchFilter      { return m.list().filterAt() }
 func (m *MultiSelect) items(w int, f bool) paneRows { return m.list().items(w, f) }
 
-func (m *MultiSelect) reviewed(*Group) []reviewPage { return nil }
-func (m *MultiSelect) accepted() bool               { return m.list().accepted() }
-func (m *MultiSelect) held() string                 { return fmt.Sprint(m.Checked) }
+func (m *MultiSelect) accepted() bool { return m.list().accepted() }
+func (m *MultiSelect) held() string   { return fmt.Sprint(m.Checked) }
 
 func (m *MultiSelect) tally(widest bool) tally { return checkTally(m.Options, m.Checked, widest) }
 

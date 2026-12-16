@@ -68,17 +68,17 @@ func (s *Select) typed() string {
 // check can read what other screens hold.
 func (s *Select) accepted() bool { return !s.list().typing() || s.Input.check() }
 
-func (s *Select) resize(int)     {}
 func (s *Select) loses() bool    { return s.typed() != s.from }
 func (s *Select) entering() bool { return s.list().entering() }
 
-func (s *Select) edit(msg tea.Msg) tea.Cmd { return s.list().edit(msg) }
-
-func (s *Select) land(last bool)               { s.list().land(last) }
-func (s *Select) filterAt() *searchFilter      { return s.list().filterAt() }
+func (s *Select) edit(msg tea.Msg) tea.Cmd     { return s.list().edit(msg) }
 func (s *Select) reviewed(*Group) []reviewPage { return nil }
+func (s *Select) resize(int)                   {}
 func (s *Select) tally(bool) tally             { return tally{} }
-func (s *Select) held() string                 { return s.typed() }
+
+func (s *Select) land(last bool)          { s.list().land(last) }
+func (s *Select) filterAt() *searchFilter { return s.list().filterAt() }
+func (s *Select) held() string            { return s.typed() }
 
 func (s *Select) narrow(qs []query) (n int, stays bool) {
 	s.hidden, n, stays = hide(s.Options, qs)

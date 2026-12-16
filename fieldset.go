@@ -188,7 +188,6 @@ func (f *Fieldset) opened() (Screen, func()) {
 		f.settle()
 	}
 }
-func (f *Fieldset) narrow([]query) (int, bool) { return 0, true }
 
 // filterAt returns the filter of the field at the cursor.
 func (f *Fieldset) filterAt() *searchFilter {
@@ -205,6 +204,8 @@ func (f *Fieldset) reviewed(g *Group) []reviewPage {
 	}
 	return pages
 }
+
+func (f *Fieldset) narrow([]query) (int, bool) { return 0, true }
 
 func (f *Fieldset) tally(widest bool) tally {
 	var t tally
@@ -555,16 +556,17 @@ func (f *InputField) point(int) {
 	f.text.Focus()
 }
 
-func (f *InputField) types() bool                  { return true }
-func (f *InputField) stops() (int, int)            { return 0, 1 }
-func (f *InputField) blur()                        { f.text.Blur() }
-func (f *InputField) group(int) bool               { return false }
+func (f *InputField) types() bool       { return true }
+func (f *InputField) stops() (int, int) { return 0, 1 }
+func (f *InputField) blur()             { f.text.Blur() }
+
 func (f *InputField) editing() bool                { return false }
-func (f *InputField) filterAt() *searchFilter      { return nil }
+func (f *InputField) reviewed(*Group) []reviewPage { return nil }
+func (f *InputField) group(int) bool               { return false }
 func (f *InputField) opened() (Screen, func())     { return nil, nil }
 func (f *InputField) linked() Page                 { return nil }
-func (f *InputField) reviewed(*Group) []reviewPage { return nil }
 func (f *InputField) tally(bool) tally             { return tally{} }
+func (f *InputField) filterAt() *searchFilter      { return nil }
 func (f *InputField) settle() bool                 { return false }
 
 func (f *InputField) resize(width int) {
@@ -681,15 +683,15 @@ func (f *SelectField) group(dir int) bool {
 	return f.list().tree().toGroup(&f.at, dir)
 }
 
-func (f *SelectField) types() bool                  { return false }
 func (f *SelectField) blur()                        { f.message = message{} }
-func (f *SelectField) resize(int)                   {}
-func (f *SelectField) reviewed(*Group) []reviewPage { return nil }
-func (f *SelectField) tally(bool) tally             { return tally{} }
+func (f *SelectField) types() bool                  { return false }
 func (f *SelectField) editing() bool                { return f.filter.caret }
-func (f *SelectField) filterAt() *searchFilter      { return f.list().filterAt() }
+func (f *SelectField) reviewed(*Group) []reviewPage { return nil }
+func (f *SelectField) resize(int)                   {}
 func (f *SelectField) opened() (Screen, func())     { return nil, nil }
 func (f *SelectField) linked() Page                 { return nil }
+func (f *SelectField) tally(bool) tally             { return tally{} }
+func (f *SelectField) filterAt() *searchFilter      { return f.list().filterAt() }
 
 // settle offers the options for what the other fields hold, and undoes a
 // pick no longer offered.
@@ -867,8 +869,6 @@ func (f *CheckField) stops() (int, int)  { return f.list().tree().at(f.cursor) }
 func (f *CheckField) point(pos int)      { f.cursor = f.list().tree().stops[pos] }
 func (f *CheckField) group(dir int) bool { return f.list().tree().toGroup(&f.cursor, dir) }
 
-func (f *CheckField) types() bool { return false }
-
 // settle readies options added since the last call, unchecked, offers the
 // options for what the other fields hold, and undoes the checks no longer
 // offered.
@@ -890,7 +890,6 @@ func (f *CheckField) settle() bool {
 
 func (f *CheckField) filterAt() *searchFilter { return f.list().filterAt() }
 func (f *CheckField) blur()                   { f.message = message{} }
-func (f *CheckField) resize(int)              {}
 
 // update completes on enter, as a MultiSelect does.
 func (f *CheckField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
@@ -921,9 +920,11 @@ func (f *CheckField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 
 func (f *CheckField) accepted() bool               { return f.list().accepted() }
 func (f *CheckField) held() string                 { return fmt.Sprint(f.Checked) }
-func (f *CheckField) reviewed(*Group) []reviewPage { return nil }
 func (f *CheckField) tally(widest bool) tally      { return checkTally(f.Options, f.Checked, widest) }
+func (f *CheckField) types() bool                  { return false }
 func (f *CheckField) editing() bool                { return f.filter.caret }
+func (f *CheckField) reviewed(*Group) []reviewPage { return nil }
+func (f *CheckField) resize(int)                   {}
 func (f *CheckField) opened() (Screen, func())     { return nil, nil }
 func (f *CheckField) linked() Page                 { return nil }
 
@@ -952,20 +953,20 @@ type OrderField struct {
 }
 
 func (f *OrderField) start()                       { f.message = message{} }
-func (f *OrderField) types() bool                  { return false }
 func (f *OrderField) stops() (int, int)            { return f.cursor, len(f.Pool.Order) }
 func (f *OrderField) point(pos int)                { f.cursor = pos }
 func (f *OrderField) blur()                        { f.message = message{} }
+func (f *OrderField) types() bool                  { return false }
+func (f *OrderField) editing() bool                { return false }
+func (f *OrderField) reviewed(*Group) []reviewPage { return nil }
 func (f *OrderField) group(int) bool               { return false }
 func (f *OrderField) resize(int)                   {}
-func (f *OrderField) editing() bool                { return false }
+func (f *OrderField) opened() (Screen, func())     { return nil, nil }
+func (f *OrderField) linked() Page                 { return nil }
+func (f *OrderField) tally(bool) tally             { return tally{} }
 func (f *OrderField) filterAt() *searchFilter      { return nil }
 func (f *OrderField) accepted() bool               { return true }
 func (f *OrderField) held() string                 { return fmt.Sprint(f.Pool.Order) }
-func (f *OrderField) reviewed(*Group) []reviewPage { return nil }
-func (f *OrderField) tally(bool) tally             { return tally{} }
-func (f *OrderField) opened() (Screen, func())     { return nil, nil }
-func (f *OrderField) linked() Page                 { return nil }
 
 // settle keeps the cursor on an option the pool still holds.
 func (f *OrderField) settle() bool {
@@ -1063,8 +1064,6 @@ func (f *ToggleField) stops() (int, int)  { return f.c.tree().at(f.c.Cursor) }
 func (f *ToggleField) point(pos int)      { f.c.Cursor = f.c.tree().stops[pos] }
 func (f *ToggleField) group(dir int) bool { return f.c.tree().toGroup(&f.c.Cursor, dir) }
 
-func (f *ToggleField) types() bool      { return false }
-func (f *ToggleField) settle() bool     { return false }
 func (f *ToggleField) blur()            { f.c.message = message{} }
 func (f *ToggleField) resize(width int) { f.c.resize(width) }
 
@@ -1091,6 +1090,8 @@ func (f *ToggleField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	return kept, cmd
 }
 
+func (f *ToggleField) types() bool              { return false }
+func (f *ToggleField) settle() bool             { return false }
 func (f *ToggleField) editing() bool            { return f.c.entering() }
 func (f *ToggleField) filterAt() *searchFilter  { return f.c.filterAt() }
 func (f *ToggleField) opened() (Screen, func()) { return f.c.opened() }

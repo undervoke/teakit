@@ -135,6 +135,14 @@ func (w *WaitStep) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, t
 	return out, nil
 }
 
+func (w *WaitStep) items(int, bool) paneRows     { return paneRows{} }
+func (w *WaitStep) edit(tea.Msg) tea.Cmd         { return nil }
+func (w *WaitStep) entering() bool               { return false }
+func (w *WaitStep) loses() bool                  { return false }
+func (w *WaitStep) accepted() bool               { return true }
+func (w *WaitStep) reviewed(*Group) []reviewPage { return nil }
+func (w *WaitStep) resize(int)                   {}
+
 func (w *WaitStep) chrome() chrome {
 	c := chrome{title: w.Title, body: w.Body, hint: w.Hint}
 	switch w.state {
@@ -145,11 +153,3 @@ func (w *WaitStep) chrome() chrome {
 	}
 	return c
 }
-
-func (w *WaitStep) resize(int)                   {}
-func (w *WaitStep) items(int, bool) paneRows     { return paneRows{} }
-func (w *WaitStep) edit(tea.Msg) tea.Cmd         { return nil }
-func (w *WaitStep) entering() bool               { return false }
-func (w *WaitStep) loses() bool                  { return false }
-func (w *WaitStep) accepted() bool               { return true }
-func (w *WaitStep) reviewed(*Group) []reviewPage { return nil }

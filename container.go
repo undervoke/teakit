@@ -177,19 +177,20 @@ func actionPages(tabs []Tab) []Tab {
 type action struct{ blank }
 
 func (action) start()                       {}
-func (action) reviewed(*Group) []reviewPage { return nil }
-func (action) accepted() bool               { return true }
-func (action) tally(bool) tally             { return tally{} }
-func (action) narrow([]query) (int, bool)   { return 0, true }
-func (action) held() string                 { return "" }
-func (action) resize(int)                   {}
 func (action) chrome() chrome               { return chrome{} }
 func (action) items(int, bool) paneRows     { return paneRows{} }
 func (action) edit(tea.Msg) tea.Cmd         { return nil }
 func (action) entering() bool               { return false }
 func (action) loses() bool                  { return false }
-func (action) land(bool)                    {}
+func (action) accepted() bool               { return true }
+func (action) reviewed(*Group) []reviewPage { return nil }
+func (action) resize(int)                   {}
+func (action) tally(bool) tally             { return tally{} }
 func (action) filterAt() *searchFilter      { return nil }
+func (action) land(bool)                    {}
+func (action) narrow([]query) (int, bool)   { return 0, true }
+func (action) held() string                 { return "" }
+
 func (action) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	switch key := msg.String(); {
 	case key == "enter" || key == "space":

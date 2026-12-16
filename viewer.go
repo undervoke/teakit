@@ -43,6 +43,16 @@ type ScrollViewer struct {
 	past  bool // an anchor jump may land beyond the last full page
 }
 
+func (v *ScrollViewer) edit(tea.Msg) tea.Cmd         { return nil }
+func (v *ScrollViewer) entering() bool               { return false }
+func (v *ScrollViewer) loses() bool                  { return false }
+func (v *ScrollViewer) accepted() bool               { return true }
+func (v *ScrollViewer) reviewed(*Group) []reviewPage { return nil }
+func (v *ScrollViewer) tally(bool) tally             { return tally{} }
+func (v *ScrollViewer) filterAt() *searchFilter      { return nil }
+func (v *ScrollViewer) narrow([]query) (int, bool)   { return 0, true }
+func (v *ScrollViewer) held() string                 { return "" }
+
 func (v *ScrollViewer) start() { v.land(false) }
 
 func (v *ScrollViewer) resize(width int) {
@@ -50,16 +60,7 @@ func (v *ScrollViewer) resize(width int) {
 	v.rows, v.heads = v.Content.ScrollRows(max(width, 1))
 }
 
-func (v *ScrollViewer) edit(tea.Msg) tea.Cmd         { return nil }
-func (v *ScrollViewer) entering() bool               { return false }
-func (v *ScrollViewer) loses() bool                  { return false }
-func (v *ScrollViewer) reviewed(*Group) []reviewPage { return nil }
-func (v *ScrollViewer) accepted() bool               { return true }
-func (v *ScrollViewer) tally(bool) tally             { return tally{} }
-func (v *ScrollViewer) narrow([]query) (int, bool)   { return 0, true }
-func (v *ScrollViewer) filterAt() *searchFilter      { return nil }
-func (v *ScrollViewer) held() string                 { return "" }
-func (v *ScrollViewer) scrolls() bool                { return true }
+func (v *ScrollViewer) scrolls() bool { return true }
 
 func (v *ScrollViewer) land(last bool) {
 	v.top, v.past = 0, false
