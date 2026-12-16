@@ -26,12 +26,12 @@ func (l optionList) rows(width int) rows {
 		before: func(i int) []string { return l.options[i].Before },
 	}
 	return v.rows(width, func(i, rank, width int) ([]string, int) {
-		return strings.Split(l.option(i, rank, len(v.stops), width), "\n"), 0
+		return strings.Split(l.option(i, rank, len(v.numbers), width), "\n"), 0
 	})
 }
 
-// option draws option i at position pos among the options the cursor stops
-// at; one it passes over has no number.
+// option draws option i at position pos among the numbered options; one
+// without a number has pos -1.
 func (l optionList) option(i, pos, total, width int) string {
 	number := numbered(pos, total)
 	switch {
@@ -74,7 +74,7 @@ func (l optionList) option(i, pos, total, width int) string {
 }
 
 // numbered returns the number of the option at position pos among total, or
-// as many spaces for one the cursor passes over.
+// as many spaces for one without a number.
 func numbered(pos, total int) string {
 	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(total)), pos+1)
 	if pos < 0 {

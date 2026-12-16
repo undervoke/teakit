@@ -781,7 +781,7 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		case !here && picked:
 			marker = "> "
 		}
-		drawn := indented(marker+numbered(rank, len(v.stops)), o.annotated(o.Label, ""), width)
+		drawn := indented(marker+numbered(rank, len(v.numbers)), o.annotated(o.Label, ""), width)
 		switch {
 		case o.ReadOnly != "" && !focused:
 			drawn = Muted.Render(drawn)
@@ -793,7 +793,7 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, r, width, here)
 	// A typed pick shows below the options once its row is gone.
 	if f.Pick < 0 && f.Text != "" && l.typedText() == "" {
-		lines = append(lines, Chosen.Render(indented("    "+numbered(-1, len(v.stops)), f.Text, width))+"  "+Muted.Render(f.Typed))
+		lines = append(lines, Chosen.Render(indented("    "+numbered(-1, len(v.numbers)), f.Text, width))+"  "+Muted.Render(f.Typed))
 	}
 	return append(lines, drawUnder(Error, cmp.Or(f.message.text, f.invalid), width)...), cursor
 }

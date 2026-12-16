@@ -60,7 +60,8 @@ type Option struct {
 	Keywords string
 	// Unfocusable shows the option while the cursor passes over it, so it is
 	// never picked or changed, and checking all leaves it as it is. A list of
-	// only such options takes no cursor, as an empty one.
+	// only such options takes no cursor, as an empty one. It has no number
+	// unless ReadOnly says why it cannot be picked; that number picks nothing.
 	Unfocusable bool
 	// Requires holds indices of earlier options that a checkbox needs
 	// checked, or that a ToggleRow needs on.
@@ -72,9 +73,10 @@ func (o *Option) option() *Option { return o }
 
 // groupTree keeps display positions separate from input indices.
 type groupTree struct {
-	order []int
-	stops []int      // the items of order the cursor stops at
-	paths [][]*Group // by input index, from the root down
+	order   []int
+	stops   []int      // the items of order the cursor stops at
+	numbers []int      // the items of order that show a number
+	paths   [][]*Group // by input index, from the root down
 }
 
 func buildTree(n int, group func(int) *Group, include func(int) bool) groupTree {
@@ -120,13 +122,14 @@ func buildTree(n int, group func(int) *Group, include func(int) bool) groupTree 
 		}
 	}
 	walk(nil)
-	t.stops = t.order
+	t.stops, t.numbers = t.order, t.order
 	return t
 }
 
 // addLast puts a pane's own final item outside the group tree.
 func (t *groupTree) addLast() {
 	t.stops = append(slices.Clone(t.stops), len(t.paths))
+	t.numbers = append(slices.Clone(t.numbers), len(t.paths))
 	t.order = append(t.order, len(t.paths))
 	t.paths = append(t.paths, nil)
 }
@@ -138,6 +141,7 @@ func optionsTree(options []Option, input bool) groupTree {
 	}
 	t := buildTree(n, func(i int) *Group { return options[i].Group }, func(i int) bool { return !options[i].Excluded })
 	t.stops = slices.DeleteFunc(slices.Clone(t.order), func(i int) bool { return options[i].Unfocusable })
+	t.numbers = slices.DeleteFunc(slices.Clone(t.order), func(i int) bool { return options[i].Unfocusable && options[i].ReadOnly == "" })
 	if n < len(options) {
 		if options[n].Excluded {
 			t.paths = append(t.paths, nil)
@@ -176,15 +180,22 @@ func (t groupTree) visibleFocus(index int) int {
 	return index
 }
 
+// A number counts the items that show one, so a number the cursor cannot
+// stop at picks nothing.
 func (t groupTree) pick(key string, cursor *int, typed *string) bool {
-	pos := slices.Index(t.stops, *cursor)
+	items := t.stops
+	if len(key) == 1 && key[0] >= '0' && key[0] <= '9' {
+		items = t.numbers
+	}
+	pos := slices.Index(items, *cursor)
 	if pos < 0 {
 		pos = *cursor
 	}
-	numbered := moveKey(key, &pos, typed, len(t.stops))
-	if pos >= 0 && pos < len(t.stops) {
-		*cursor = t.stops[pos]
+	numbered := moveKey(key, &pos, typed, len(items))
+	if pos < 0 || pos >= len(items) || !slices.Contains(t.stops, items[pos]) {
+		return false
 	}
+	*cursor = items[pos]
 	return numbered
 }
 
@@ -277,8 +288,8 @@ type listView struct {
 }
 
 // rows draws the tree's headers and separators around its focusable items.
-// draw gets each item's rank among the stops, -1 for one the cursor passes
-// over.
+// draw gets each item's rank among the numbered items, -1 for one without a
+// number.
 func (l listView) rows(width int, draw func(i, rank, width int) ([]string, int)) rows {
 	type tally struct{ checked, total int }
 	totals := make(map[*Group]tally)
@@ -296,7 +307,7 @@ func (l listView) rows(width int, draw func(i, rank, width int) ([]string, int))
 	}
 	var r rows
 	var previous []*Group
-	stop := 0 // stops runs through order in the same sequence
+	next := 0 // numbers runs through order in the same sequence
 	for pos, i := range l.order {
 		path := l.paths[i]
 		common := 0
@@ -329,9 +340,9 @@ func (l listView) rows(width int, draw func(i, rank, width int) ([]string, int))
 			pad += groupIndent
 		}
 		rank := -1
-		if stop < len(l.stops) && l.stops[stop] == i {
-			rank = stop
-			stop++
+		if next < len(l.numbers) && l.numbers[next] == i {
+			rank = next
+			next++
 		}
 		item, at := draw(i, rank, max(width-len(pad), 1))
 		if i == l.cursor {
