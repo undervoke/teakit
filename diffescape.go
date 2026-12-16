@@ -92,12 +92,8 @@ func diffEscapeU(r rune) bool {
 	return false
 }
 
-// diffWrapLine escapes raw text and wraps it, preserving every source space.
-func diffWrapLine(s string, width int) []string {
-	return diffWrapIndented(s, width, 0)
-}
-
-// diffWrapIndented reserves the continuation indent before packing each row.
+// diffWrapIndented escapes raw text and wraps it, preserving every source
+// space, and reserves the continuation indent before packing each row.
 // A glyph or escape wider than the entire box still gets its own row.
 func diffWrapIndented(s string, width, indent int) []string {
 	atoms := diffAtoms(s)

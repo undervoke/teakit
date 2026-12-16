@@ -185,7 +185,7 @@ func (action) narrow([]query) (int, bool)   { return 0, true }
 func (action) held() string                 { return "" }
 func (action) resize(int)                   {}
 func (action) chrome() chrome               { return chrome{} }
-func (action) items(int, bool) paneRows     { return paneRows{window: func(int) []string { return nil }} }
+func (action) items(int, bool) paneRows     { return paneRows{} }
 func (action) edit(tea.Msg) tea.Cmd         { return nil }
 func (action) entering() bool               { return false }
 func (action) loses() bool                  { return false }
@@ -346,7 +346,7 @@ func (s shelf) leaves() []Screen {
 	var pages []Screen
 	for _, c := range s.containers() {
 		for _, tab := range c.tabs {
-			if _, nested := tab.Page.(container); tab.Page != nil && !nested {
+			if _, nested := tab.Page.(container); !nested {
 				pages = append(pages, tab.Page)
 			}
 		}
@@ -554,10 +554,7 @@ func (s shelf) resize(width int, root bool) {
 }
 
 func (s shelf) items(width int) paneRows {
-	return paneRows{
-		all:    s.layout(width, -1).draw(),
-		window: func(room int) []string { return s.layout(width, room).draw() },
-	}
+	return laid(func(room int) []string { return s.layout(width, room).draw() })
 }
 
 // reviewPages lists the lists of the pages in order, each under a group
@@ -777,12 +774,10 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 			}
 			fallthrough
 		case "enter":
-			switch {
-			case acts:
+			if acts {
 				return outOpen, nil
-			default:
-				s.goIn()
 			}
+			s.goIn()
 		case "f":
 			s.toggleFavorite()
 		}

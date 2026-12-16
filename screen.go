@@ -99,8 +99,7 @@ const (
 
 // paneEdge is where keys leave a pane.
 func paneEdge(key string, e edges) outcome {
-	switch {
-	case key == "esc" || key == "backspace" && e.level:
+	if key == "esc" || key == "backspace" && e.level {
 		return outEsc
 	}
 	return kept
@@ -128,14 +127,14 @@ type message struct {
 
 // chrome is the text around the items, with the pane's current hint.
 type chrome struct {
-	title        string
-	prefix, side string // before the title and beside its last line
-	body         func(width int) string
-	field        string // a line being typed, above the message
-	message      message
-	note         func(width int) string // shown, Muted, without a message
-	hint         string
-	keepEmpty    bool // option lists reserve a title and hint row
+	title     string
+	prefix    string // before the title
+	body      func(width int) string
+	field     string // a line being typed, above the message
+	message   message
+	note      func(width int) string // shown, Muted, without a message
+	hint      string
+	keepEmpty bool // option lists reserve a title and hint row
 }
 
 func (c chrome) draw(width int, items func(int) paneRows) frame {
@@ -147,7 +146,7 @@ func (c chrome) draw(width int, items func(int) paneRows) frame {
 		} else {
 			title = Wrap(c.title, width)
 		}
-		f.above = beside(strings.Split(Header.Render(title), "\n"), c.side, width)
+		f.above = strings.Split(Header.Render(title), "\n")
 	}
 	if c.body != nil {
 		f.above = append(f.above, strings.Split(c.body(width), "\n")...)

@@ -49,7 +49,6 @@ type checkList struct {
 type listResult struct {
 	out     outcome
 	entered bool // enter, or a complete number in a list that takes one pick
-	changed bool // the pick or the checks changed
 	cmd     tea.Cmd
 }
 
@@ -276,13 +275,12 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 	case key == "enter", numbered && l.one && !l.typing():
 		r.entered = true
 	case l.checks != nil && (key == "space" && len(t.stops) > 0 || key == "a" || key == "n"):
-		r.changed = l.changeChecks(key, *l.cursor)
+		l.changeChecks(key, *l.cursor)
 	case l.pick != nil && key == "space" && len(t.stops) > 0:
 		if l.picked(*l.cursor) {
 			*l.pick, *l.text = -1, ""
-			r.changed = true
 		} else {
-			r.changed = l.pickAt()
+			l.pickAt()
 		}
 	}
 	return r
@@ -327,16 +325,16 @@ func (l list) pickAt() bool {
 }
 
 // changeChecks checks or unchecks option i for space, checks all for a, or
-// clears the direct checks for n, and reports whether the checks changed.
-func (l list) changeChecks(key string, i int) bool {
+// clears the direct checks for n.
+func (l list) changeChecks(key string, i int) {
 	c := l.checks
 	if key == "space" && l.options[i].ReadOnly != "" {
 		l.message = message{Error, l.options[i].ReadOnly}
-		return false
+		return
 	}
 	if err := checkOrder(l.options); err != nil {
 		l.message = message{Error, err.Error()}
-		return false
+		return
 	}
 	p := copyChecks(c.checked, *c.origins)
 	var err error
@@ -365,7 +363,7 @@ func (l list) changeChecks(key string, i int) bool {
 			if c.lock {
 				if names := requiredBy(l.options, c.checked, i); len(names) > 0 {
 					l.message = message{Error, l.options[i].Label + " stays checked: required by " + strings.Join(names, ", ") + "."}
-					return false
+					return
 				}
 			}
 			p.remove(l.options, i, !c.lock)
@@ -384,13 +382,12 @@ func (l list) changeChecks(key string, i int) bool {
 			}
 		}
 	}
-	before := slices.Clone(c.checked)
 	if err == nil {
 		err = p.publish(l.options, c.checked, *c.origins)
 	}
 	if err != nil {
 		l.message = message{Error, err.Error()}
-		return false
+		return
 	}
 	c.keepOrder()
 	stays := false
@@ -407,7 +404,6 @@ func (l list) changeChecks(key string, i int) bool {
 		}
 		l.message = message{Warning, "Also " + verb + " " + strings.Join(also, ", ") + "."}
 	}
-	return !slices.Equal(before, c.checked)
 }
 
 // withdraw unchecks the checked options that offered no longer holds, with
@@ -480,7 +476,8 @@ func (l list) optionList(focus bool) optionList {
 // items draws the filter's line above the options while it is on, where it
 // stays as they scroll.
 func (l list) items(width int, focus bool) paneRows {
-	options := l.optionList(focus).items(width)
+	r := l.optionList(focus).rows(width)
+	options := paneRows{r.items, r.window}
 	line := l.filter.line(width)
 	if line == nil {
 		return options

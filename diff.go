@@ -93,21 +93,19 @@ func (f DiffFile) head(place string, width int) []string {
 			rows = append(rows, diffStyle(diffSGRBold, line))
 		}
 	}
-	return beside(rows, strings.TrimSpace(Muted.Render(place)+"  "+diffCounts(f)), width)
+	return beside(rows, strings.TrimSpace(Muted.Render(place)+"  "+f.tally()), width)
 }
 
-// diffCounts draws how many lines the files gain and lose.
-func diffCounts(files ...DiffFile) string {
+// tally draws how many lines the file gains and loses.
+func (f DiffFile) tally() string {
 	var added, removed int
-	for _, f := range files {
-		for _, s := range f.Sections {
-			for _, op := range s.Ops {
-				switch op.Kind {
-				case OpInsert:
-					added++
-				case OpDelete:
-					removed++
-				}
+	for _, s := range f.Sections {
+		for _, op := range s.Ops {
+			switch op.Kind {
+			case OpInsert:
+				added++
+			case OpDelete:
+				removed++
 			}
 		}
 	}
@@ -214,7 +212,7 @@ func (op DiffOp) rows(no, numbers, width int) []string {
 	number := strconv.Itoa(no)
 	lead := strings.Repeat(" ", numbers-len(number)) + Muted.Render(number) + " " + diffStyle(code, mark) + " "
 	var rows []string
-	for _, line := range diffWrapLine(op.Text, max(width-numbers-3, 1)) {
+	for _, line := range diffWrapIndented(op.Text, max(width-numbers-3, 1), 0) {
 		rows = append(rows, lead+diffStyle(code, line))
 		lead = strings.Repeat(" ", numbers+3)
 	}

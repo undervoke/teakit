@@ -128,7 +128,6 @@ func (c *Rows) filterAt() *searchFilter {
 }
 func (c *Rows) land(last bool)              { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Rows) loses() bool                 { return c.changes() > 0 }
-func (c *Rows) options() []Option           { return optionsOf(c.Rows) }
 func (c *Rows) allTree() groupTree          { return optionsTree(c.options(), false) }
 func (c *Rows) label(i int) string          { return ansi.Strip(c.Rows[i].option().Label) }
 func (c *Rows) current(i int) string        { return c.Rows[i].spec().current }
@@ -178,9 +177,9 @@ func (c *Rows) editor() int {
 	return slices.IndexFunc(c.Rows, func(r Row) bool { return r.editing() })
 }
 
-func optionsOf(rows []Row) []Option {
-	options := make([]Option, len(rows))
-	for i, r := range rows {
+func (c *Rows) options() []Option {
+	options := make([]Option, len(c.Rows))
+	for i, r := range c.Rows {
 		options[i] = *r.option()
 	}
 	return options

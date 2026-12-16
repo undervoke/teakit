@@ -318,13 +318,6 @@ func (r *ToggleRow) lines(cells int) []string {
 	return nil
 }
 
-func formatted(format func(string) string, v string) string {
-	if format != nil {
-		return format(v)
-	}
-	return v
-}
-
 // defaultKey returns the key text names as ParseKey writes it, or none.
 func defaultKey(text string) []string {
 	k, err := ParseKey(text)

@@ -183,17 +183,6 @@ func groupDirection(key string) int {
 	return 0
 }
 
-// pageDirection is the way PgUp and PgDn move.
-func pageDirection(key string) int {
-	switch key {
-	case "pgup":
-		return -1
-	case "pgdown":
-		return 1
-	}
-	return 0
-}
-
 // jump returns the first item of the group before or after item's at depth.
 // Without such a group, it moves page items instead, stopping at the ends.
 func (t groupTree) jump(item, dir, depth, page int) int {

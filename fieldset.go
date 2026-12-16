@@ -399,11 +399,8 @@ func (f *Fieldset) back() outcome {
 	if pos <= 0 {
 		return outEsc
 	}
-	to := place{field: units[pos-1]}
-	if to.field < len(f.Fields) {
-		to.item, _ = f.Fields[to.field].Field.stops()
-	}
-	f.goTo(to)
+	item, _ := f.Fields[units[pos-1]].Field.stops()
+	f.goTo(place{units[pos-1], item})
 	return kept
 }
 
@@ -741,8 +738,7 @@ func (f *SelectField) held() string { return strconv.Itoa(f.Pick) + "\x1f" + f.T
 // accepted refuses a field without a pick while it has an option to pick.
 func (f *SelectField) accepted() bool {
 	i := f.Pick
-	switch {
-	case i < 0 && f.Text == "" && f.pickable(), i >= 0 && i < len(f.Options) && f.Options[i].Excluded:
+	if i < 0 && f.Text == "" && f.pickable() || i >= 0 && i < len(f.Options) && f.Options[i].Excluded {
 		f.invalid = "Choose one."
 		return false
 	}

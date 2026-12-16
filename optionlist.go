@@ -19,11 +19,6 @@ type optionList struct {
 	why     func(i int) string
 }
 
-func (l optionList) items(width int) paneRows {
-	r := l.rows(width)
-	return paneRows{r.items, r.window}
-}
-
 func (l optionList) rows(width int) rows {
 	v := listView{
 		groupTree: optionsTree(l.options, l.input != nil),

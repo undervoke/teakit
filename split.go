@@ -115,26 +115,9 @@ func (s *Split) narrow(qs []query) (int, bool) {
 	return n + m, stays || also
 }
 
-func (s *Split) filterAt() *searchFilter {
-	if p := s.focused(); p != nil {
-		return p.filterAt()
-	}
-	return nil
-}
-
-func (s *Split) linked() Page {
-	if p := s.focused(); p != nil {
-		return p.linked()
-	}
-	return nil
-}
-
-func (s *Split) opened() (Screen, func()) {
-	if p := s.focused(); p != nil {
-		return p.opened()
-	}
-	return nil, nil
-}
+func (s *Split) filterAt() *searchFilter  { return s.focused().filterAt() }
+func (s *Split) linked() Page             { return s.focused().linked() }
+func (s *Split) opened() (Screen, func()) { return s.focused().opened() }
 
 // accepted checks both pages again, and gives the focus to the first that
 // does not pass.
