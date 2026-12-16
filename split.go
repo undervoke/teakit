@@ -1,8 +1,6 @@
 package teakit
 
 import (
-	"strings"
-
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -83,8 +81,12 @@ func (s *Split) loses() bool {
 }
 
 func (s *Split) held() string {
-	return s.Left.held() + "\x1e" + s.Right.held()
+	each := s.holds()
+	return each[0] + "\x1e" + each[1]
 }
+
+// holds returns what each page holds.
+func (s *Split) holds() [2]string { return [2]string{s.Left.held(), s.Right.held()} }
 
 func (s *Split) reviewed(g *Group) []reviewPage {
 	return append(s.Left.reviewed(g), s.Right.reviewed(g)...)
@@ -132,7 +134,7 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 		s.at = 1 - s.at
 		return kept, nil
 	}
-	before := s.held()
+	before := s.holds()
 	e.left = e.left && s.at == 0
 	out, cmd := s.focused().press(msg, e, func() int {
 		height, width := room(), s.width
@@ -156,21 +158,16 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 }
 
 func (s *Split) edit(msg tea.Msg) tea.Cmd {
-	p := s.focused()
-	before := s.held()
-	cmd := p.edit(msg)
+	before := s.holds()
+	cmd := s.focused().edit(msg)
 	s.changed(before)
 	return cmd
 }
 
 // changed runs OnChange for each page whose holding differs from before.
-func (s *Split) changed(before string) {
-	if s.OnChange == nil {
-		return
-	}
-	was := strings.SplitN(before, "\x1e", 2)
+func (s *Split) changed(before [2]string) {
 	for k, p := range s.pages() {
-		if p.held() != was[k] {
+		if s.OnChange != nil && p.held() != before[k] {
 			s.OnChange(k)
 		}
 	}
