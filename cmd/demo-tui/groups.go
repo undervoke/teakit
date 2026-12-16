@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed groups.go
-var groupsSource string
 
 func demoGroups(ctx context.Context) (string, error) {
 	tools := &teakit.Group{Label: "Tools"}

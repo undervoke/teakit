@@ -2,16 +2,12 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed diff.go
-var diffSource string
 
 func demoDiff(ctx context.Context) (string, error) {
 	pick := &teakit.MultiSelect{

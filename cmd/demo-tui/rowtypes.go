@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,9 +9,6 @@ import (
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed rowtypes.go
-var rowTypesSource string
 
 func demoRowTypes(ctx context.Context) (string, error) {
 	terminals := &teakit.Select{

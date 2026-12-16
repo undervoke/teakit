@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed leave.go
-var leaveSource string
 
 // form holds steps in a Form that asks before leaving loses changes.
 func form(steps ...teakit.Screen) *teakit.Form {

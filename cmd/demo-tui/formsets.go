@@ -2,16 +2,12 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed formsets.go
-var formSetsSource string
 
 func demoFormSets(ctx context.Context) (string, error) {
 	name := &teakit.InputField{Title: "Profile", Input: teakit.Input{Value: "release"}}

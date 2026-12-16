@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,9 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/undervoke/teakit"
 )
+
+//go:embed *.go
+var sources embed.FS
 
 // target is what a demo shows, the demo, the file the demo is in, and the
 // kind of demo it is, under which the list shows it.
@@ -42,36 +46,36 @@ var (
 )
 
 var targets = []target{
-	{inputs, "Select", "pick one", demoSelect, selectSource},
-	{inputs, "SelectSearch", "pick one from a long list, narrowed by the search filter", demoSelectSearch, selectSearchSource},
-	{inputs, "MultiSelect", "pick any number, narrowed by the search filter", demoMultiSelect, multiSelectSource},
-	{inputs, "Dependencies", "check prerequisites and try cascade or lock", demoDependencies, dependenciesSource},
-	{inputs, "KeyBinding", "enter one key combination", demoKeyBinding, keysSource},
-	{inputs, "Leave", "ask before leaving a form that holds changes", demoLeave, leaveSource},
-	{sets, "Rows", "set a value per row, and enter on a row to go on", demoRows, rowsSource},
-	{sets, "RowTypes", "change settings that hold text, toggle, and open rows", demoRowTypes, rowTypesSource},
-	{sets, "Keys", "enter key combinations, in a window on macOS", demoKeys, keysSource},
-	{sets, "Form", "fill in several fields", demoForm, formSource},
-	{sets, "FormSets", "a form of toggle and check sets, answered set by set", demoFormSets, formSetsSource},
-	{sets, "Steps", "fill in a form over two pages, going on with enter and back with esc", demoSteps, stepsSource},
-	{sets, "Across", "pick related options in fields side by side, narrowing one another", across(teakit.BorderDivider), acrossSource},
-	{sets, "AcrossFrame", "the same fields in one frame", across(teakit.BorderFrame), acrossSource},
-	{sets, "AcrossGrid", "the same fields in one frame joined by the lines between them", across(teakit.BorderGrid), acrossSource},
-	{sets, "AcrossBoxes", "the same fields, each in a box of its own", across(teakit.BorderBoxes), acrossSource},
-	{sets, "AcrossChecks", "a select field beside a check field it narrows", demoAcrossChecks, acrossChecksSource},
-	{sets, "Ordered", "check presets and set the order they are tried in", demoOrdered, orderedSource},
-	{layouts, "Groups", "jump through nested options", demoGroups, groupsSource},
-	{layouts, "Tabs", "move between pages in a row of tabs, filter them, and apply them all", demoTabs, tabsSource},
-	{layouts, "LeftTabs", "show pages beside a column of tabs, in sections and favorites", demoLeftTabs, leftTabsSource},
-	{layouts, "Nested", "put sub-tabs and a column of tabs inside tabs", demoNested, nestedSource},
-	{layouts, "View", "change settings that apply at once, with nothing to submit", demoView, viewSource},
-	{layouts, "Split", "two pages side by side, one acting on the other", split(teakit.BorderDivider), splitSource},
-	{layouts, "SplitGrid", "the same pages in one frame joined by the line between them", split(teakit.BorderGrid), splitSource},
-	{layouts, "SplitBoxes", "the same pages, each in a box of its own", split(teakit.BorderBoxes), splitSource},
-	{display, "Wait", "show work in progress", demoWait, waitSource},
-	{display, "WaitStep", "wait for work as a form's step, with its error shown in place", demoWaitStep, waitStepSource},
-	{display, "Diff", "review changes", demoDiff, diffSource},
-	{display, "Styles", "see what each role looks like", demoStyles, stylesSource},
+	{inputs, "Select", "pick one", demoSelect, "select.go"},
+	{inputs, "SelectSearch", "pick one from a long list, narrowed by the search filter", demoSelectSearch, "selectsearch.go"},
+	{inputs, "MultiSelect", "pick any number, narrowed by the search filter", demoMultiSelect, "multiselect.go"},
+	{inputs, "Dependencies", "check prerequisites and try cascade or lock", demoDependencies, "dependencies.go"},
+	{inputs, "KeyBinding", "enter one key combination", demoKeyBinding, "keys.go"},
+	{inputs, "Leave", "ask before leaving a form that holds changes", demoLeave, "leave.go"},
+	{sets, "Rows", "set a value per row, and enter on a row to go on", demoRows, "rows.go"},
+	{sets, "RowTypes", "change settings that hold text, toggle, and open rows", demoRowTypes, "rowtypes.go"},
+	{sets, "Keys", "enter key combinations, in a window on macOS", demoKeys, "keys.go"},
+	{sets, "Form", "fill in several fields", demoForm, "form.go"},
+	{sets, "FormSets", "a form of toggle and check sets, answered set by set", demoFormSets, "formsets.go"},
+	{sets, "Steps", "fill in a form over two pages, going on with enter and back with esc", demoSteps, "steps.go"},
+	{sets, "Across", "pick related options in fields side by side, narrowing one another", across(teakit.BorderDivider), "across.go"},
+	{sets, "AcrossFrame", "the same fields in one frame", across(teakit.BorderFrame), "across.go"},
+	{sets, "AcrossGrid", "the same fields in one frame joined by the lines between them", across(teakit.BorderGrid), "across.go"},
+	{sets, "AcrossBoxes", "the same fields, each in a box of its own", across(teakit.BorderBoxes), "across.go"},
+	{sets, "AcrossChecks", "a select field beside a check field it narrows", demoAcrossChecks, "acrosschecks.go"},
+	{sets, "Ordered", "check presets and set the order they are tried in", demoOrdered, "ordered.go"},
+	{layouts, "Groups", "jump through nested options", demoGroups, "groups.go"},
+	{layouts, "Tabs", "move between pages in a row of tabs, filter them, and apply them all", demoTabs, "tabs.go"},
+	{layouts, "LeftTabs", "show pages beside a column of tabs, in sections and favorites", demoLeftTabs, "lefttabs.go"},
+	{layouts, "Nested", "put sub-tabs and a column of tabs inside tabs", demoNested, "nested.go"},
+	{layouts, "View", "change settings that apply at once, with nothing to submit", demoView, "view.go"},
+	{layouts, "Split", "two pages side by side, one acting on the other", split(teakit.BorderDivider), "split.go"},
+	{layouts, "SplitGrid", "the same pages in one frame joined by the line between them", split(teakit.BorderGrid), "split.go"},
+	{layouts, "SplitBoxes", "the same pages, each in a box of its own", split(teakit.BorderBoxes), "split.go"},
+	{display, "Wait", "show work in progress", demoWait, "wait.go"},
+	{display, "WaitStep", "wait for work as a form's step, with its error shown in place", demoWaitStep, "waitstep.go"},
+	{display, "Diff", "review changes", demoDiff, "diff.go"},
+	{display, "Styles", "see what each role looks like", demoStyles, "styles.go"},
 }
 
 // across runs the Across demo with border.
@@ -229,7 +233,8 @@ func (t target) ask(ctx context.Context) (answer string, answered bool, err erro
 
 // code returns the body of the demo, the one function in its file.
 func (t target) code() string {
-	_, fn, _ := strings.Cut(t.source, "\nfunc ")
+	source, _ := sources.ReadFile(t.source)
+	_, fn, _ := strings.Cut(string(source), "\nfunc ")
 	_, body, _ := strings.Cut(fn, "\n")
 	body = strings.TrimSuffix(body, "}\n")
 	var b strings.Builder

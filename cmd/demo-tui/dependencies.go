@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed dependencies.go
-var dependenciesSource string
 
 func demoDependencies(ctx context.Context) (string, error) {
 	mode := &teakit.Select{

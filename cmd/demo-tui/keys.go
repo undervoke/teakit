@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed keys.go
-var keysSource string
 
 // shortcut is a key row whose other values stand for no key or the default.
 func shortcut(label, fallback string) *teakit.ToggleRow {

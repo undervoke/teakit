@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,9 +9,6 @@ import (
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed waitstep.go
-var waitStepSource string
 
 func demoWaitStep(ctx context.Context) (string, error) {
 	name := &teakit.InputField{Title: "Name", Input: teakit.Input{Placeholder: "try taken"}}

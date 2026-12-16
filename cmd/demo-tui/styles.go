@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed styles.go
-var stylesSource string
 
 func demoStyles(ctx context.Context) (string, error) {
 	rows := []struct {

@@ -2,16 +2,12 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed form.go
-var formSource string
 
 func demoForm(ctx context.Context) (string, error) {
 	name := &teakit.InputField{

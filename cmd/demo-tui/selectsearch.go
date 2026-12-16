@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed selectsearch.go
-var selectSearchSource string
 
 func demoSelectSearch(ctx context.Context) (string, error) {
 	europe := &teakit.Group{Label: "Europe"}

@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed split.go
-var splitSource string
 
 func demoSplit(ctx context.Context, border teakit.Border) (string, error) {
 	tools := []string{"Shell", "Web search", "Web fetch", "Edit files"}

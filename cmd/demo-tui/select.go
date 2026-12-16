@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"strconv"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed select.go
-var selectSource string
 
 func demoSelect(ctx context.Context) (string, error) {
 	s := &teakit.Select{

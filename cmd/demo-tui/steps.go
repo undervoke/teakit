@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed steps.go
-var stepsSource string
 
 func demoSteps(ctx context.Context) (string, error) {
 	name := &teakit.InputField{

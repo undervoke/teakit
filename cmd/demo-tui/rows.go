@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed rows.go
-var rowsSource string
 
 func demoRows(ctx context.Context) (string, error) {
 	editor, system := &teakit.Group{Label: "Editor"}, &teakit.Group{Label: "System"}

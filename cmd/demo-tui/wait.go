@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"time"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed wait.go
-var waitSource string
 
 func demoWait(ctx context.Context) (string, error) {
 	cfg := teakit.WaitConfig{

@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed view.go
-var viewSource string
 
 func demoView(ctx context.Context) (string, error) {
 	editor := &teakit.Rows{Rows: []teakit.Row{setting("Format on save", "off", "on"), setting("Word wrap", "off", "on")}}

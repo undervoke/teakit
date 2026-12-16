@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,9 +9,6 @@ import (
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed acrosschecks.go
-var acrossChecksSource string
 
 func demoAcrossChecks(ctx context.Context) (string, error) {
 	engines := []string{"Claude Code", "Codex", "Pi"}

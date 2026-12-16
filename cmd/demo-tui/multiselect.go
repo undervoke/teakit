@@ -2,16 +2,12 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"slices"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed multiselect.go
-var multiSelectSource string
 
 func demoMultiSelect(ctx context.Context) (string, error) {
 	example := &teakit.Group{Label: "example"}

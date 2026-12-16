@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed tabs.go
-var tabsSource string
 
 func demoTabs(ctx context.Context) (string, error) {
 	general := &teakit.Rows{Rows: []teakit.Row{

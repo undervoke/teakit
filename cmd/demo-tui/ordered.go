@@ -2,16 +2,12 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"slices"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed ordered.go
-var orderedSource string
 
 func demoOrdered(ctx context.Context) (string, error) {
 	claude := &teakit.Group{Label: "Claude Code"}

@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"slices"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed lefttabs.go
-var leftTabsSource string
 
 func demoLeftTabs(ctx context.Context) (string, error) {
 	editor := &teakit.Rows{Rows: []teakit.Row{setting("Format on save", "off", "on"), setting("Word wrap", "off", "on")}}

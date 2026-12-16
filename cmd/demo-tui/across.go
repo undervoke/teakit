@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"slices"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed across.go
-var acrossSource string
 
 // offer is a model that a provider offers, with its variants; none means the
 // provider lists no variants.

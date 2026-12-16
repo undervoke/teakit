@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"strings"
 
 	"github.com/undervoke/teakit"
 )
-
-//go:embed nested.go
-var nestedSource string
 
 func demoNested(ctx context.Context) (string, error) {
 	sync := &teakit.Rows{Rows: []teakit.Row{setting("Sync settings", "manual", "automatic")}}
