@@ -183,7 +183,7 @@ func (l list) release() bool {
 
 // press handles a key: while the caret is in the filter, the filter's;
 // otherwise, esc releases the filter first, and / calls it.
-func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
+func (l list) press(msg tea.KeyPressMsg, e edges) listResult {
 	key := msg.String()
 	if l.filter.caret {
 		cmd := l.filter.press(msg, l.cursor, l.tree)
@@ -221,11 +221,7 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 	if out := listEdge(key, e, pos, len(t.stops)); out != kept {
 		return listResult{out: out}
 	}
-	page := 0
-	if groupDirection(key) != 0 {
-		page = pageSize(room())
-	}
-	numbered := t.navigate(key, l.cursor, &l.digit, l.depth, page)
+	numbered := t.navigate(key, l.cursor, &l.digit, l.depth)
 	l.focusInput()
 	var r listResult
 	switch {

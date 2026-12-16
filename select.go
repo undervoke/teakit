@@ -91,10 +91,10 @@ func (s *Select) narrow(qs []query) (n int, stays bool) {
 // press completes with the option at the cursor on enter or a complete
 // number, or with the input's text, which its holder then checks. Either
 // releases the filter. A number onto the input moves there for typing.
-func (s *Select) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+func (s *Select) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	l := s.list()
 	typing := l.typing()
-	r := l.press(msg, e, room)
+	r := l.press(msg, e)
 	if r.entered {
 		l.release()
 	}

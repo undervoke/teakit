@@ -54,7 +54,7 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | Anywhere | Ctrl+C | Leave the form, asking first when leaving loses changes; a form opened over another closes alone and returns to it. Outside a form, leave the flow at once, for the home screen where the tool has one. It leaves at once on the leave question, during a wait and, on the alternate screen, between screens |
 | Anywhere outside text | / | Call the search filter of the place that holds the focus, where the tool offers one, in its box above what it narrows: a select, a multi-select, a fieldset's set of options or rows, or a row list. On tabs or a column, and in a page without a filter of its own, call the filter of the nearest tabs around that offer one, which narrows the rows of every page below and hides the tabs left with none. With that filter already on, go on typing in its query |
 | In a list of options or rows | Up/Down, k/j | Move between the options or rows |
-| In a list of options or rows | Left/Right, h/l | Jump to the first item of the previous or next group at the chosen depth; without groups, move a page, stopping at the ends |
+| In a list of options or rows | Left/Right, h/l | Move up to 10 items, stopping sooner at the first item of a group at the chosen depth, and at the ends |
 | In a list of options | A number | Choose that option in display order; with more than nine options, a digit waits for a second digit or Enter. It only moves there in a multi-select, a check field, an order field, and onto a select's input; in a fieldset's select field it picks that option |
 | In a multi-select or a check field | Space, x | Check or uncheck the option at the cursor |
 | In a multi-select or a check field | a / n | Check every option that is not read-only / clear direct checks, keeping automatic ones |
@@ -63,7 +63,7 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | In a row list or a toggle field | e | Act on the value the row stands at: enter a key at a key value, or show the screen of a value that opens one; edit a text row in place, or show the screen of a row that opens one; on another row, the same as Space |
 | In a row list or a toggle field | Enter | On a row that e edits or opens, do what e does, and the answer waits. On another row, a row list completes and a toggle field takes its answer |
 | In a fieldset | Up/Down, k/j | Move through the items of every set as through one list |
-| In a fieldset | Left/Right, h/l | Go to the first item of the group or the set before or after, stopping at the ends |
+| In a fieldset | Left/Right, h/l | Move as in a list inside the set, then to the set before or after, stopping at the ends; fields laid across stay in their column |
 | In a fieldset | Tab / Shift+Tab | Go to the first item of the set after or before, stopping at the ends, from text too |
 | In a fieldset | Enter | Do what the set does with it. Once a set takes its answer, by Enter or a number, go on to the first item of the next set, and from the last set complete the fieldset |
 | In a fieldset | Esc, or q/Q | Go to the set before, on the item its cursor was on; from the first set, as anywhere |

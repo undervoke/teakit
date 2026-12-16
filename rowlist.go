@@ -313,7 +313,7 @@ func (c *Rows) stuck(i int) bool {
 	return !ok
 }
 
-func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+func (c *Rows) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	key := msg.String()
 	if i := c.editor(); i >= 0 {
 		// The row takes every key, left and right too.
@@ -362,7 +362,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 		}
 		c.Cursor = order[Move(pos, delta, len(order))]
 	case "left", "h", "right", "l":
-		c.Cursor = t.jump(c.Cursor, groupDirection(key), 1, pageSize(room()))
+		c.Cursor = t.jump(c.Cursor, groupDirection(key), 1)
 	case "enter", "space", "e":
 		if c.Cursor < len(c.Rows) {
 			return c.change(key)

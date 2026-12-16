@@ -78,9 +78,9 @@ type Field interface {
 	// point puts the cursor on item pos, and blur takes it away.
 	point(pos int)
 	blur()
-	// group moves the cursor to the first item of the group before or after
-	// it, and reports false when there is none.
-	group(dir int) bool
+	// jump moves the cursor as left and right do in a list, and reports
+	// false when it is at the end already.
+	jump(dir int) bool
 	resize(width int)
 	// update handles a message with the cursor in the field. completed
 	// means the item at the cursor took the answer, or on enter that the
@@ -294,10 +294,11 @@ func (f *Fieldset) walk(key string, e edges) outcome {
 	return kept
 }
 
-// unit moves the cursor to the first item of the group before or after
-// inside its field, then of the field before or after, stopping at the
-// ends: left in the first field stops at its first item, so that it reaches
-// the top item, where it leaves when the edges allow.
+// unit moves the cursor as left and right do in its field's list, then to
+// the field before or after, stopping at the ends: left in the first field
+// stops at its first item, so that it reaches the top item, where it leaves
+// when the edges allow. Fields laid across stay in their column, which Tab
+// and Shift+Tab leave.
 func (f *Fieldset) unit(key string, e edges) outcome {
 	all := f.places()
 	if out := listEdge(key, e, f.here(all), len(all)); out != kept {
@@ -305,7 +306,8 @@ func (f *Fieldset) unit(key string, e edges) outcome {
 	}
 	dir := groupDirection(key)
 	switch {
-	case f.at < len(f.Fields) && f.Fields[f.at].Field.group(dir):
+	case f.at < len(f.Fields) && f.Fields[f.at].Field.jump(dir):
+	case f.Across:
 	case dir < 0 && len(all) > 0 && f.at == all[0].field:
 		f.goTo(place{f.at, 0})
 	default:
@@ -577,7 +579,7 @@ func (f *InputField) blur()             { f.text.Blur() }
 
 func (f *InputField) editing() bool                { return false }
 func (f *InputField) reviewed(*Group) []reviewPage { return nil }
-func (f *InputField) group(int) bool               { return false }
+func (f *InputField) jump(int) bool                { return false }
 func (f *InputField) opened() (Screen, func())     { return nil, nil }
 func (f *InputField) linked() Page                 { return nil }
 func (f *InputField) tally(bool) tally             { return tally{} }
@@ -705,11 +707,11 @@ func (f *SelectField) point(pos int) {
 	l.focusInput()
 }
 
-func (f *SelectField) group(dir int) bool {
+func (f *SelectField) jump(dir int) bool {
 	l := f.list()
 	f.digit = ""
 	defer l.focusInput()
-	return l.tree().toGroup(&f.at, dir)
+	return l.tree().step(&f.at, dir)
 }
 
 func (f *SelectField) blur() {
@@ -748,7 +750,7 @@ func (f *SelectField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	if !ok {
 		return kept, f.list().edit(msg)
 	}
-	r := f.list().press(m, edges{form: form}, func() int { return 1 })
+	r := f.list().press(m, edges{form: form})
 	if !r.entered {
 		return r.out, r.cmd
 	}
@@ -890,9 +892,9 @@ func (f *CheckField) start() {
 	f.list().start()
 }
 
-func (f *CheckField) stops() (int, int)  { return f.list().tree().at(f.cursor) }
-func (f *CheckField) point(pos int)      { f.cursor = f.list().tree().stops[pos] }
-func (f *CheckField) group(dir int) bool { return f.list().tree().toGroup(&f.cursor, dir) }
+func (f *CheckField) stops() (int, int) { return f.list().tree().at(f.cursor) }
+func (f *CheckField) point(pos int)     { f.cursor = f.list().tree().stops[pos] }
+func (f *CheckField) jump(dir int) bool { return f.list().tree().step(&f.cursor, dir) }
 
 // settle readies options added since the last call, unchecked, offers the
 // options for what the other fields hold, and undoes the checks no longer
@@ -923,7 +925,7 @@ func (f *CheckField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	case !ok:
 		return kept, f.list().edit(msg)
 	case f.filter.caret:
-		return kept, f.list().press(m, edges{}, func() int { return 1 }).cmd
+		return kept, f.list().press(m, edges{}).cmd
 	}
 	switch m.String() {
 	case "enter":
@@ -940,7 +942,7 @@ func (f *CheckField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	case "x":
 		m = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
-	return kept, f.list().press(m, edges{}, func() int { return 1 }).cmd
+	return kept, f.list().press(m, edges{}).cmd
 }
 
 func (f *CheckField) accepted() bool               { return f.list().accepted() }
@@ -984,7 +986,6 @@ func (f *OrderField) blur()                        { f.message = message{} }
 func (f *OrderField) types() bool                  { return false }
 func (f *OrderField) editing() bool                { return false }
 func (f *OrderField) reviewed(*Group) []reviewPage { return nil }
-func (f *OrderField) group(int) bool               { return false }
 func (f *OrderField) resize(int)                   {}
 func (f *OrderField) opened() (Screen, func())     { return nil, nil }
 func (f *OrderField) linked() Page                 { return nil }
@@ -992,6 +993,13 @@ func (f *OrderField) tally(bool) tally             { return tally{} }
 func (f *OrderField) filterAt() *searchFilter      { return nil }
 func (f *OrderField) accepted() bool               { return true }
 func (f *OrderField) held() string                 { return fmt.Sprint(f.Pool.Order) }
+
+func (f *OrderField) jump(dir int) bool {
+	to := min(max(f.cursor+dir*jumpSpan, 0), max(len(f.Pool.Order)-1, 0))
+	moved := to != f.cursor
+	f.cursor = to
+	return moved
+}
 
 // settle keeps the cursor on an option the pool still holds.
 func (f *OrderField) settle() bool {
@@ -1088,9 +1096,9 @@ func (f *ToggleField) start() {
 	f.Picked = f.c.Picked
 }
 
-func (f *ToggleField) stops() (int, int)  { return f.c.tree().at(f.c.Cursor) }
-func (f *ToggleField) point(pos int)      { f.c.Cursor = f.c.tree().stops[pos] }
-func (f *ToggleField) group(dir int) bool { return f.c.tree().toGroup(&f.c.Cursor, dir) }
+func (f *ToggleField) stops() (int, int) { return f.c.tree().at(f.c.Cursor) }
+func (f *ToggleField) point(pos int)     { f.c.Cursor = f.c.tree().stops[pos] }
+func (f *ToggleField) jump(dir int) bool { return f.c.tree().step(&f.c.Cursor, dir) }
 
 func (f *ToggleField) blur()            { f.c.message = message{} }
 func (f *ToggleField) resize(width int) { f.c.resize(width) }

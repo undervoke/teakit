@@ -92,12 +92,12 @@ func checkTally(options []Option, checked []bool, widest bool) tally {
 	return t
 }
 
-func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cmd) {
 	l := m.list()
 	if msg.String() == "x" && !l.filter.caret {
 		msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
-	r := l.press(msg, e, room)
+	r := l.press(msg, e)
 	if r.entered {
 		// The enter that completes the checks releases the filter, whether
 		// they pass or not.

@@ -200,11 +200,11 @@ func (t groupTree) pick(key string, cursor *int, typed *string) bool {
 }
 
 // navigate moves the cursor for a key, as pick does, or jumps for left and
-// right, where page is how many items a page holds.
-func (t groupTree) navigate(key string, cursor *int, typed *string, depth, page int) bool {
+// right.
+func (t groupTree) navigate(key string, cursor *int, typed *string, depth int) bool {
 	if dir := groupDirection(key); dir != 0 {
 		*typed = ""
-		*cursor = t.jump(*cursor, dir, depth, page)
+		*cursor = t.jump(*cursor, dir, depth)
 		return false
 	}
 	return t.pick(key, cursor, typed)
@@ -221,38 +221,16 @@ func groupDirection(key string) int {
 	return 0
 }
 
-// jump returns the first item of the group before or after item's at depth.
-// Without such a group, it moves page items instead, stopping at the ends.
-func (t groupTree) jump(item, dir, depth, page int) int {
-	if to, ok := t.group(item, dir, depth); ok {
-		return to
-	}
+// jumpSpan is the most items left and right move past.
+const jumpSpan = 10
+
+// jump returns the item left or right moves to from item: the first item of
+// the nearest group at depth that starts within jumpSpan items, or else the
+// item jumpSpan on, stopping at the ends.
+func (t groupTree) jump(item, dir, depth int) int {
 	pos := slices.Index(t.stops, item)
 	if pos < 0 {
 		return item
-	}
-	return t.stops[min(max(pos+dir*max(page, 1), 0), len(t.stops)-1)]
-}
-
-// at returns the position of cursor among the items it stops at, the first
-// where it is on none, and how many there are.
-func (t groupTree) at(cursor int) (pos, n int) {
-	return max(slices.Index(t.stops, cursor), 0), len(t.stops)
-}
-
-// toGroup moves cursor to the first item of the root group before or after
-// it, and reports whether there is one.
-func (t groupTree) toGroup(cursor *int, dir int) (ok bool) {
-	*cursor, ok = t.group(*cursor, dir, 1)
-	return ok
-}
-
-// group returns the first item of the group before or after item's at
-// depth, and false when there is no such group.
-func (t groupTree) group(item, dir, depth int) (int, bool) {
-	pos := slices.Index(t.stops, item)
-	if pos < 0 {
-		return item, false
 	}
 	depth = max(depth, 1)
 	ref := func(pos int) *Group {
@@ -262,21 +240,28 @@ func (t groupTree) group(item, dir, depth int) (int, bool) {
 		}
 		return path[depth-1]
 	}
-	current := ref(pos)
-	for i := pos + dir; i >= 0 && i < len(t.stops); i += dir {
-		if g := ref(i); g != nil && g != current {
-			for i > 0 && ref(i-1) == g {
-				i--
-			}
-			return t.stops[i], true
+	to := min(max(pos+dir*jumpSpan, 0), len(t.stops)-1)
+	for i := pos + dir; i*dir <= to*dir; i += dir {
+		if g := ref(i); g != nil && (i == 0 || ref(i-1) != g) {
+			return t.stops[i]
 		}
 	}
-	return item, false
+	return t.stops[to]
 }
 
-// pageSize is how many one-row items a page of room rows moves past, keeping
-// the rows that count the items above and below.
-func pageSize(room int) int { return max(room-2, 1) }
+// at returns the position of cursor among the items it stops at, the first
+// where it is on none, and how many there are.
+func (t groupTree) at(cursor int) (pos, n int) {
+	return max(slices.Index(t.stops, cursor), 0), len(t.stops)
+}
+
+// step moves cursor as left or right does, and reports whether it moved.
+func (t groupTree) step(cursor *int, dir int) bool {
+	to := t.jump(*cursor, dir, 1)
+	moved := to != *cursor
+	*cursor = to
+	return moved
+}
 
 type listView struct {
 	groupTree
