@@ -100,9 +100,10 @@ type LeftTabs struct {
 // deck is the state of a container while it is shown.
 type deck struct {
 	blank
-	bar      bool // the tabs have the focus, not the page
-	expanded bool // a column shows the active page beside it
-	narrow   bool // a column gives way to a row of tabs, its page always below
+	build    func() shelf // the shelf of the Tabs or LeftTabs that embeds the deck
+	bar      bool         // the tabs have the focus, not the page
+	expanded bool         // a column shows the active page beside it
+	barred   bool         // a column gives way to a row of tabs, its page always below
 	width    int
 	message  message
 	hidden   []bool // the tabs that a filter hides
@@ -125,7 +126,6 @@ type shelf struct {
 	frame   bool
 	filters bool // / calls its search filter
 	active  *int
-	again   func() shelf // builds the shelf anew, after the tool changed the tabs
 }
 
 type container interface {
@@ -135,13 +135,13 @@ type container interface {
 
 func (t *Tabs) shelf() shelf {
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: actionPages(t.Tabs),
-		filters: t.Filter, active: &t.Active, again: t.shelf}
+		filters: t.Filter, active: &t.Active}
 }
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
 		filters: l.Filter, active: &l.Active,
-		starred: l.Favorites, again: l.shelf}
+		starred: l.Favorites}
 	var at [][2]int
 	for k, section := range l.Sections {
 		s.heads = append(s.heads, section.Label)
@@ -204,51 +204,36 @@ func (action) press(msg tea.KeyPressMsg, e edges, _ func() int) (outcome, tea.Cm
 	}
 }
 
-func (t *Tabs) start()                           { t.shelf().start() }
-func (t *Tabs) resize(width int)                 { t.shelf().resize(width, true) }
-func (t *Tabs) chrome() chrome                   { return t.shelf().chrome() }
-func (t *Tabs) items(width int, _ bool) paneRows { return t.shelf().items(width) }
-func (t *Tabs) edit(msg tea.Msg) tea.Cmd         { return t.shelf().editRoot(msg) }
-func (t *Tabs) entering() bool                   { return t.shelf().entering() }
-func (t *Tabs) loses() bool                      { return t.shelf().loses() }
-func (t *Tabs) land(last bool)                   { t.shelf().land(last) }
-func (t *Tabs) filterAt() *searchFilter          { return nil }
-func (t *Tabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return t.shelf().pressRoot(msg, e, room)
+// start keeps how to build the shelf, which the methods of deck go through.
+func (t *Tabs) start() {
+	t.build = t.shelf
+	t.shelf().start()
 }
-func (t *Tabs) returned() tea.Cmd { return t.shelf().returned() }
 
-func (t *Tabs) reviewed(g *Group) []reviewPage { return t.shelf().reviewPages(g) }
-func (t *Tabs) accepted() bool                 { return t.shelf().accepted() }
-func (t *Tabs) opened() (Screen, func())       { return t.shelf().opened() }
-func (t *Tabs) tally(widest bool) tally        { return t.shelf().tally(widest) }
-func (t *Tabs) narrow(qs []query) (int, bool)  { return t.shelf().narrowPages(qs) }
-func (t *Tabs) held() string                   { return t.shelf().held() }
-
-func (t *Tabs) scrolls() bool { return t.shelf().pageScrolls() }
-
-func (l *LeftTabs) start()                           { l.shelf().start() }
-func (l *LeftTabs) resize(width int)                 { l.shelf().resize(width, true) }
-func (l *LeftTabs) chrome() chrome                   { return l.shelf().chrome() }
-func (l *LeftTabs) items(width int, _ bool) paneRows { return l.shelf().items(width) }
-func (l *LeftTabs) edit(msg tea.Msg) tea.Cmd         { return l.shelf().editRoot(msg) }
-func (l *LeftTabs) entering() bool                   { return l.shelf().entering() }
-func (l *LeftTabs) loses() bool                      { return l.shelf().loses() }
-func (l *LeftTabs) land(last bool)                   { l.shelf().land(last) }
-func (l *LeftTabs) filterAt() *searchFilter          { return nil }
-func (l *LeftTabs) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	return l.shelf().pressRoot(msg, e, room)
+func (l *LeftTabs) start() {
+	l.build = l.shelf
+	l.shelf().start()
 }
-func (l *LeftTabs) returned() tea.Cmd { return l.shelf().returned() }
 
-func (l *LeftTabs) reviewed(g *Group) []reviewPage { return l.shelf().reviewPages(g) }
-func (l *LeftTabs) accepted() bool                 { return l.shelf().accepted() }
-func (l *LeftTabs) opened() (Screen, func())       { return l.shelf().opened() }
-func (l *LeftTabs) tally(widest bool) tally        { return l.shelf().tally(widest) }
-func (l *LeftTabs) narrow(qs []query) (int, bool)  { return l.shelf().narrowPages(qs) }
-func (l *LeftTabs) held() string                   { return l.shelf().held() }
-
-func (l *LeftTabs) scrolls() bool { return l.shelf().pageScrolls() }
+func (d *deck) resize(width int)                 { d.build().resize(width, true) }
+func (d *deck) chrome() chrome                   { return d.build().chrome() }
+func (d *deck) items(width int, _ bool) paneRows { return d.build().items(width) }
+func (d *deck) edit(msg tea.Msg) tea.Cmd         { return d.build().editRoot(msg) }
+func (d *deck) entering() bool                   { return d.build().entering() }
+func (d *deck) loses() bool                      { return d.build().loses() }
+func (d *deck) land(last bool)                   { d.build().land(last) }
+func (d *deck) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
+	return d.build().pressRoot(msg, e, room)
+}
+func (d *deck) returned() tea.Cmd              { return d.build().returned() }
+func (d *deck) reviewed(g *Group) []reviewPage { return d.build().reviewPages(g) }
+func (d *deck) accepted() bool                 { return d.build().accepted() }
+func (d *deck) opened() (Screen, func())       { return d.build().opened() }
+func (d *deck) tally(widest bool) tally        { return d.build().tally(widest) }
+func (d *deck) narrow(qs []query) (int, bool)  { return d.build().narrowPages(qs) }
+func (d *deck) held() string                   { return d.build().held() }
+func (d *deck) scrolls() bool                  { return d.build().pageScrolls() }
+func (d *deck) filterAt() *searchFilter        { return nil }
 
 // pressRoot and editRoot are press and edit for the outermost container,
 // which narrows the rows below after each key and edit. A container inside another is
@@ -284,7 +269,7 @@ func (s shelf) opened() (Screen, func()) {
 		if answered != nil {
 			answered()
 		}
-		s = s.again()
+		s = s.build() // the tool may have changed the tabs
 		s.adopt()
 		if *s.active >= len(s.tabs) {
 			*s.active = 0
@@ -614,7 +599,7 @@ func (s shelf) press(msg tea.KeyPressMsg, form bool, room func() int, root bool)
 		pageRoom := room
 		room = func() int { return s.layout(s.width, pageRoom()).page.room }
 		for _, v := range s.layout(s.width, pageRoom()).levels {
-			v.narrow = v.barred
+			v.shelf.barred = v.barred
 		}
 		// / calls, and esc releases, the filter of the page at the focus
 		// where it has one on, and otherwise a container's.
@@ -731,7 +716,7 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 			// Space shows or hides a page beside the column. A row of tabs
 			// always shows it, so there space goes into it, and on an action
 			// tab it does what enter does.
-			if !s.narrow && s.foldable() {
+			if !s.barred && s.foldable() {
 				s.expanded = !s.expanded
 				break
 			}
