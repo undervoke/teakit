@@ -323,14 +323,23 @@ func (f *searchFilter) leave() {
 	f.query.text.Blur()
 }
 
-// line draws the filter cells wide while it is on, nil otherwise: the query,
-// with the caret while it is typed in, and how many items it lets through,
-// where that leaves room for the text.
-func (f *searchFilter) line(cells int) []string {
+// filterRows is how many rows the filter's box takes.
+const filterRows = 3
+
+// lines draws the filter's box cells wide while it is on, nil otherwise: the
+// query, with the caret while it is typed in, and how many items it lets
+// through, where that leaves room for the text. The box is heavy while the
+// caret is in it.
+func (f *searchFilter) lines(cells int) []string {
 	if !f.on() {
 		return nil
 	}
-	text := cells - 3 // after the magnifier
+	bx := lightBox
+	if f.caret {
+		bx = heavyBox
+	}
+	inner := cells - 4
+	text := inner - 3 // after the magnifier
 	count := fmt.Sprintf("%d matches", f.matches)
 	if f.matches == 1 {
 		count = "1 match"
@@ -346,7 +355,11 @@ func (f *searchFilter) line(cells int) []string {
 	f.query.fit()
 	row := "⌕  " + f.query.view()
 	if count != "" {
-		row = padTo(row, cells-ansi.StringWidth(count)-1) + " " + Muted.Render(count)
+		row = padTo(row, inner-ansi.StringWidth(count)-1) + " " + Muted.Render(count)
 	}
-	return []string{padTo(row, cells)}
+	return []string{
+		bx.tl + bx.rule(cells-2) + bx.tr,
+		bx.v + " " + padTo(row, inner) + " " + bx.v,
+		bx.bl + bx.rule(cells-2) + bx.br,
+	}
 }

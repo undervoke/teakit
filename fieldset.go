@@ -510,14 +510,14 @@ func drawUnder(role Role, text string, width int) []string {
 	return strings.Split(role.Render(indented(strings.Repeat(" ", answerIndent), text, width)), "\n")
 }
 
-// drawItems draws a field's items below lines, under its filter's line, and
-// returns the row of the cursor: on that line while the caret is in it.
+// drawItems draws a field's items below lines, under its filter's box, and
+// returns the row of the cursor: on the box's text while the caret is in it.
 func drawItems(lines []string, filter *searchFilter, r rows, width int, here bool) ([]string, int) {
 	cursor := 0
 	if here && filter.caret {
-		cursor = len(lines)
+		cursor = len(lines) + 1
 	}
-	for _, line := range filter.line(width - 2) {
+	for _, line := range filter.lines(width - 2) {
 		lines = append(lines, "  "+line)
 	}
 	if here && !filter.caret {

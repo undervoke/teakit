@@ -441,7 +441,7 @@ func (l list) optionList(focus bool) optionList {
 func (l list) items(width int, focus bool) paneRows {
 	r := l.optionList(focus).rows(width)
 	options := paneRows{r.items, r.window}
-	line := l.filter.line(width)
+	line := l.filter.lines(width)
 	if line != nil && len(options.all) == 0 {
 		none := []string{Muted.Render("No matches")}
 		options = paneRows{all: none, window: func(int) []string { return none }}

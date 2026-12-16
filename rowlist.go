@@ -545,7 +545,7 @@ func (c *Rows) chrome() chrome {
 // the rows, where they stay as the rows scroll.
 func (c *Rows) items(width int, focus bool) paneRows {
 	r := c.rows(width, focus)
-	top := c.filter.line(width)
+	top := c.filter.lines(width)
 	if head := c.head(width); head != "" {
 		top = append(top, head)
 	}
