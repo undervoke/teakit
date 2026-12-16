@@ -20,18 +20,8 @@ type Page interface {
 	// land moves the cursor to the first item, or to the last, as the focus
 	// wraps around into the page.
 	land(last bool)
-	// reviewed returns the lists whose rows a confirmation lists and whose
-	// keys compete, each under a group inside g, which stands for its tab.
-	reviewed(g *Group) []reviewPage
-	// accepted checks what the page holds again, on its completion and on
-	// the submission of the Form that holds it, and reports whether it
-	// passes; one that does not moves the cursor to why.
-	accepted() bool
 	// linked returns the page that a link followed with outLink names.
 	linked() Page
-	// opened returns the screen that outOpen asks to open over the stack,
-	// and what runs on its completion; nil for none.
-	opened() (Screen, func())
 	// tally counts what the page's tab label shows, and widest the largest
 	// count it can reach.
 	tally(widest bool) tally
@@ -43,9 +33,11 @@ type Page interface {
 	// the focus, which / calls and esc releases first; nil where there is
 	// none, so that / calls the container's.
 	filterAt() *searchFilter
-	// held returns what the page holds, to tell when a preview is out of
-	// date.
+	// held returns what the page holds, to tell when it changed.
 	held() string
+	// scrolls reports that the page scrolls long content, so that it keeps
+	// the keys that move by page or to an end.
+	scrolls() bool
 }
 
 type pane interface {
@@ -65,7 +57,45 @@ type pane interface {
 	// loses reports that leaving the pane loses changes made in it, so
 	// leaving it asks first.
 	loses() bool
+	// accepted checks what the pane holds again, on its completion and on
+	// the submission of the Form that holds it, and reports whether it
+	// passes; one that does not moves the cursor to why.
+	accepted() bool
+	// opened returns the screen that outOpen asks to open over the stack,
+	// and what runs on its completion; nil for none. returned tells the pane
+	// that a screen over it closed.
+	opened() (Screen, func())
+	returned() tea.Cmd
+	// reviewed returns the lists whose rows Form.Changes lists and whose
+	// keys compete, each under a group inside g, which stands for its tab.
+	reviewed(g *Group) []reviewPage
+	// begin starts what the pane runs in the background, and stop ends it.
+	// deliver reports whether msg is the end of it, and the outcome that has.
+	begin() tea.Cmd
+	stop()
+	deliver(msg tea.Msg) (outcome, tea.Cmd, bool)
+	// passing reports that the pane begins each time it shows, so that going
+	// back passes over it.
+	passing() bool
 }
+
+// blankScreen and blank hold what a screen or a page may have none of: screens
+// to open, background work, links, and long content. The compiler asks each
+// kind for the rest, much of which could be forgotten without a sign.
+type (
+	blankScreen struct{}
+	blank       struct{ blankScreen }
+)
+
+func (blankScreen) opened() (Screen, func())                 { return nil, nil }
+func (blankScreen) returned() tea.Cmd                        { return nil }
+func (blankScreen) begin() tea.Cmd                           { return nil }
+func (blankScreen) stop()                                    {}
+func (blankScreen) deliver(tea.Msg) (outcome, tea.Cmd, bool) { return kept, nil, false }
+func (blankScreen) passing() bool                            { return false }
+
+func (blank) linked() Page  { return nil }
+func (blank) scrolls() bool { return false }
 
 // edges are the ways out of a pane that what holds it offers.
 type edges struct {

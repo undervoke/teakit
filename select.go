@@ -35,6 +35,7 @@ type Select struct {
 	// Filter lets / call the search filter.
 	Filter bool
 
+	blank
 	listState
 	from string // the input's text at the start of the showing
 }
@@ -76,8 +77,6 @@ func (s *Select) edit(msg tea.Msg) tea.Cmd { return s.list().edit(msg) }
 func (s *Select) land(last bool)               { s.list().land(last) }
 func (s *Select) filterAt() *searchFilter      { return s.list().filterAt() }
 func (s *Select) reviewed(*Group) []reviewPage { return nil }
-func (s *Select) linked() Page                 { return nil }
-func (s *Select) opened() (Screen, func())     { return nil, nil }
 func (s *Select) tally(bool) tally             { return tally{} }
 func (s *Select) held() string                 { return s.typed() }
 

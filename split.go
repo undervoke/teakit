@@ -27,6 +27,7 @@ type Split struct {
 	// Hint is shown in a page without one.
 	Hint string
 
+	blank
 	at     int // the page with the focus
 	width  int
 	widths []int // the width of each page side by side; nil for one at a time
@@ -47,7 +48,7 @@ func (s *Split) start() {
 
 // returned passes on that a screen closed over the split, as a container that
 // is the screen learns it.
-func (s *Split) returned() tea.Cmd { return tea.Batch(returnedTo(s.Left), returnedTo(s.Right)) }
+func (s *Split) returned() tea.Cmd { return tea.Batch(s.Left.returned(), s.Right.returned()) }
 
 // resize gives each page its width side by side, or the whole width where
 // they show one at a time.
@@ -75,7 +76,7 @@ func (s *Split) land(last bool) {
 
 func (s *Split) entering() bool { return s.focused().entering() }
 
-func (s *Split) scrolls() bool { return pageScrolls(s.focused()) }
+func (s *Split) scrolls() bool { return s.focused().scrolls() }
 
 func (s *Split) loses() bool {
 	return s.Left.loses() || s.Right.loses()

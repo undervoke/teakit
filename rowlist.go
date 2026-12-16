@@ -66,6 +66,7 @@ type Rows struct {
 	// Filter lets / call the search filter.
 	Filter bool
 
+	blank
 	own       []string // the value each row took anew, in place of its value at ownAt
 	value     []string // the values in effect
 	missing   [][]int  // the prerequisites that are off

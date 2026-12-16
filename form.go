@@ -37,6 +37,7 @@ type Form struct {
 	// hold, so leaving asks first.
 	Unsaved bool
 
+	blankScreen
 	at      int
 	started []bool // the steps started, shown or checked on submission
 	shown   []bool // the steps shown, whose background work runs
@@ -94,19 +95,19 @@ func (f *Form) ready(i int) {
 func (f *Form) show(i int) tea.Cmd {
 	f.ready(i)
 	f.at = i
-	if f.shown[i] && !passing(f.Steps[i]) {
+	if f.shown[i] && !f.Steps[i].passing() {
 		return nil
 	}
 	f.shown[i] = true
-	return begin(f.Steps[i])
+	return f.Steps[i].begin()
 }
 
-func (f *Form) begin() tea.Cmd { return begin(f.step()) }
+func (f *Form) begin() tea.Cmd { return f.step().begin() }
 
 func (f *Form) stop() {
 	for i, p := range f.Steps {
 		if f.shown[i] {
-			stopScreen(p)
+			p.stop()
 		}
 	}
 }
@@ -136,8 +137,8 @@ func (f *Form) loses() bool {
 func (f *Form) Changes() []Change {
 	var pages []reviewPage
 	for i, started := range f.started {
-		if p, ok := f.Steps[i].(interface{ reviewed(*Group) []reviewPage }); started && ok {
-			pages = append(pages, p.reviewed(nil)...)
+		if started {
+			pages = append(pages, f.Steps[i].reviewed(nil)...)
 		}
 	}
 	return changes(pages)
@@ -163,7 +164,7 @@ func (f *Form) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) {
 		if !f.shown[i] {
 			continue
 		}
-		out, cmd, ok := deliverTo(msg, p)
+		out, cmd, ok := p.deliver(msg)
 		if !ok {
 			continue
 		}
@@ -191,13 +192,13 @@ func (f *Form) move(out outcome) (outcome, tea.Cmd) {
 		if f.at+1 == len(f.Steps) {
 			return f.submit()
 		}
-		if !accepted(f.step()) {
+		if !f.step().accepted() {
 			return kept, nil
 		}
 		return kept, f.show(f.at + 1)
 	case outEsc, outBack:
 		for i := f.at - 1; i >= 0; i-- {
-			if !passing(f.Steps[i]) {
+			if !f.Steps[i].passing() {
 				return kept, f.show(i)
 			}
 		}
@@ -208,19 +209,12 @@ func (f *Form) move(out outcome) (outcome, tea.Cmd) {
 	return kept, nil
 }
 
-// passing reports that step p runs each time it shows, as a WaitStep, so
-// that going back passes over it.
-func passing(p Screen) bool {
-	r, ok := p.(interface{ passing() bool })
-	return ok && r.passing()
-}
-
 // submit checks every step, those not shown yet too, and shows the first
 // that does not pass, with the focus on what it refused; then runs Accept.
 func (f *Form) submit() (outcome, tea.Cmd) {
 	for i, p := range f.Steps {
 		f.ready(i)
-		if !accepted(p) {
+		if !p.accepted() {
 			return kept, f.show(i)
 		}
 	}
@@ -231,12 +225,6 @@ func (f *Form) submit() (outcome, tea.Cmd) {
 		}
 	}
 	return completed, nil
-}
-
-// accepted runs the checks of p, if it has any.
-func accepted(p Screen) bool {
-	c, ok := p.(interface{ accepted() bool })
-	return !ok || c.accepted()
 }
 
 // leave leaves the form with how, asking first where that loses changes.
@@ -272,16 +260,16 @@ func (f *Form) asked() (Screen, func(done bool) outcome) {
 	}
 }
 
+// accepted lets a form through: it has checked its steps as it submitted.
+func (f *Form) accepted() bool { return true }
+
+func (f *Form) reviewed(*Group) []reviewPage { return nil }
+
 // opened returns the screen the step asks to open.
-func (f *Form) opened() (Screen, func()) {
-	if o, ok := f.step().(interface{ opened() (Screen, func()) }); ok {
-		return o.opened()
-	}
-	return nil, nil
-}
+func (f *Form) opened() (Screen, func()) { return f.step().opened() }
 
 // returned readies the form once a screen over it closes.
 func (f *Form) returned() tea.Cmd {
 	f.asking = false
-	return returnedTo(f.step())
+	return f.step().returned()
 }

@@ -42,6 +42,7 @@ type Fieldset struct {
 	// between them.
 	Border Border
 
+	blank
 	at      int         // the field at the cursor
 	shown   bool        // the fieldset was shown before
 	answers []string    // each field's answer when the fieldset was shown

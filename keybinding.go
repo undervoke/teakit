@@ -18,6 +18,7 @@ type KeyBinding struct {
 	// KeyHint replaces Hint while the key is typed.
 	KeyHint string
 
+	blankScreen
 	c   Rows
 	row *ToggleRow
 	key *KeyValue
@@ -49,6 +50,7 @@ func (k *KeyBinding) resize(width int)                     { k.c.resize(width) }
 func (k *KeyBinding) chrome() chrome                       { return k.c.chrome() }
 func (k *KeyBinding) items(width int, focus bool) paneRows { return k.c.items(width, focus) }
 func (k *KeyBinding) edit(msg tea.Msg) tea.Cmd             { return k.c.edit(msg) }
+func (k *KeyBinding) reviewed(*Group) []reviewPage         { return nil }
 func (k *KeyBinding) entering() bool                       { return k.c.entering() }
 func (k *KeyBinding) loses() bool                          { return k.c.loses() }
 

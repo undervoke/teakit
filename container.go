@@ -99,6 +99,7 @@ type LeftTabs struct {
 
 // deck is the state of a container while it is shown.
 type deck struct {
+	blank
 	bar      bool // the tabs have the focus, not the page
 	expanded bool // a column shows the active page beside it
 	narrow   bool // a column gives way to a row of tabs, its page always below
@@ -173,13 +174,11 @@ func actionPages(tabs []Tab) []Tab {
 
 // action is the page of an action tab: empty, with enter and space opening
 // the tab's screen.
-type action struct{}
+type action struct{ blank }
 
 func (action) start()                       {}
 func (action) reviewed(*Group) []reviewPage { return nil }
 func (action) accepted() bool               { return true }
-func (action) linked() Page                 { return nil }
-func (action) opened() (Screen, func())     { return nil, nil }
 func (action) tally(bool) tally             { return tally{} }
 func (action) narrow([]query) (int, bool)   { return 0, true }
 func (action) held() string                 { return "" }
@@ -220,7 +219,6 @@ func (t *Tabs) returned() tea.Cmd { return t.shelf().returned() }
 
 func (t *Tabs) reviewed(g *Group) []reviewPage { return t.shelf().reviewPages(g) }
 func (t *Tabs) accepted() bool                 { return t.shelf().accepted() }
-func (t *Tabs) linked() Page                   { return nil }
 func (t *Tabs) opened() (Screen, func())       { return t.shelf().opened() }
 func (t *Tabs) tally(widest bool) tally        { return t.shelf().tally(widest) }
 func (t *Tabs) narrow(qs []query) (int, bool)  { return t.shelf().narrowPages(qs) }
@@ -244,7 +242,6 @@ func (l *LeftTabs) returned() tea.Cmd { return l.shelf().returned() }
 
 func (l *LeftTabs) reviewed(g *Group) []reviewPage { return l.shelf().reviewPages(g) }
 func (l *LeftTabs) accepted() bool                 { return l.shelf().accepted() }
-func (l *LeftTabs) linked() Page                   { return nil }
 func (l *LeftTabs) opened() (Screen, func())       { return l.shelf().opened() }
 func (l *LeftTabs) tally(widest bool) tally        { return l.shelf().tally(widest) }
 func (l *LeftTabs) narrow(qs []query) (int, bool)  { return l.shelf().narrowPages(qs) }
@@ -307,7 +304,7 @@ func (s shelf) returned() tea.Cmd {
 	s.refilter(nil)
 	var cmds []tea.Cmd
 	for _, p := range s.leaves() {
-		cmds = append(cmds, returnedTo(p))
+		cmds = append(cmds, p.returned())
 	}
 	return tea.Batch(cmds...)
 }
@@ -821,12 +818,8 @@ func (s shelf) focusedPage() Page {
 // pageScrolls reports whether the focus is in a page that scrolls long
 // content.
 func (s shelf) pageScrolls() bool {
-	return pageScrolls(s.focusedPage())
-}
-
-func pageScrolls(page Page) bool {
-	p, ok := page.(interface{ scrolls() bool })
-	return ok && p.scrolls()
+	p := s.focusedPage()
+	return p != nil && p.scrolls()
 }
 
 // switchNearest switches the nearest container of a kind, a LeftTabs when

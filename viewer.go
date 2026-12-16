@@ -35,6 +35,7 @@ type ScrollViewer struct {
 	Hint    string
 	Content ScrollContent
 
+	blank
 	width int
 	rows  []string
 	heads []Anchor
@@ -54,8 +55,6 @@ func (v *ScrollViewer) entering() bool               { return false }
 func (v *ScrollViewer) loses() bool                  { return false }
 func (v *ScrollViewer) reviewed(*Group) []reviewPage { return nil }
 func (v *ScrollViewer) accepted() bool               { return true }
-func (v *ScrollViewer) linked() Page                 { return nil }
-func (v *ScrollViewer) opened() (Screen, func())     { return nil, nil }
 func (v *ScrollViewer) tally(bool) tally             { return tally{} }
 func (v *ScrollViewer) narrow([]query) (int, bool)   { return 0, true }
 func (v *ScrollViewer) filterAt() *searchFilter      { return nil }

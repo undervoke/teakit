@@ -130,39 +130,7 @@ func (m *ScreenStackModel) top() Screen { return m.entries[len(m.entries)-1].scr
 
 // Init starts what the bottom screen begins with, such as the window of a
 // KeyBinding with no key yet.
-func (m *ScreenStackModel) Init() tea.Cmd { return begin(m.s.Screen) }
-
-// deliverTo passes msg to the first of screens that takes it, as the end of
-// what it runs in the background, and reports whether one did, with the
-// outcome that end has, such as a wait step's completion.
-func deliverTo(msg tea.Msg, screens ...Screen) (outcome, tea.Cmd, bool) {
-	for _, p := range screens {
-		if d, ok := p.(interface {
-			deliver(tea.Msg) (outcome, tea.Cmd, bool)
-		}); ok {
-			if out, cmd, ok := d.deliver(msg); ok {
-				return out, cmd, true
-			}
-		}
-	}
-	return kept, nil, false
-}
-
-// begin starts what screen p runs in the background, if anything.
-func begin(p Screen) tea.Cmd {
-	if b, ok := p.(interface{ begin() tea.Cmd }); ok {
-		return b.begin()
-	}
-	return nil
-}
-
-// returnedTo tells p, if it listens, that a screen over it closed.
-func returnedTo(p Screen) tea.Cmd {
-	if r, ok := p.(interface{ returned() tea.Cmd }); ok {
-		return r.returned()
-	}
-	return nil
-}
+func (m *ScreenStackModel) Init() tea.Cmd { return m.s.Screen.begin() }
 
 // Done reports that the bottom screen closed.
 func (m *ScreenStackModel) Done() bool { return m.done }
@@ -198,7 +166,7 @@ func (m *ScreenStackModel) Update(msg tea.Msg) tea.Cmd {
 	screens := make([]Screen, len(m.entries))
 	for i, e := range m.entries {
 		screens[i] = e.screen
-		if out, cmd, ok := deliverTo(msg, e.screen); ok {
+		if out, cmd, ok := e.screen.deliver(msg); ok {
 			return tea.Batch(cmd, m.apply(i, out))
 		}
 	}
@@ -246,7 +214,7 @@ func (m *ScreenStackModel) apply(i int, out outcome) tea.Cmd {
 	p := m.entries[i].screen
 	switch out {
 	case completed:
-		if !accepted(p) {
+		if !p.accepted() {
 			return nil
 		}
 		return m.close(i, true, nil)
@@ -258,15 +226,13 @@ func (m *ScreenStackModel) apply(i int, out outcome) tea.Cmd {
 	case outInterrupt:
 		return m.close(i, false, m.interrupted())
 	case outOpen:
-		if o, ok := p.(interface{ opened() (Screen, func()) }); ok {
-			screen, reply := o.opened()
-			return m.push(screen, func(done bool) outcome {
-				if done && reply != nil {
-					reply()
-				}
-				return kept
-			}, i)
-		}
+		screen, reply := p.opened()
+		return m.push(screen, func(done bool) outcome {
+			if done && reply != nil {
+				reply()
+			}
+			return kept
+		}, i)
 	case outAsk:
 		l, ok := p.(leaver)
 		if !ok {
@@ -296,7 +262,7 @@ func (m *ScreenStackModel) push(screen Screen, reply func(done bool) outcome, ow
 	m.entries = append(m.entries, entry{screen, reply, owner})
 	screen.start()
 	screen.resize(m.width)
-	return begin(screen)
+	return screen.begin()
 }
 
 // close closes entry i and every screen above it. Entry i's reply learns
@@ -306,7 +272,7 @@ func (m *ScreenStackModel) push(screen Screen, reply func(done bool) outcome, ow
 func (m *ScreenStackModel) close(i int, done bool, result error) tea.Cmd {
 	e := m.entries[i]
 	for _, above := range m.entries[i:] {
-		stopScreen(above.screen)
+		above.screen.stop()
 	}
 	m.entries = m.entries[:i]
 	if i == 0 {
@@ -317,7 +283,7 @@ func (m *ScreenStackModel) close(i int, done bool, result error) tea.Cmd {
 	if e.reply != nil {
 		out = e.reply(done)
 	}
-	cmd := returnedTo(m.entries[e.owner].screen)
+	cmd := m.entries[e.owner].screen.returned()
 	if out == kept {
 		return cmd
 	}
@@ -339,13 +305,6 @@ func (m *ScreenStackModel) View() string {
 		return ""
 	}
 	return m.frame().view()
-}
-
-// stopScreen stops what a screen runs in the background, if anything.
-func stopScreen(p Screen) {
-	if st, ok := p.(interface{ stop() }); ok {
-		st.stop()
-	}
 }
 
 // screenWidth keeps the text column readable on a wide terminal, at most

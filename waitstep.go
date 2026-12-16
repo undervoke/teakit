@@ -22,6 +22,7 @@ type WaitStep struct {
 	// stop once its context ends.
 	Work func(ctx context.Context) error
 
+	blankScreen
 	spin   spinner.Model
 	state  waitState
 	err    error
@@ -145,8 +146,10 @@ func (w *WaitStep) chrome() chrome {
 	return c
 }
 
-func (w *WaitStep) resize(int)               {}
-func (w *WaitStep) items(int, bool) paneRows { return paneRows{} }
-func (w *WaitStep) edit(tea.Msg) tea.Cmd     { return nil }
-func (w *WaitStep) entering() bool           { return false }
-func (w *WaitStep) loses() bool              { return false }
+func (w *WaitStep) resize(int)                   {}
+func (w *WaitStep) items(int, bool) paneRows     { return paneRows{} }
+func (w *WaitStep) edit(tea.Msg) tea.Cmd         { return nil }
+func (w *WaitStep) entering() bool               { return false }
+func (w *WaitStep) loses() bool                  { return false }
+func (w *WaitStep) accepted() bool               { return true }
+func (w *WaitStep) reviewed(*Group) []reviewPage { return nil }
