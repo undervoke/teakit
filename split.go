@@ -102,9 +102,17 @@ func (s *Split) narrow(qs []query) (int, bool) {
 	return n + m, stays || also
 }
 
-func (s *Split) filterAt() *searchFilter  { return s.focused().filterAt() }
 func (s *Split) linked() Page             { return s.focused().linked() }
 func (s *Split) opened() (Screen, func()) { return s.focused().opened() }
+
+// filterAt leaves out the filters in a container, which handles their keys
+// itself.
+func (s *Split) filterAt() *searchFilter {
+	if _, nested := s.focused().nested(); nested {
+		return nil
+	}
+	return s.focused().filterAt()
+}
 
 // accepted checks both pages again, and gives the focus to the first that
 // does not pass.

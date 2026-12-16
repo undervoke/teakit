@@ -194,51 +194,36 @@ func (f *searchFilter) narrow(options []Option, hidden []bool) []Option {
 // shows reports whether an entry is left to put the focus on.
 func (s shelf) shows() bool { return slices.Contains(s.hidden, false) }
 
-// focusLevel returns the position on the active path of the container whose
-// tabs or filter hold the focus, or of the innermost one, whose page does.
-func (s shelf) focusLevel(path []shelf) int {
-	for k, level := range path {
-		if level.holds() {
-			return k
-		}
-	}
-	return len(path) - 1
-}
-
 // callFilter puts the caret in the filter of the nearest container around
 // the focus that has one, keeping where the focus was for esc to put back,
 // and reports whether one did.
 func (s shelf) callFilter() bool {
-	path := s.path()
-	k := s.focusLevel(path)
-	for k >= 0 && !path[k].filters {
-		k--
+	if s.focusedPage().callFilter() {
+		return true
 	}
-	if k < 0 {
+	if !s.filters {
 		return false
 	}
-	level := path[k]
-	below := level.path()
-	level.filter.from = make([]spot, len(below))
-	for k, in := range below {
-		level.filter.from[k] = spot{*in.active, in.bar}
+	s.filter.from = nil
+	for _, level := range s.path() {
+		s.filter.from = append(s.filter.from, spot{*level.active, level.bar})
 	}
-	level.bar = false
-	level.filter.call()
+	s.bar = false
+	s.filter.call()
 	return true
 }
 
 // releaseFilter releases the innermost filter on around the focus, and
 // reports whether one was on.
 func (s shelf) releaseFilter() bool {
-	path := s.path()
-	for k := s.focusLevel(path); k >= 0; k-- {
-		if path[k].filter.on() {
-			path[k].filter.release()
-			return true
-		}
+	if s.focusedPage().releaseFilter() {
+		return true
 	}
-	return false
+	on := s.filter.on()
+	if on {
+		s.filter.release()
+	}
+	return on
 }
 
 // typeFilter handles a key while the caret is in s's filter. Applying it

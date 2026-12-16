@@ -223,15 +223,19 @@ func (d *deck) land(last bool)                   { d.build().land(last) }
 func (d *deck) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	return d.build().pressRoot(msg, e, room)
 }
-func (d *deck) returned() tea.Cmd              { return d.build().returned() }
-func (d *deck) reviewed(g *Group) []reviewPage { return d.build().reviewPages(g) }
-func (d *deck) accepted() bool                 { return d.build().accepted() }
-func (d *deck) opened() (Screen, func())       { return d.build().opened() }
-func (d *deck) tally(widest bool) tally        { return d.build().tally(widest) }
-func (d *deck) narrow(qs []query) (int, bool)  { return d.build().narrowPages(qs) }
-func (d *deck) held() string                   { return d.build().held() }
-func (d *deck) scrolls() bool                  { return d.build().pageScrolls() }
-func (d *deck) filterAt() *searchFilter        { return nil }
+func (d *deck) returned() tea.Cmd                  { return d.build().returned() }
+func (d *deck) reviewed(g *Group) []reviewPage     { return d.build().reviewPages(g) }
+func (d *deck) accepted() bool                     { return d.build().accepted() }
+func (d *deck) opened() (Screen, func())           { return d.build().opened() }
+func (d *deck) tally(widest bool) tally            { return d.build().tally(widest) }
+func (d *deck) narrow(qs []query) (int, bool)      { return d.build().narrowPages(qs) }
+func (d *deck) held() string                       { return d.build().held() }
+func (d *deck) scrolls() bool                      { return d.build().focusedPage().scrolls() }
+func (d *deck) filterAt() *searchFilter            { return d.build().focusedPage().filterAt() }
+func (d *deck) open(p Page) bool                   { return d.build().open(p) }
+func (d *deck) callFilter() bool                   { return d.build().callFilter() }
+func (d *deck) releaseFilter() bool                { return d.build().releaseFilter() }
+func (d *deck) switchNearest(left, back bool) bool { return d.build().switchNearest(left, back) }
 
 // pressRoot and editRoot are press and edit for the outermost container,
 // which narrows the rows below after each key and edit. A container inside another is
@@ -469,8 +473,7 @@ func (s shelf) containers() []shelf {
 // whether one does.
 func (s shelf) open(p Page) bool {
 	for i, tab := range s.tabs {
-		in, nested := tab.Page.nested()
-		if tab.Page == p || nested && in.open(p) {
+		if tab.Page == p || tab.Page.open(p) {
 			*s.active, s.bar, s.expanded = i, false, true
 			return true
 		}
@@ -604,10 +607,7 @@ func (s shelf) press(msg tea.KeyPressMsg, form bool, room func() int, root bool)
 		// / calls, and esc releases, the filter of the page at the focus
 		// where it has one on, and otherwise a container's.
 		if !s.entering() {
-			var at *searchFilter
-			if p := s.focusedPage(); p != nil {
-				at = p.filterAt()
-			}
+			at := s.focusedPage().filterAt()
 			switch {
 			case key == "/" && at == nil && s.callFilter():
 				return kept, nil
@@ -768,14 +768,14 @@ func containerKey(msg tea.KeyPressMsg) string {
 func (s shelf) switchContainer(key string) bool {
 	switch key {
 	case "home", "end":
-		if s.pageScrolls() {
+		if s.focusedPage().scrolls() {
 			return false
 		}
 		fallthrough
 	case "[", "]":
 		s.switchNearest(false, key == "[" || key == "home")
 	case "pgup", "pgdown":
-		if s.pageScrolls() {
+		if s.focusedPage().scrolls() {
 			return false
 		}
 		fallthrough
@@ -787,23 +787,13 @@ func (s shelf) switchContainer(key string) bool {
 	return true
 }
 
-// focusedPage returns the page that has the focus, or nil when the focus
-// is on tabs.
+// focusedPage returns the active page while it has the focus, or an empty one
+// while s's own tabs or filter do.
 func (s shelf) focusedPage() Page {
-	path := s.path()
-	for _, level := range path {
-		if level.holds() {
-			return nil
-		}
+	if p := s.page(); p != nil && !s.holds() {
+		return p
 	}
-	return path[len(path)-1].page()
-}
-
-// pageScrolls reports whether the focus is in a page that scrolls long
-// content.
-func (s shelf) pageScrolls() bool {
-	p := s.focusedPage()
-	return p != nil && p.scrolls()
+	return action{}
 }
 
 // switchNearest switches the nearest container of a kind, a LeftTabs when
@@ -811,26 +801,20 @@ func (s shelf) pageScrolls() bool {
 // innermost of that kind on the path whose tabs or pages hold the focus,
 // passing over one of the other kind. The focus is left on its tabs; from
 // inside a page it goes onto them, and a column keeps its panel shown.
-func (s shelf) switchNearest(left, back bool) {
+func (s shelf) switchNearest(left, back bool) bool {
+	if s.focusedPage().switchNearest(left, back) {
+		return true
+	}
+	if s.left != left {
+		return false
+	}
 	dir := 1
 	if back {
 		dir = -1
 	}
-	var near shelf
-	found := false
-	for _, level := range s.path() {
-		if level.left == left {
-			near, found = level, true
-		}
-		if level.holds() {
-			break
-		}
-	}
-	if !found {
-		return
-	}
-	near.bar = true
-	*near.active = near.shift(dir)
+	s.bar = true
+	*s.active = s.shift(dir)
+	return true
 }
 
 func (s shelf) goIn() {

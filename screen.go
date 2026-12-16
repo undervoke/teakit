@@ -41,6 +41,14 @@ type Page interface {
 	// nested returns the tabs of a page that is itself a Tabs or a LeftTabs,
 	// which the container around it lays out in one frame with its own.
 	nested() (shelf, bool)
+	// open gives the focus to page p below this one, and reports whether it
+	// is there.
+	open(p Page) bool
+	// callFilter, releaseFilter, and switchNearest act on the nearest tabs
+	// around the focus below this page, and report whether any took the key.
+	callFilter() bool
+	releaseFilter() bool
+	switchNearest(left, back bool) bool
 }
 
 type pane interface {
@@ -97,9 +105,13 @@ func (blankScreen) stop()                                    {}
 func (blankScreen) deliver(tea.Msg) (outcome, tea.Cmd, bool) { return kept, nil, false }
 func (blankScreen) passing() bool                            { return false }
 
-func (blank) linked() Page          { return nil }
-func (blank) scrolls() bool         { return false }
-func (blank) nested() (shelf, bool) { return shelf{}, false }
+func (blank) linked() Page                 { return nil }
+func (blank) scrolls() bool                { return false }
+func (blank) nested() (shelf, bool)        { return shelf{}, false }
+func (blank) open(Page) bool               { return false }
+func (blank) callFilter() bool             { return false }
+func (blank) releaseFilter() bool          { return false }
+func (blank) switchNearest(_, _ bool) bool { return false }
 
 // edges are the ways out of a pane that what holds it offers.
 type edges struct {
