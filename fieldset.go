@@ -377,6 +377,13 @@ func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 		}
 	case "up", "down":
 		return f.walk(key, e), nil
+	case "tab", "shift+tab":
+		dir := 1
+		if key == "shift+tab" {
+			dir = -1
+		}
+		f.jump(dir)
+		return kept, nil
 	case "left", "right":
 		if !f.entering() {
 			return f.unit(key, e), nil

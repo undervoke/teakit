@@ -64,6 +64,7 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | In a row list or a toggle field | Enter | On a row that e edits or opens, do what e does, and the answer waits. On another row, a row list completes and a toggle field takes its answer |
 | In a fieldset | Up/Down, k/j | Move through the items of every set as through one list |
 | In a fieldset | Left/Right, h/l | Go to the first item of the group or the set before or after, stopping at the ends |
+| In a fieldset | Tab / Shift+Tab | Go to the first item of the set after or before, stopping at the ends, from text too |
 | In a fieldset | Enter | Do what the set does with it. Once a set takes its answer, by Enter or a number, go on to the first item of the next set, and from the last set complete the fieldset |
 | In a fieldset | Esc, or q/Q | Go to the set before, on the item its cursor was on; from the first set, as anywhere |
 | In a fieldset's text field | Typing | Goes into the text, letters and / included; elsewhere in a fieldset they act as keys |
