@@ -74,9 +74,10 @@ func (l optionList) option(i, pos, total, width int) string {
 }
 
 // numbered returns the number of the option at position pos among total, or
-// as many spaces for one without a number.
+// as many spaces for one without a number. Every number starts in the same
+// column, whatever total is, and the labels after them line up.
 func numbered(pos, total int) string {
-	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(total)), pos+1)
+	number := fmt.Sprintf("%-*s", len(strconv.Itoa(total))+2, strconv.Itoa(pos+1)+".")
 	if pos < 0 {
 		return spaces(len(number))
 	}
