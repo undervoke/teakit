@@ -1,6 +1,7 @@
 package teakit
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -507,6 +508,25 @@ func drawUnder(role Role, text string, width int) []string {
 	return strings.Split(role.Render(indented(strings.Repeat(" ", answerIndent), text, width)), "\n")
 }
 
+// drawItems draws a field's items below lines, under its filter's line, and
+// returns the row of the cursor: on that line while the caret is in it.
+func drawItems(lines []string, filter *searchFilter, r rows, width int, here bool) ([]string, int) {
+	cursor := 0
+	if here && filter.caret {
+		cursor = len(lines)
+	}
+	for _, line := range filter.line(width - 2) {
+		lines = append(lines, "  "+line)
+	}
+	if here && !filter.caret {
+		cursor = len(lines) + r.row
+	}
+	for _, line := range r.items {
+		lines = append(lines, "  "+line)
+	}
+	return lines, cursor
+}
+
 // InputField is a Fieldset's field for typing text.
 type InputField struct {
 	Title string
@@ -649,19 +669,15 @@ func (f *SelectField) start() {
 	f.list().start()
 }
 
-func (f *SelectField) stops() (int, int) {
-	stops := f.list().tree().stops
-	return max(slices.Index(stops, f.at), 0), len(stops)
-}
+func (f *SelectField) stops() (int, int) { return f.list().tree().at(f.at) }
 
 func (f *SelectField) point(pos int) {
 	f.at, f.digit = f.list().tree().stops[pos], ""
 }
 
 func (f *SelectField) group(dir int) bool {
-	to, ok := f.list().tree().group(f.at, dir, 1)
-	f.at, f.digit = to, ""
-	return ok
+	f.digit = ""
+	return f.list().tree().toGroup(&f.at, dir)
 }
 
 func (f *SelectField) types() bool                  { return false }
@@ -746,59 +762,47 @@ func (f *SelectField) pickable() bool {
 }
 
 func (f *SelectField) draw(width int, here bool) ([]string, int) {
-	lines := drawField(f.Title, f.Help, width, here)
 	l := f.list()
 	shown := l.shown()
-	at := -1
-	tree := optionsTree(shown, false)
-	if here && !f.filter.caret && slices.Contains(tree.stops, f.at) {
-		at = f.at
+	v := listView{
+		groupTree: optionsTree(shown, false), cursor: f.at, after: f.After,
+		before: func(i int) []string { return shown[i].Before },
 	}
-	cursor := 0
+	r := v.rows(width, func(i, rank, width int) ([]string, int) {
+		o, picked := shown[i], l.picked(i)
+		focused := here && !f.filter.caret && rank >= 0 && i == f.at
+		marker := "    "
+		switch {
+		case focused:
+			marker = "  ❯ "
+		case !here && picked:
+			marker = "  > "
+		}
+		drawn := indented(marker+numbered(rank, len(v.stops)), o.annotated(o.Label, ""), width)
+		switch {
+		case o.ReadOnly != "" && !focused:
+			drawn = Muted.Render(drawn)
+		case picked:
+			drawn = Chosen.Render(drawn)
+		}
+		return strings.Split(drawn, "\n"), 0
+	})
+	lines, cursor := drawField(f.Title, f.Help, width, here), 0
 	if here && f.filter.caret {
 		cursor = len(lines)
 	}
 	for _, line := range f.filter.line(width - 2) {
 		lines = append(lines, "  "+line)
 	}
-	v := listView{
-		groupTree: tree, cursor: at, after: f.After,
-		before: func(i int) []string { return shown[i].Before },
-	}
-	digits := len(strconv.Itoa(len(v.stops)))
-	r := v.rows(width, func(i, rank, width int) ([]string, int) {
-		marker := "    "
-		switch {
-		case i == at:
-			marker = "  ❯ "
-		case !here && l.picked(i):
-			marker = "  > "
-		}
-		o := shown[i]
-		number := spaces(digits + 2)
-		if rank >= 0 {
-			number = fmt.Sprintf("%*d. ", digits, rank+1)
-		}
-		drawn := indented(marker+number, o.annotated(o.Label, ""), width)
-		if i != at && o.ReadOnly != "" {
-			drawn = Muted.Render(drawn)
-		} else if l.picked(i) {
-			drawn = Chosen.Render(drawn)
-		}
-		return strings.Split(drawn, "\n"), 0
-	})
-	if at >= 0 {
+	if here && !f.filter.caret && slices.Contains(v.stops, f.at) {
 		cursor = len(lines) + r.row
 	}
 	lines = append(lines, r.items...)
 	// A typed pick shows below the options once its row is gone.
 	if f.Pick < 0 && f.Text != "" && l.typedText() == "" {
-		lines = append(lines, Chosen.Render(indented("    "+spaces(digits+2), f.Text, width))+"  "+Muted.Render(f.Typed))
+		lines = append(lines, Chosen.Render(indented("    "+numbered(-1, len(v.stops)), f.Text, width))+"  "+Muted.Render(f.Typed))
 	}
-	if f.message.text != "" {
-		return append(lines, drawUnder(Error, f.message.text, width)...), cursor
-	}
-	return append(lines, drawUnder(Error, f.invalid, width)...), cursor
+	return append(lines, drawUnder(Error, cmp.Or(f.message.text, f.invalid), width)...), cursor
 }
 
 // withheld returns which options offers leaves out, the Excluded ones
@@ -858,18 +862,9 @@ func (f *CheckField) start() {
 	f.list().start()
 }
 
-func (f *CheckField) stops() (int, int) {
-	stops := f.list().tree().stops
-	return max(slices.Index(stops, f.cursor), 0), len(stops)
-}
-
-func (f *CheckField) point(pos int) { f.cursor = f.list().tree().stops[pos] }
-
-func (f *CheckField) group(dir int) bool {
-	to, ok := f.list().tree().group(f.cursor, dir, 1)
-	f.cursor = to
-	return ok
-}
+func (f *CheckField) stops() (int, int)  { return f.list().tree().at(f.cursor) }
+func (f *CheckField) point(pos int)      { f.cursor = f.list().tree().stops[pos] }
+func (f *CheckField) group(dir int) bool { return f.list().tree().toGroup(&f.cursor, dir) }
 
 func (f *CheckField) types() bool { return false }
 
@@ -932,21 +927,8 @@ func (f *CheckField) opened() (Screen, func())     { return nil, nil }
 func (f *CheckField) linked() Page                 { return nil }
 
 func (f *CheckField) draw(width int, here bool) ([]string, int) {
-	lines := drawField(f.Title, f.Help, width, here)
 	r := f.list().optionList(here).rows(width - 2)
-	cursor := 0
-	if here && f.filter.caret {
-		cursor = len(lines)
-	}
-	for _, line := range f.filter.line(width - 2) {
-		lines = append(lines, "  "+line)
-	}
-	if here && !f.filter.caret {
-		cursor = len(lines) + r.row
-	}
-	for _, line := range r.items {
-		lines = append(lines, "  "+line)
-	}
+	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, r, width, here)
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
 
@@ -1036,17 +1018,12 @@ func (f *OrderField) draw(width int, here bool) ([]string, int) {
 		}
 		options = append(options, option)
 	}
+	cursor := 0
 	if len(options) == 0 {
 		lines = append(lines, Muted.Render("    None checked"))
-		return append(lines, drawUnder(f.message.role, f.message.text, width)...), 0
-	}
-	r := optionList{options: options, cursor: f.cursor, blurred: !here}.rows(width - 2)
-	cursor := 0
-	if here {
-		cursor = len(lines) + r.row
-	}
-	for _, line := range r.items {
-		lines = append(lines, "  "+line)
+	} else {
+		r := optionList{options: options, cursor: f.cursor, blurred: !here}.rows(width - 2)
+		lines, cursor = drawItems(lines, &searchFilter{}, r, width, here)
 	}
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
@@ -1081,18 +1058,9 @@ func (f *ToggleField) start() {
 	f.Picked = f.c.Picked
 }
 
-func (f *ToggleField) stops() (int, int) {
-	stops := f.c.tree().stops
-	return max(slices.Index(stops, f.c.Cursor), 0), len(stops)
-}
-
-func (f *ToggleField) point(pos int) { f.c.Cursor = f.c.tree().stops[pos] }
-
-func (f *ToggleField) group(dir int) bool {
-	to, ok := f.c.tree().group(f.c.Cursor, dir, 1)
-	f.c.Cursor = to
-	return ok
-}
+func (f *ToggleField) stops() (int, int)  { return f.c.tree().at(f.c.Cursor) }
+func (f *ToggleField) point(pos int)      { f.c.Cursor = f.c.tree().stops[pos] }
+func (f *ToggleField) group(dir int) bool { return f.c.tree().toGroup(&f.c.Cursor, dir) }
 
 func (f *ToggleField) types() bool      { return false }
 func (f *ToggleField) settle() bool     { return false }
@@ -1136,21 +1104,8 @@ func (f *ToggleField) reviewed(g *Group) []reviewPage {
 }
 
 func (f *ToggleField) draw(width int, here bool) ([]string, int) {
-	lines := drawField(f.Title, f.Help, width, here)
 	r := f.c.rows(width-2, here)
-	cursor := 0
-	if here && f.c.filter.caret {
-		cursor = len(lines)
-	}
-	for _, line := range f.c.filter.line(width - 2) {
-		lines = append(lines, "  "+line)
-	}
-	if here && !f.c.filter.caret {
-		cursor = len(lines) + r.row
-	}
-	for _, line := range r.items {
-		lines = append(lines, "  "+line)
-	}
+	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.c.filter.searchFilter, r, width, here)
 	// What a key row's typed entry holds so far.
 	if field := f.c.chrome().field; field != "" {
 		lines = append(lines, "  "+field)

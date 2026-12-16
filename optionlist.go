@@ -33,11 +33,7 @@ func (l optionList) rows(width int) rows {
 // option draws option i at position pos among the options the cursor stops
 // at; one it passes over has no number.
 func (l optionList) option(i, pos, total, width int) string {
-	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(total)), pos+1)
-	switch {
-	case pos < 0:
-		number = spaces(len(strconv.Itoa(total)) + 2)
-	}
+	number := numbered(pos, total)
 	switch {
 	case l.checked == nil:
 	case l.checked[i]:
@@ -75,6 +71,16 @@ func (l optionList) option(i, pos, total, width int) string {
 		return Muted.Render(drawn)
 	}
 	return drawn
+}
+
+// numbered returns the number of the option at position pos among total, or
+// as many spaces for one the cursor passes over.
+func numbered(pos, total int) string {
+	number := fmt.Sprintf("%*d. ", len(strconv.Itoa(total)), pos+1)
+	if pos < 0 {
+		return spaces(len(number))
+	}
+	return number
 }
 
 func (o Option) annotated(label, why string) string {

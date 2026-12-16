@@ -223,6 +223,19 @@ func (t groupTree) jump(item, dir, depth, page int) int {
 	return t.stops[min(max(pos+dir*max(page, 1), 0), len(t.stops)-1)]
 }
 
+// at returns the position of cursor among the items it stops at, the first
+// where it is on none, and how many there are.
+func (t groupTree) at(cursor int) (pos, n int) {
+	return max(slices.Index(t.stops, cursor), 0), len(t.stops)
+}
+
+// toGroup moves cursor to the first item of the root group before or after
+// it, and reports whether there is one.
+func (t groupTree) toGroup(cursor *int, dir int) (ok bool) {
+	*cursor, ok = t.group(*cursor, dir, 1)
+	return ok
+}
+
 // group returns the first item of the group before or after item's at
 // depth, and false when there is no such group.
 func (t groupTree) group(item, dir, depth int) (int, bool) {
