@@ -771,15 +771,15 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		groupTree: optionsTree(shown, false), cursor: f.at, after: f.After,
 		before: func(i int) []string { return shown[i].Before },
 	}
-	r := v.rows(width, func(i, rank, width int) ([]string, int) {
+	r := v.rows(width-2, func(i, rank, width int) ([]string, int) {
 		o, picked := shown[i], l.picked(i)
 		focused := here && !f.filter.caret && rank >= 0 && i == f.at
-		marker := "    "
+		marker := "  "
 		switch {
 		case focused:
-			marker = "  ❯ "
+			marker = "❯ "
 		case !here && picked:
-			marker = "  > "
+			marker = "> "
 		}
 		drawn := indented(marker+numbered(rank, len(v.stops)), o.annotated(o.Label, ""), width)
 		switch {
@@ -790,17 +790,7 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		}
 		return strings.Split(drawn, "\n"), 0
 	})
-	lines, cursor := drawField(f.Title, f.Help, width, here), 0
-	if here && f.filter.caret {
-		cursor = len(lines)
-	}
-	for _, line := range f.filter.line(width - 2) {
-		lines = append(lines, "  "+line)
-	}
-	if here && !f.filter.caret && slices.Contains(v.stops, f.at) {
-		cursor = len(lines) + r.row
-	}
-	lines = append(lines, r.items...)
+	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, r, width, here)
 	// A typed pick shows below the options once its row is gone.
 	if f.Pick < 0 && f.Text != "" && l.typedText() == "" {
 		lines = append(lines, Chosen.Render(indented("    "+numbered(-1, len(v.stops)), f.Text, width))+"  "+Muted.Render(f.Typed))
