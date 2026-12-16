@@ -45,22 +45,8 @@ func (s *Split) start() {
 	shareKeys(s.reviewed(nil))
 }
 
-// begin and stop start and stop what the pages run in the background.
-func (s *Split) begin() tea.Cmd { return tea.Batch(begin(s.Left), begin(s.Right)) }
-
-func (s *Split) stop() {
-	for _, p := range s.pages() {
-		stopScreen(p)
-	}
-}
-
-// deliver and returned pass on what reaches a container's pages, as they
-// do for a container that is the screen.
-func (s *Split) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) {
-	_, cmd, ok := deliverTo(msg, s.Left, s.Right)
-	return kept, cmd, ok
-}
-
+// returned passes on that a screen closed over the split, as a container that
+// is the screen learns it.
 func (s *Split) returned() tea.Cmd { return tea.Batch(returnedTo(s.Left), returnedTo(s.Right)) }
 
 // resize gives each page its width side by side, or the whole width where
