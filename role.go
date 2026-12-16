@@ -13,7 +13,7 @@ type Role int
 const (
 	Header  Role = iota // a screen's title, or that of the field at the cursor
 	Subhead             // a heading among options, or a field's title
-	Focus               // the option at the cursor
+	Focus               // the option at the cursor; in a select field ❯ alone, as bold there means picked
 	Chosen              // the answer a field holds
 	Muted               // hints and help
 	Success             // what worked
