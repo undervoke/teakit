@@ -437,8 +437,9 @@ func (s shelf) start() {
 		tab.Page.start()
 		s.seen[tab.Page] = true
 	}
-	// A column starts with the focus on it, its pages hidden.
-	s.bar, s.expanded = s.left, false
+	// A column starts with the focus on it, its pages hidden, and an action
+	// tab, which has no page, on the tabs.
+	s.bar, s.expanded = s.left || s.acts(), false
 	s.filter.start()
 	s.refilter(nil)
 	s.shareKeys()
