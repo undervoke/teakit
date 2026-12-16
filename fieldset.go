@@ -433,6 +433,9 @@ func (f *Fieldset) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	case outOpen, outLink, submitted, outBack:
 		return out, cmd
 	case completed:
+		// The pick changes what the fields after it offer, so the next
+		// field is the one shown once they settle.
+		f.settle()
 		units := f.fields()
 		if slices.Index(units, f.at) == len(units)-1 {
 			return completed, cmd
