@@ -2,6 +2,7 @@ package teakit
 
 import (
 	"context"
+	"errors"
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
@@ -46,11 +47,9 @@ type waitStepDone struct {
 	err  error
 }
 
-func newSpinner() spinner.Model { return spinner.New(spinner.WithSpinner(spinner.MiniDot)) }
-
 func (w *WaitStep) start() {
 	w.stop()
-	w.spin, w.state, w.err = newSpinner(), waitIdle, nil
+	w.spin, w.state, w.err = spinner.New(spinner.WithSpinner(spinner.MiniDot)), waitIdle, nil
 }
 
 // begin runs Work again.
@@ -152,4 +151,41 @@ func (w *WaitStep) chrome() chrome {
 		c.message = message{Error, w.err.Error()}
 	}
 	return c
+}
+
+// WaitConfig is what Wait shows beside its spinner.
+type WaitConfig struct {
+	Title string
+	// Body is the explanation under the title; nil for none.
+	Body func(width int) string
+	Hint string
+}
+
+// Wait shows a spinner while work runs, and returns what work returns. Esc or
+// q cancels work's context and returns context.Canceled; ctrl+c, or the
+// program ending before work does, as on a termination signal, returns
+// ErrInterrupt at once. When ctx ends first, Wait returns its error without
+// waiting for work, which should stop on its context. A panic in work ends
+// the program as any Bubble Tea command's would, and Wait returns its error.
+func Wait[T any](ctx context.Context, cfg WaitConfig, work func(context.Context) (T, error), opts ...tea.ProgramOption) (T, error) {
+	var v, zero T
+	var failed error
+	err := (&ScreenStack{Screen: &WaitStep{Title: cfg.Title, Body: cfg.Body, Hint: cfg.Hint, Work: func(step context.Context) error {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(step, cancel)()
+		v, failed = work(ctx)
+		return nil
+	}}}).Run(ctx, opts...)
+	switch {
+	case err == nil && (failed == nil || !interrupted(ctx)):
+		return v, failed
+	case err == nil || errors.Is(err, ErrInterrupt):
+		return zero, ErrInterrupt
+	case errors.Is(err, ErrLeave):
+		return zero, context.Canceled
+	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+		return zero, ctx.Err()
+	}
+	return zero, err
 }

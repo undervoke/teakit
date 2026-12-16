@@ -12,19 +12,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// screen is what a runner shows until the user answers it.
-type screen interface {
-	Init() tea.Cmd
-	Update(tea.Msg) tea.Cmd
-	View() string
-	// Done reports that the screen has its answer.
-	Done() bool
-}
-
 // show runs s until it is done: under AltScreen as the flow program's
 // current screen, otherwise as its own inline program given opts. A nil
 // error with s not done means the program ended without an answer.
-func show(ctx context.Context, s screen, opts []tea.ProgramOption) error {
+func show(ctx context.Context, s *ScreenStackModel, opts []tea.ProgramOption) error {
 	if h := hostOf(ctx); h != nil {
 		return h.show(ctx, s)
 	}
@@ -40,7 +31,7 @@ func interrupted(ctx context.Context) bool {
 
 // inline runs one screen as its own program. The finished screen renders
 // empty, so quitting clears the frame.
-type inline struct{ s screen }
+type inline struct{ s *ScreenStackModel }
 
 func (w inline) Init() tea.Cmd { return w.s.Init() }
 
@@ -140,7 +131,7 @@ type flowHost struct {
 
 // attachment is one showing of a screen.
 type attachment struct {
-	s    screen
+	s    *ScreenStackModel
 	done chan struct{} // closed when s is done
 	over atomic.Bool   // set once s is no longer shown
 }
@@ -163,7 +154,7 @@ type scoped struct {
 // show makes s the current screen and waits until it is done or ctx ends.
 // Runners that call it at once take turns. It returns only once the
 // program no longer touches s.
-func (h *flowHost) show(ctx context.Context, s screen) error {
+func (h *flowHost) show(ctx context.Context, s *ScreenStackModel) error {
 	select {
 	case h.turn <- struct{}{}:
 		defer func() { <-h.turn }()

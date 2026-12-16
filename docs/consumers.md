@@ -56,7 +56,7 @@ Two fields tell the stack where its screen stands in the flow:
 | Values the user gives, one question after another | Use a `*teakit.Fieldset` with `FieldsetField` entries holding `*InputField`s, `*SelectField`s, `*CheckField`s, or `*ToggleField`s; each `Value`, `Pick`, `Checked`, or `Picked` changes in place. Set `Pick` to -1 for a question with no answer yet, which the fieldset does not accept. An `Accept` that reads other fields is sound, since submitting runs every one again. |
 | File changes to review | Put `teakit.Diff(files)` in a `ScrollViewer` as its `Content`; the tool computes the file differences. For a short diff in a `Body` or to print, use `teakit.RenderScroll(teakit.Diff(files), width)`. |
 | Form values to review | To show changes above submit options, return `teakit.RenderScroll(teakit.ValueDiff(form.Changes()), width)` from the review `Select`'s `Body`. Declare the form before the closure so it reads changes when drawn. |
-| A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc, or `teakit.ErrInterrupt` on Ctrl+C. |
+| A wait | `teakit.Wait(ctx, cfg, work)` shows a spinner beside the title and returns what `work` returns, `context.Canceled` on Esc or q, or `teakit.ErrInterrupt` on Ctrl+C. |
 | A wait between a form's steps | Put a `*teakit.WaitStep` among the form's `Steps`. Its `Work` runs each time the form reaches it, and the form goes on once `Work` returns nil; an error stays on the step until Esc. Keep what `Work` finds in the tool's own variables, for the steps after to read. |
 
 ### A row list or a fieldset
