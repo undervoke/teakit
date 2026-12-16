@@ -206,8 +206,6 @@ func (o OpenValue) act(*ToggleRow, string) rowAction {
 	return rowAction{kind: actOpen, open: o.Opens, answered: o.Answered}
 }
 
-func (r *ToggleRow) option() *Option { return &r.Option }
-
 func (r *ToggleRow) spec() rowSpec {
 	texts := make([]string, len(r.Values))
 	for i, v := range r.Values {
@@ -339,7 +337,6 @@ type LinkRow struct {
 	still
 }
 
-func (r *LinkRow) option() *Option      { return &r.Option }
 func (r *LinkRow) spec() rowSpec        { return rowSpec{current: r.Value} }
 func (r *LinkRow) show(v string) string { return v }
 func (r *LinkRow) act(key, _ string) rowAction {
@@ -365,7 +362,6 @@ type OpenRow struct {
 	still
 }
 
-func (r *OpenRow) option() *Option      { return &r.Option }
 func (r *OpenRow) spec() rowSpec        { return rowSpec{current: r.Current} }
 func (r *OpenRow) show(v string) string { return v }
 
@@ -384,8 +380,7 @@ type TextRow struct {
 	typing *Input // the text while it is edited
 }
 
-func (r *TextRow) option() *Option { return &r.Option }
-func (r *TextRow) spec() rowSpec   { return rowSpec{current: r.trimUnit(r.Value)} }
+func (r *TextRow) spec() rowSpec { return rowSpec{current: r.trimUnit(r.Value)} }
 
 func (r *TextRow) show(v string) string {
 	switch {

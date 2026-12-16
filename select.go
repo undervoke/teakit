@@ -140,13 +140,10 @@ func moveKey(key string, cursor *int, typed *string, n int) bool {
 
 func (s *Select) chrome() chrome {
 	hint := s.Hint
-	switch l := s.list(); {
-	case l.filter.caret:
-		hint = filterHint
-	case l.typing() && s.InputHint != "":
+	if s.InputHint != "" && s.list().typing() {
 		hint = s.InputHint
 	}
-	return chrome{title: s.Title, body: s.Body, hint: hint, message: s.message, keepEmpty: true}
+	return chrome{title: s.Title, body: s.Body, hint: s.filter.hint(hint), message: s.message, keepEmpty: true}
 }
 
 func (s *Select) items(width int, focus bool) paneRows { return s.list().items(width, focus) }

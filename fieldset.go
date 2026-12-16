@@ -452,11 +452,7 @@ func (f *Fieldset) accepted() bool {
 }
 
 func (f *Fieldset) chrome() chrome {
-	hint := f.Hint
-	if at := f.filterAt(); at != nil && at.caret {
-		hint = filterHint
-	}
-	return chrome{title: f.Title, body: f.Body, hint: hint}
+	return chrome{title: f.Title, body: f.Body, hint: f.filterAt().hint(f.Hint)}
 }
 
 func (f *Fieldset) items(width int, focus bool) paneRows {

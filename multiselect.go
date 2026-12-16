@@ -107,9 +107,5 @@ func (m *MultiSelect) press(msg tea.KeyPressMsg, e edges, room func() int) (outc
 }
 
 func (m *MultiSelect) chrome() chrome {
-	hint := m.Hint
-	if m.filter.caret {
-		hint = filterHint
-	}
-	return chrome{title: m.Title, body: m.Body, hint: hint, message: m.message, keepEmpty: true}
+	return chrome{title: m.Title, body: m.Body, hint: m.filter.hint(m.Hint), message: m.message, keepEmpty: true}
 }

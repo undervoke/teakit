@@ -67,6 +67,9 @@ type Option struct {
 	Requires []int
 }
 
+// option is how a row, which embeds its Option, gives it to Rows.
+func (o *Option) option() *Option { return o }
+
 // groupTree keeps display positions separate from input indices.
 type groupTree struct {
 	order []int

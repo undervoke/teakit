@@ -21,6 +21,15 @@ type searchFilter struct {
 // filterHint replaces a screen's hint while the caret is in a filter.
 const filterHint = "type to filter · enter apply · esc clear"
 
+// hint returns the hint of a place with the filter, which is other but while
+// the caret is in it. A nil filter is one the place does not have.
+func (f *searchFilter) hint(other string) string {
+	if f != nil && f.caret {
+		return filterHint
+	}
+	return other
+}
+
 // tabsFilter is the state of a container's search filter, whose matches
 // count the rows that the queries down to it let through.
 type tabsFilter struct {

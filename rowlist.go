@@ -127,7 +127,7 @@ func (c *Rows) filterAt() *searchFilter {
 	return &c.filter
 }
 func (c *Rows) land(last bool)              { c.Cursor = c.tree().end(last, c.Cursor) }
-func (c *Rows) loses() bool                 { return c.changes() > 0 }
+func (c *Rows) loses() bool                 { return c.tally(false).changed > 0 }
 func (c *Rows) allTree() groupTree          { return optionsTree(c.options(), false) }
 func (c *Rows) label(i int) string          { return ansi.Strip(c.Rows[i].option().Label) }
 func (c *Rows) current(i int) string        { return c.Rows[i].spec().current }
@@ -200,17 +200,6 @@ func (c *Rows) edit(msg tea.Msg) tea.Cmd {
 // Result returns the values in effect in input order, and an empty value for
 // an excluded row.
 func (c *Rows) Result() []string { return slices.Clone(c.value) }
-
-// changes counts the rows whose value in effect is not where they started.
-func (c *Rows) changes() int {
-	n := 0
-	for i, r := range c.Rows {
-		if !r.option().Excluded && c.changed(i) {
-			n++
-		}
-	}
-	return n
-}
 
 // settle finds the values in effect. Prerequisites come before the rows that
 // need them, so one pass is enough.
@@ -550,6 +539,7 @@ func (c *Rows) names(rows []int) string {
 func (c *Rows) reviewed(g *Group) []reviewPage { return []reviewPage{{g, c}} }
 func (c *Rows) held() string                   { return strings.Join(c.value, "\x1f") }
 
+// tally counts the rows whose value in effect is not where they started.
 func (c *Rows) tally(widest bool) tally {
 	var t tally
 	for i, r := range c.Rows {
@@ -570,11 +560,7 @@ func (c *Rows) chrome() chrome {
 		r := c.Rows[i]
 		return chrome{title: c.Title, body: c.Body, hint: r.hint(rowAt{c, i}), message: c.message, field: r.field(), keepEmpty: true}
 	}
-	hint := c.Hint
-	if c.filter.caret {
-		hint = filterHint
-	}
-	return chrome{title: c.Title, body: c.Body, hint: hint, message: c.message, note: c.clippedNote, keepEmpty: true}
+	return chrome{title: c.Title, body: c.Body, hint: c.filter.hint(c.Hint), message: c.message, note: c.clippedNote, keepEmpty: true}
 }
 
 // items draws the filter's line, while it is on, and the column heads above
