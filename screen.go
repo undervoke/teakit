@@ -195,7 +195,10 @@ func (c chrome) draw(width int, items func(int) paneRows) frame {
 		f.above = strings.Split(Header.Render(title), "\n")
 	}
 	if c.body != nil {
-		f.above = append(f.above, strings.Split(c.body(width), "\n")...)
+		// A body with nothing to say takes no row.
+		if body := c.body(width); body != "" {
+			f.above = append(f.above, strings.Split(body, "\n")...)
+		}
 	}
 	if items != nil {
 		f.items = items(width)

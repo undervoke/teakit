@@ -496,8 +496,12 @@ func indented(prefix, text string, width int) string {
 	return prefix + strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", indent))
 }
 
-// drawField draws what is above a field's answer.
+// drawField draws a field's title and help above its answer; a field with
+// neither has no rows above it.
 func drawField(title, help string, width int, here bool) []string {
+	if title == "" && help == "" {
+		return nil
+	}
 	role := Subhead
 	if here {
 		role = Header
