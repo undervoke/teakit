@@ -3,6 +3,7 @@
 package teakit
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -44,12 +45,8 @@ type LeaveModel struct {
 
 // NewLeave returns a question starting on the stay option.
 func NewLeave(cfg LeaveConfig) LeaveModel {
-	if cfg.StayLabel == "" {
-		cfg.StayLabel = "Stay"
-	}
-	if cfg.LeaveLabel == "" {
-		cfg.LeaveLabel = "Leave"
-	}
+	cfg.StayLabel, cfg.LeaveLabel = cmp.Or(cfg.StayLabel, "Stay"), cmp.Or(cfg.LeaveLabel, "Leave")
+	cfg.Hint = cmp.Or(cfg.Hint, "↑/↓ k/j move · 1/2 or enter choose · esc leave")
 	cfg.StayKeys = slices.Clone(cfg.StayKeys)
 	cfg.LeaveKeys = slices.Clone(cfg.LeaveKeys)
 	return LeaveModel{cfg: cfg}
@@ -99,53 +96,24 @@ func (m LeaveModel) Update(msg tea.Msg) (LeaveModel, tea.Cmd) {
 // View renders title, body, and a numbered two-option list. The first
 // option always stays.
 func (m LeaveModel) View() string {
-	var lines []string
-	for _, l := range m.lines() {
-		lines = append(lines, l.draw(l.text))
-	}
-	return strings.Join(lines, "\n")
-}
-
-// leaveLine is a line of the default view and what draws it.
-type leaveLine struct {
-	text string
-	draw func(string) string
-}
-
-func (m LeaveModel) lines() []leaveLine {
-	var out []leaveLine
-	add := func(text string, draw func(string) string) {
-		for _, line := range strings.Split(text, "\n") {
-			out = append(out, leaveLine{line, draw})
-		}
-	}
-	plain := func(text string) string { return text }
+	var rows []string
 	if m.cfg.Title != "" {
-		add(m.cfg.Title, func(text string) string { return Header.Render(Warning.Render(text)) })
+		rows = append(rows, Header.Render(Warning.Render(m.cfg.Title)))
 	}
 	if m.cfg.Body != "" {
-		add(m.cfg.Body, plain)
+		rows = append(rows, m.cfg.Body)
 	}
-	if m.cfg.Title != "" || m.cfg.Body != "" {
-		add("", plain)
+	if len(rows) > 0 {
+		rows = append(rows, "")
 	}
 	for i, label := range [...]string{m.cfg.StayLabel, m.cfg.LeaveLabel} {
+		row := fmt.Sprintf("  %d. %s", i+1, label)
 		if i == m.cursor {
-			add(fmt.Sprintf("> %d. %s", i+1, label), Focus.Render)
-		} else {
-			add(fmt.Sprintf("  %d. %s", i+1, label), plain)
+			row = Focus.Render(">" + row[1:])
 		}
+		rows = append(rows, row)
 	}
-	add("", plain)
-	add(leaveHint(m.cfg), Muted.Render)
-	return out
-}
-
-func leaveHint(cfg LeaveConfig) string {
-	if cfg.Hint != "" {
-		return cfg.Hint
-	}
-	return "↑/↓ k/j move · 1/2 or enter choose · esc leave"
+	return strings.Join(append(rows, "", Muted.Render(m.cfg.Hint)), "\n")
 }
 
 // Cursor returns the highlighted option's zero-based index: 0 for stay, 1 for
