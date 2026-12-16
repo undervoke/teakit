@@ -76,8 +76,7 @@ type Rows struct {
 	clash     [][]rowAt // the rows that hold the same key as each row
 	clashKey  []string  // the first key each row shares
 	hidden    []bool    // the rows a container's filter hides; nil for none
-	filter    searchFilter
-	from      int      // the cursor when / called the filter
+	filter    listFilter
 	keyTitle  string   // the window's title in place of the row's label
 	linkTo    *Rows    // the list a followed link names
 	opening   *opening // the screen an OpenRow asks to show
@@ -124,7 +123,7 @@ func (c *Rows) filterAt() *searchFilter {
 	if !c.Filter {
 		return nil
 	}
-	return &c.filter
+	return &c.filter.searchFilter
 }
 func (c *Rows) land(last bool)              { c.Cursor = c.tree().end(last, c.Cursor) }
 func (c *Rows) loses() bool                 { return c.tally(false).changed > 0 }
@@ -163,7 +162,7 @@ func (c *Rows) listed(i int, v string) string {
 // tree is the rows shown, those that the container's filter and the list's
 // let through. It counts the filter's matches.
 func (c *Rows) tree() groupTree {
-	return optionsTree(c.filter.narrow(shown(c.options(), c.hidden)), false)
+	return optionsTree(c.filter.narrow(c.options(), c.hidden), false)
 }
 
 // takesEnter reports that enter acts on the row at the cursor ahead of the
@@ -319,13 +318,12 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	}
 	switch {
 	case c.filter.caret:
-		return kept, c.typeFilter(msg)
+		return kept, c.filter.press(msg, &c.Cursor, c.tree)
 	case key == "esc" && c.filter.on():
 		c.filter.release()
 		return kept, nil
 	case key == "/" && c.Filter:
-		c.from = c.Cursor
-		c.filter.call()
+		c.filter.callAt(c.Cursor)
 		return kept, nil
 	}
 	if out := paneEdge(key, e); out != kept {
@@ -370,30 +368,9 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	return kept, nil
 }
 
-// typeFilter handles a key while the caret is in the filter. Applying it
-// goes to the first or last row it lets through.
-func (c *Rows) typeFilter(msg tea.KeyPressMsg) tea.Cmd {
-	matches := c.tree().stops
-	move, cmd := c.filter.typed(msg, len(matches) > 0)
-	switch move {
-	case filterFirst:
-		c.Cursor = matches[0]
-	case filterLast:
-		c.Cursor = matches[len(matches)-1]
-	case filterBack:
-		c.Cursor = c.from
-	}
-	c.keepCursor()
-	return cmd
-}
-
 // keepCursor moves the cursor to the first row shown when what it was on is
 // hidden.
-func (c *Rows) keepCursor() {
-	if t := c.tree(); !slices.Contains(t.stops, c.Cursor) {
-		c.Cursor = t.end(false, c.Cursor)
-	}
-}
+func (c *Rows) keepCursor() { c.Cursor = c.tree().keep(c.Cursor) }
 
 // follow moves the cursor of the list that l names to its row. Another list
 // goes out as outLink, for the container around both to open.
@@ -550,9 +527,9 @@ func (c *Rows) tally(widest bool) tally {
 	return t
 }
 
-func (c *Rows) narrow(qs []query) (int, bool) {
-	c.hidden = hide(c.options(), qs)
-	return reach(c.options(), qs)
+func (c *Rows) narrow(qs []query) (n int, stays bool) {
+	c.hidden, n, stays = hide(c.options(), qs)
+	return n, stays
 }
 
 func (c *Rows) chrome() chrome {
@@ -567,23 +544,11 @@ func (c *Rows) chrome() chrome {
 // the rows, where they stay as the rows scroll.
 func (c *Rows) items(width int, focus bool) paneRows {
 	r := c.rows(width, focus)
-	list := paneRows{r.items, r.window}
 	top := c.filter.line(width)
 	if head := c.head(width); head != "" {
 		top = append(top, head)
 	}
-	if len(top) == 0 {
-		return list
-	}
-	return paneRows{
-		all: slices.Concat(top, r.items),
-		window: func(room int) []string {
-			if room <= len(top) {
-				return list.draw(room)
-			}
-			return slices.Concat(top, list.draw(room-len(top)))
-		},
-	}
+	return paneRows{r.items, r.window}.under(top)
 }
 
 // head returns the column heads at width, or "" without them.

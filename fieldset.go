@@ -680,8 +680,8 @@ func (f *SelectField) settle() bool {
 	if f.Offers == nil {
 		return false
 	}
-	f.offered = offers(f.Options, f.Offers)
-	undone := f.Pick >= 0 && f.Pick < len(f.Options) && !f.offered[f.Pick]
+	f.hidden = withheld(f.Options, f.Offers)
+	undone := f.Pick >= 0 && f.Pick < len(f.Options) && f.hidden[f.Pick]
 	if undone {
 		f.Pick = -1
 	}
@@ -738,7 +738,7 @@ func (f *SelectField) accepted() bool {
 // pickable reports whether an option offered can be picked.
 func (f *SelectField) pickable() bool {
 	for j, o := range f.Options {
-		if !o.Excluded && !o.Unfocusable && o.ReadOnly == "" && (f.offered == nil || f.offered[j]) {
+		if !o.Excluded && !o.Unfocusable && o.ReadOnly == "" && (f.hidden == nil || !f.hidden[j]) {
 			return true
 		}
 	}
@@ -801,13 +801,14 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 	return append(lines, drawUnder(Error, f.invalid, width)...), cursor
 }
 
-// offers returns which options shows offers, the Excluded ones aside.
-func offers(options []Option, shows func(i int) bool) []bool {
-	offered := make([]bool, len(options))
+// withheld returns which options offers leaves out, the Excluded ones
+// included.
+func withheld(options []Option, offers func(i int) bool) []bool {
+	hidden := make([]bool, len(options))
 	for i, o := range options {
-		offered[i] = !o.Excluded && shows(i)
+		hidden[i] = o.Excluded || !offers(i)
 	}
-	return offered
+	return hidden
 }
 
 // CheckField is a Fieldset's field that checks any number of its numbered
@@ -885,8 +886,8 @@ func (f *CheckField) settle() bool {
 	if f.Offers == nil {
 		return false
 	}
-	f.offered = offers(f.Options, f.Offers)
-	undone := f.list().checks.withdraw(f.Options, f.offered)
+	f.hidden = withheld(f.Options, f.Offers)
+	undone := f.list().checks.withdraw(f.Options, f.hidden)
 	f.list().keepCursor()
 	return undone
 }

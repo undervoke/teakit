@@ -19,6 +19,22 @@ func (r paneRows) draw(room int) []string {
 	return r.all
 }
 
+// under lays r out below top, which stays as r scrolls.
+func (r paneRows) under(top []string) paneRows {
+	if len(top) == 0 {
+		return r
+	}
+	return paneRows{
+		all: slices.Concat(top, r.all),
+		window: func(room int) []string {
+			if room <= len(top) {
+				return r.draw(room)
+			}
+			return slices.Concat(top, r.draw(room-len(top)))
+		},
+	}
+}
+
 // frame fits chrome and items in the host's height.
 type frame struct {
 	above, below []string

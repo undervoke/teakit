@@ -160,6 +160,15 @@ func (t groupTree) end(last bool, cursor int) int {
 	return t.stops[0]
 }
 
+// keep returns cursor, or the first item the cursor stops at where it is on
+// none of them.
+func (t groupTree) keep(cursor int) int {
+	if slices.Contains(t.stops, cursor) {
+		return cursor
+	}
+	return t.end(false, cursor)
+}
+
 func (t groupTree) visibleFocus(index int) int {
 	if len(t.stops) > 0 && len(t.stops) < len(t.paths) && !slices.Contains(t.stops, index) {
 		return t.stops[0]

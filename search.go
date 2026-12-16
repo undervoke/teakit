@@ -30,6 +30,33 @@ func (f *searchFilter) hint(other string) string {
 	return other
 }
 
+// listFilter is the search filter of a list, whose cursor it moves.
+type listFilter struct {
+	searchFilter
+	from int // the cursor when / called the filter
+}
+
+// callAt puts the caret in the filter, keeping the cursor for esc to put
+// back.
+func (f *listFilter) callAt(cursor int) {
+	f.from = cursor
+	f.call()
+}
+
+// press handles a key while the caret is in the filter of the list that tree
+// gives. Applying the filter goes to the first or last item it lets through.
+func (f *listFilter) press(msg tea.KeyPressMsg, cursor *int, tree func() groupTree) tea.Cmd {
+	move, cmd := f.typed(msg, len(tree().stops) > 0)
+	switch move {
+	case filterFirst, filterLast:
+		*cursor = tree().end(move == filterLast, *cursor)
+	case filterBack:
+		*cursor = f.from
+	}
+	*cursor = tree().keep(*cursor)
+	return cmd
+}
+
 // tabsFilter is the state of a container's search filter, whose matches
 // count the rows that the queries down to it let through.
 type tabsFilter struct {
@@ -84,37 +111,16 @@ func passes(o Option, qs []query) bool {
 	return true
 }
 
-// hide returns which options miss qs, or nil without queries.
-func hide(options []Option, qs []query) []bool {
-	if len(qs) == 0 {
-		return nil
-	}
-	hidden := make([]bool, len(options))
+// hide returns which options miss qs, how many pass, and whether any does.
+func hide(options []Option, qs []query) (hidden []bool, n int, stays bool) {
+	hidden = make([]bool, len(options))
 	for i, o := range options {
 		hidden[i] = !passes(o, qs)
-	}
-	return hidden
-}
-
-func shown(options []Option, hidden []bool) []Option {
-	if hidden == nil {
-		return options
-	}
-	options = slices.Clone(options)
-	for i, h := range hidden {
-		options[i].Excluded = options[i].Excluded || h
-	}
-	return options
-}
-
-// reach counts the options that pass qs, and reports whether any does.
-func reach(options []Option, qs []query) (n int, stays bool) {
-	for _, o := range options {
-		if !o.Excluded && passes(o, qs) {
+		if !o.Excluded && !hidden[i] {
 			n++
 		}
 	}
-	return n, n > 0
+	return hidden, n, n > 0
 }
 
 // narrowPages counts the rows below that pass qs, without the filters of s
@@ -170,19 +176,14 @@ func (s shelf) shift(dir int) int {
 	return shown[(k+dir+len(shown))%len(shown)]
 }
 
-// narrow returns options with those that miss the query excluded, and
-// counts the matches.
-func (f *searchFilter) narrow(options []Option) []Option {
-	terms := f.terms()
-	f.matches = 0
-	if len(terms) > 0 {
-		options = slices.Clone(options)
-	}
+// narrow returns options with those hidden, or that miss the query,
+// excluded, and counts the matches.
+func (f *searchFilter) narrow(options []Option, hidden []bool) []Option {
+	qs := []query{{terms: f.terms()}}
+	options, f.matches = slices.Clone(options), 0
 	for i := range options {
 		o := &options[i]
-		if len(terms) > 0 && !o.Excluded && !passes(*o, []query{{terms: terms}}) {
-			o.Excluded = true
-		}
+		o.Excluded = o.Excluded || i < len(hidden) && hidden[i] || !passes(*o, qs)
 		if !o.Excluded {
 			f.matches++
 		}

@@ -36,8 +36,7 @@ type Select struct {
 	Filter bool
 
 	listState
-	hidden []bool // the options a container's filter hides; nil for none
-	from   string // the input's text at the start of the showing
+	from string // the input's text at the start of the showing
 }
 
 // Move returns the index delta steps from cursor among n options, wrapping
@@ -48,7 +47,7 @@ func Move(cursor, delta, n int) int {
 
 func (s *Select) list() list {
 	return list{listState: &s.listState, options: s.Options, after: s.After, cursor: &s.Cursor,
-		depth: s.JumpDepth, input: s.Input, one: true, hidden: s.hidden, filters: s.Filter}
+		depth: s.JumpDepth, input: s.Input, one: true, filters: s.Filter}
 }
 
 func (s *Select) start() {
@@ -82,9 +81,9 @@ func (s *Select) opened() (Screen, func())     { return nil, nil }
 func (s *Select) tally(bool) tally             { return tally{} }
 func (s *Select) held() string                 { return s.typed() }
 
-func (s *Select) narrow(qs []query) (int, bool) {
-	s.hidden = hide(s.Options, qs)
-	return reach(s.Options, qs)
+func (s *Select) narrow(qs []query) (n int, stays bool) {
+	s.hidden, n, stays = hide(s.Options, qs)
+	return n, stays
 }
 
 // press completes with the option at the cursor on enter or a complete

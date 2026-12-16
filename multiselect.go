@@ -41,13 +41,12 @@ type MultiSelect struct {
 	Filter bool
 
 	listState
-	hidden []bool // the options a container's filter hides; nil for none
-	from   string // the checks at the start of the showing
+	from string // the checks at the start of the showing
 }
 
 func (m *MultiSelect) list() list {
 	return list{listState: &m.listState, options: m.Options, after: m.After, cursor: &m.Cursor,
-		depth: m.JumpDepth, hidden: m.hidden, filters: m.Filter,
+		depth: m.JumpDepth, filters: m.Filter,
 		checks: &checkList{checked: m.Checked, origins: &m.Origins, lock: m.LockDependencies, accept: m.Accept}}
 }
 
@@ -72,9 +71,9 @@ func (m *MultiSelect) held() string                 { return fmt.Sprint(m.Checke
 
 func (m *MultiSelect) tally(widest bool) tally { return checkTally(m.Options, m.Checked, widest) }
 
-func (m *MultiSelect) narrow(qs []query) (int, bool) {
-	m.hidden = hide(m.Options, qs)
-	return reach(m.Options, qs)
+func (m *MultiSelect) narrow(qs []query) (n int, stays bool) {
+	m.hidden, n, stays = hide(m.Options, qs)
+	return n, stays
 }
 
 // checkTally counts the options shown and those checked, or that can be.

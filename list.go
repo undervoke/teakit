@@ -9,10 +9,9 @@ import (
 
 // listState is the state of one list while it is shown.
 type listState struct {
-	filter  searchFilter
-	from    int    // the cursor when / called the filter
+	filter  listFilter
 	digit   string // the first digit of a two-digit option number
-	offered []bool // the options a field's Offers offers; nil for all
+	hidden  []bool // the options that a container's filter, or a field's Offers, leaves out; nil for none
 	message message
 }
 
@@ -26,7 +25,6 @@ type list struct {
 	after   []string
 	cursor  *int
 	depth   int    // the depth left and right jump between
-	hidden  []bool // the options a container's filter hides; nil for none
 	input   *Input // a Select's input, in the last option's place
 	typed   string // the note of a SelectField's Typed row; empty for none
 	one     bool   // takes one pick: a Select or a SelectField
@@ -100,27 +98,15 @@ func (c *checkList) keepOrder() {
 	*c.order = order
 }
 
-// shown returns the options as shown, the others excluded: those offered
-// that the container's and the list's filters let through, the input, and
-// the Typed row while the filter has text. It counts the filter's matches.
+// shown returns the options as shown, the others excluded: those that are
+// not hidden and that the filter lets through, the input, and the Typed row
+// while the filter has text. It counts the filter's matches.
 func (l list) shown() []Option {
-	var qs []query
-	if terms := l.filter.terms(); len(terms) > 0 {
-		qs = []query{{terms: terms}}
-	}
-	options := slices.Clone(l.options)
-	n := len(options)
+	n := len(l.options)
 	if l.input != nil && n > 0 {
 		n-- // the input stays
 	}
-	l.filter.matches = 0
-	for j := range n {
-		o := &options[j]
-		o.Excluded = o.Excluded || l.hidden != nil && l.hidden[j] || l.offered != nil && !l.offered[j] || !passes(*o, qs)
-		if !o.Excluded {
-			l.filter.matches++
-		}
-	}
+	options := append(l.filter.narrow(l.options[:n], l.hidden), l.options[n:]...)
 	if text := l.typedText(); text != "" {
 		options = append(options, Option{Label: text, Note: l.typed})
 	}
@@ -139,11 +125,7 @@ func (l list) tree() groupTree { return optionsTree(l.shown(), l.input != nil) }
 
 // keepCursor moves the cursor to the first option shown when what it was on
 // is hidden.
-func (l list) keepCursor() {
-	if t := l.tree(); !slices.Contains(t.stops, *l.cursor) {
-		*l.cursor = t.end(false, *l.cursor)
-	}
-}
+func (l list) keepCursor() { *l.cursor = l.tree().keep(*l.cursor) }
 
 // typing reports whether the cursor is on the input, which then takes the
 // keys.
@@ -189,29 +171,7 @@ func (l list) filterAt() *searchFilter {
 	if !l.filters {
 		return nil
 	}
-	return &l.filter
-}
-
-// callFilter puts the caret in the filter, keeping the cursor for esc to
-// put back.
-func (l list) callFilter() {
-	l.from = *l.cursor
-	l.filter.call()
-	l.focusInput()
-}
-
-// typeFilter handles a key while the caret is in the filter.
-func (l list) typeFilter(msg tea.KeyPressMsg) listResult {
-	move, cmd := l.filter.typed(msg, len(l.tree().stops) > 0)
-	switch move {
-	case filterFirst, filterLast:
-		*l.cursor = l.tree().end(move == filterLast, *l.cursor)
-	case filterBack:
-		*l.cursor = l.from
-	}
-	l.keepCursor()
-	l.focusInput()
-	return listResult{cmd: cmd}
+	return &l.filter.searchFilter
 }
 
 // release releases the filter, and reports whether it was on. The cursor
@@ -232,7 +192,9 @@ func (l list) release() bool {
 func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 	key := msg.String()
 	if l.filter.caret {
-		return l.typeFilter(msg)
+		cmd := l.filter.press(msg, l.cursor, l.tree)
+		l.focusInput()
+		return listResult{cmd: cmd}
 	}
 	if key == "esc" && l.release() {
 		return listResult{}
@@ -258,7 +220,8 @@ func (l list) press(msg tea.KeyPressMsg, e edges, room func() int) listResult {
 		}
 	}
 	if key == "/" && l.filters {
-		l.callFilter()
+		l.filter.callAt(*l.cursor)
+		l.focusInput()
 		return listResult{}
 	}
 	if out := listEdge(key, e, pos, len(t.stops)); out != kept {
@@ -406,13 +369,13 @@ func (l list) changeChecks(key string, i int) {
 	}
 }
 
-// withdraw unchecks the checked options that offered no longer holds, with
-// their dependents, whatever lock says, since no key asked for it. It
-// reports whether any was unchecked.
-func (c *checkList) withdraw(options []Option, offered []bool) bool {
+// withdraw unchecks the checked options that are hidden, with their
+// dependents, whatever lock says, since no key asked for it. It reports
+// whether any was unchecked.
+func (c *checkList) withdraw(options []Option, hidden []bool) bool {
 	p := copyChecks(c.checked, *c.origins)
 	for i, checked := range p.checked {
-		if checked && !offered[i] {
+		if checked && hidden[i] {
 			p.remove(options, i, true)
 		}
 	}
@@ -479,20 +442,9 @@ func (l list) items(width int, focus bool) paneRows {
 	r := l.optionList(focus).rows(width)
 	options := paneRows{r.items, r.window}
 	line := l.filter.line(width)
-	if line == nil {
-		return options
-	}
-	if len(options.all) == 0 {
+	if line != nil && len(options.all) == 0 {
 		none := []string{Muted.Render("No matches")}
 		options = paneRows{all: none, window: func(int) []string { return none }}
 	}
-	return paneRows{
-		all: slices.Concat(line, options.all),
-		window: func(room int) []string {
-			if room <= len(line) {
-				return options.draw(room)
-			}
-			return slices.Concat(line, options.draw(room-len(line)))
-		},
-	}
+	return options.under(line)
 }
