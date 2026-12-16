@@ -1,7 +1,5 @@
 package teakit
 
-import "slices"
-
 // Change describes a Rows value changed in a form.
 type Change struct {
 	// Path holds the labels of the tabs, sections, and groups above the row,
@@ -25,25 +23,12 @@ type reviewPage struct {
 func changes(pages []reviewPage) []Change {
 	var all []Change
 	for _, p := range pages {
-		var head []string
-		for g := p.group; g != nil; g = g.parent {
-			if g.Label != "" {
-				head = append([]string{g.Label}, head...)
+		for _, i := range p.c.allTree().order {
+			if p.c.changed(i) {
+				path := append(p.group.labels(), p.c.Rows[i].option().Group.labels()...)
+				all = append(all, Change{Path: path, Page: p.c, Row: i, Label: p.c.label(i),
+					From: p.c.show(i, p.c.current(i)), To: p.c.show(i, p.c.value[i])})
 			}
-		}
-		t := p.c.allTree()
-		for _, i := range t.order {
-			if !p.c.changed(i) {
-				continue
-			}
-			path := slices.Clone(head)
-			for _, g := range t.paths[i] {
-				if g.Label != "" {
-					path = append(path, g.Label)
-				}
-			}
-			all = append(all, Change{Path: path, Page: p.c, Row: i, Label: p.c.label(i),
-				From: p.c.show(i, p.c.current(i)), To: p.c.show(i, p.c.value[i])})
 		}
 	}
 	return all

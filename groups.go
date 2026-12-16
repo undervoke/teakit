@@ -21,7 +21,22 @@ type Group struct {
 // Child makes a group inside g.
 func (g *Group) Child(label string) *Group { return &Group{Label: label, parent: g} }
 
+// labels returns the labels of g and of the groups around it, from the
+// outermost in, without the empty ones.
+func (g *Group) labels() []string {
+	if g == nil {
+		return nil
+	}
+	if g.Label == "" {
+		return g.parent.labels()
+	}
+	return append(g.parent.labels(), g.Label)
+}
+
 const groupIndent = "  "
+
+// indent is how far an item of g is drawn in.
+func (g *Group) indent() int { return len(groupIndent) * len(g.labels()) }
 
 // Option is a numbered option. Before draws separators before this option
 // and any headers it introduces; an empty string draws a line.

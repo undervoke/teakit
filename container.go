@@ -490,14 +490,8 @@ func (s shelf) shareKeys() { shareKeys(s.reviewPages(nil)) }
 func shareKeys(pages []reviewPage) {
 	b := &keyBoard{names: map[*Rows]string{}}
 	for _, p := range pages {
-		var names []string
-		for g := p.group; g != nil; g = g.parent {
-			if g.Label != "" {
-				names = append([]string{g.Label}, names...)
-			}
-		}
 		b.pages = append(b.pages, p.c)
-		b.names[p.c] = strings.Join(names, ": ")
+		b.names[p.c] = strings.Join(p.group.labels(), ": ")
 		p.c.keys = b
 	}
 	b.find()

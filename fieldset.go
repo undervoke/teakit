@@ -222,13 +222,7 @@ func (f *Fieldset) held() string {
 
 func (f *Fieldset) resize(width int) {
 	for _, item := range f.Fields {
-		room := width
-		for g := item.Group; g != nil; g = g.parent {
-			if g.Label != "" {
-				room -= len(groupIndent)
-			}
-		}
-		item.Field.resize(max(room, 1))
+		item.Field.resize(max(width-item.Group.indent(), 1))
 	}
 }
 

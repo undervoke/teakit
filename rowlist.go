@@ -720,11 +720,11 @@ func (c *Rows) layout(width int, t groupTree) rowLayout {
 	detail := 0
 	for _, i := range t.order {
 		r, s := c.Rows[i], c.Rows[i].spec()
-		l.label = max(l.label, ansi.StringWidth(r.option().Label)+2+indentOf(t.paths[i]))
+		l.label = max(l.label, ansi.StringWidth(r.option().Label)+2+r.option().Group.indent())
 		// Detail labels start a step inside the label and end two cells
 		// before the value.
 		for _, d := range s.detail {
-			detail = max(detail, ansi.StringWidth(d.Label)+4+indentOf(t.paths[i]))
+			detail = max(detail, ansi.StringWidth(d.Label)+4+r.option().Group.indent())
 		}
 		for k, cell := range s.cells {
 			cells[k] = max(cells[k], ansi.StringWidth(cell))
@@ -775,16 +775,6 @@ func (c *Rows) layout(width int, t groupTree) rowLayout {
 	}
 	l.cells, l.values = cells, values
 	return l
-}
-
-func indentOf(path []*Group) int {
-	n := 0
-	for _, g := range path {
-		if g.Label != "" {
-			n += len(groupIndent)
-		}
-	}
-	return n
 }
 
 func column(heads []string, k int) string {
@@ -863,7 +853,7 @@ func (c *Rows) clippedNote(width int) string {
 	if c.Cursor >= len(c.Rows) || !slices.Contains(t.stops, c.Cursor) {
 		return ""
 	}
-	pad := indentOf(t.paths[c.Cursor])
+	pad := c.Rows[c.Cursor].option().Group.indent()
 	l := c.layout(width, c.allTree())
 	l.focus = true
 	row, notes := c.line(c.Cursor, l, pad, 1<<16)

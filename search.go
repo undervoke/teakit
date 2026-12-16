@@ -64,11 +64,7 @@ func passes(o Option, qs []query) bool {
 	if len(qs) == 0 {
 		return true
 	}
-	text := o.Label + "\n" + o.Note + "\n" + o.Keywords
-	for g := o.Group; g != nil; g = g.parent {
-		text += "\n" + g.Label
-	}
-	text = fold(text)
+	text := fold(strings.Join(append(o.Group.labels(), o.Label, o.Note, o.Keywords), "\n"))
 	for _, q := range qs {
 		for _, term := range q.terms {
 			if !strings.Contains(text, term) && !strings.Contains(q.labels, term) {
