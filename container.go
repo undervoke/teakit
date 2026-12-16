@@ -128,11 +128,6 @@ type shelf struct {
 	active  *int
 }
 
-type container interface {
-	Page
-	shelf() shelf
-}
-
 func (t *Tabs) shelf() shelf {
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: actionPages(t.Tabs),
 		filters: t.Filter, active: &t.Active}
@@ -215,6 +210,9 @@ func (l *LeftTabs) start() {
 	l.shelf().start()
 }
 
+func (t *Tabs) nested() (shelf, bool)     { return t.shelf(), true }
+func (l *LeftTabs) nested() (shelf, bool) { return l.shelf(), true }
+
 func (d *deck) resize(width int)                 { d.build().resize(width, true) }
 func (d *deck) chrome() chrome                   { return d.build().chrome() }
 func (d *deck) items(width int, _ bool) paneRows { return d.build().items(width) }
@@ -259,7 +257,7 @@ func (s shelf) opened() (Screen, func()) {
 	at := path[len(path)-1]
 	var screen Screen
 	var answered func()
-	if _, acts := at.page().(action); acts {
+	if at.acts() {
 		tab := at.tabs[*at.active]
 		screen, answered = tab.Opens(), tab.Answered
 	} else if p := at.page(); p != nil {
@@ -283,7 +281,7 @@ func (s shelf) opened() (Screen, func()) {
 // tab's level gets the focus on its tabs.
 func (s shelf) returned() tea.Cmd {
 	for _, level := range s.path() {
-		if _, acts := level.page().(action); acts {
+		if level.acts() {
 			level.bar = true
 		}
 	}
@@ -300,7 +298,7 @@ func (s shelf) leaves() []Screen {
 	var pages []Screen
 	for _, c := range s.containers() {
 		for _, tab := range c.tabs {
-			if _, nested := tab.Page.(container); !nested {
+			if _, nested := tab.Page.nested(); !nested {
 				pages = append(pages, tab.Page)
 			}
 		}
@@ -311,13 +309,13 @@ func (s shelf) leaves() []Screen {
 // adopt starts the pages of tabs added since the container started.
 func (s shelf) adopt() {
 	for _, tab := range s.tabs {
-		c, nested := tab.Page.(container)
+		in, nested := tab.Page.nested()
 		switch {
 		case !s.seen[tab.Page]:
 			tab.Page.start()
 			s.seen[tab.Page] = true
 		case nested:
-			c.shelf().adopt()
+			in.adopt()
 		}
 	}
 }
@@ -399,10 +397,16 @@ func (s shelf) entry(i int) Page {
 
 func (s shelf) page() Page { return s.entry(*s.active) }
 
+// acts reports whether the active tab is an action, which has no page.
+func (s shelf) acts() bool {
+	_, acts := s.page().(action)
+	return acts
+}
+
 // inner returns the container that the active page is, if it is one.
 func (s shelf) inner() (shelf, bool) {
-	if c, ok := s.page().(container); ok {
-		return c.shelf(), true
+	if p := s.page(); p != nil {
+		return p.nested()
 	}
 	return shelf{}, false
 }
@@ -454,8 +458,8 @@ func shareKeys(pages []reviewPage) {
 func (s shelf) containers() []shelf {
 	all := []shelf{s}
 	for _, tab := range s.tabs {
-		if c, ok := tab.Page.(container); ok {
-			all = append(all, c.shelf().containers()...)
+		if in, ok := tab.Page.nested(); ok {
+			all = append(all, in.containers()...)
 		}
 	}
 	return all
@@ -465,8 +469,8 @@ func (s shelf) containers() []shelf {
 // whether one does.
 func (s shelf) open(p Page) bool {
 	for i, tab := range s.tabs {
-		c, nested := tab.Page.(container)
-		if tab.Page == p || nested && c.shelf().open(p) {
+		in, nested := tab.Page.nested()
+		if tab.Page == p || nested && in.open(p) {
 			*s.active, s.bar, s.expanded = i, false, true
 			return true
 		}
@@ -493,8 +497,8 @@ func (s shelf) resize(width int, root bool) {
 		}
 	}
 	for _, tab := range s.tabs {
-		if c, ok := tab.Page.(container); ok {
-			c.shelf().resize(inner, false)
+		if in, ok := tab.Page.nested(); ok {
+			in.resize(inner, false)
 		} else {
 			tab.Page.resize(inner)
 		}
@@ -568,8 +572,8 @@ func (s shelf) edit(msg tea.Msg) tea.Cmd {
 	if s.bar || s.page() == nil {
 		return nil
 	}
-	if c, ok := s.page().(container); ok {
-		return c.shelf().edit(msg)
+	if in, ok := s.inner(); ok {
+		return in.edit(msg)
 	}
 	return s.page().edit(msg)
 }
@@ -579,13 +583,9 @@ func (s shelf) edit(msg tea.Msg) tea.Cmd {
 // leaves.
 func (s shelf) land(last bool) {
 	s.bar = false
-	_, acts := s.page().(action)
-	switch p := s.page(); {
-	case acts:
-		s.bar = true
-	case p != nil:
+	if p := s.page(); p != nil && !s.acts() {
 		p.land(last)
-	default:
+	} else {
 		s.bar = true
 	}
 }
@@ -631,8 +631,8 @@ func (s shelf) press(msg tea.KeyPressMsg, form bool, room func() int, root bool)
 	in := edges{level: true, up: !s.left, down: !s.left, left: s.left, form: form}
 	var out outcome
 	var cmd tea.Cmd
-	if c, ok := p.(container); ok {
-		out, cmd = c.shelf().press(msg, form, room, false)
+	if c, ok := p.nested(); ok {
+		out, cmd = c.press(msg, form, room, false)
 	} else {
 		out, cmd = p.press(msg, in, room)
 	}
@@ -683,13 +683,11 @@ func (s shelf) folded() bool { return s.foldable() && !s.expanded }
 func (s shelf) panel() bool  { return s.foldable() && s.expanded }
 
 func (s shelf) foldable() bool {
-	_, acts := s.page().(action)
-	return s.left && s.page() != nil && !acts
+	return s.left && s.page() != nil && !s.acts()
 }
 
 func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 	n := len(s.tabs)
-	_, acts := s.page().(action)
 	switch {
 	case key == "esc", key == "backspace" && !root:
 		return outEsc, nil
@@ -722,7 +720,7 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 			}
 			fallthrough
 		case "enter":
-			if acts {
+			if s.acts() {
 				return outOpen, nil
 			}
 			s.goIn()
@@ -731,7 +729,7 @@ func (s shelf) pressBar(key string, root bool) (outcome, tea.Cmd) {
 		}
 		return kept, nil
 	}
-	if acts && (key == "enter" || key == "space") {
+	if s.acts() && (key == "enter" || key == "space") {
 		return outOpen, nil
 	}
 	switch key {

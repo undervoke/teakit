@@ -274,7 +274,7 @@ func (l layout) capacity(k int) int {
 func (v level) folder(block []string) []string {
 	b, w := v.box, v.width
 	row, left, right := v.barLine(w, true)
-	if _, acts := v.page().(action); acts {
+	if v.acts() {
 		rows := []string{spaces(left) + b.tl + b.rule(right-left-1) + b.tr, row, spaces(left) + b.bl + b.rule(right-left-1) + b.br}
 		for _, r := range block {
 			rows = append(rows, "  "+r)

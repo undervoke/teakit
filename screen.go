@@ -38,6 +38,9 @@ type Page interface {
 	// scrolls reports that the page scrolls long content, so that it keeps
 	// the keys that move by page or to an end.
 	scrolls() bool
+	// nested returns the tabs of a page that is itself a Tabs or a LeftTabs,
+	// which the container around it lays out in one frame with its own.
+	nested() (shelf, bool)
 }
 
 type pane interface {
@@ -80,7 +83,7 @@ type pane interface {
 }
 
 // blankScreen and blank hold what a screen or a page may have none of: screens
-// to open, background work, links, and long content. The compiler asks each
+// to open, background work, links, and pages inside. The compiler asks each
 // kind for the rest, much of which could be forgotten without a sign.
 type (
 	blankScreen struct{}
@@ -94,8 +97,9 @@ func (blankScreen) stop()                                    {}
 func (blankScreen) deliver(tea.Msg) (outcome, tea.Cmd, bool) { return kept, nil, false }
 func (blankScreen) passing() bool                            { return false }
 
-func (blank) linked() Page  { return nil }
-func (blank) scrolls() bool { return false }
+func (blank) linked() Page          { return nil }
+func (blank) scrolls() bool         { return false }
+func (blank) nested() (shelf, bool) { return shelf{}, false }
 
 // edges are the ways out of a pane that what holds it offers.
 type edges struct {
