@@ -323,15 +323,19 @@ func (f *searchFilter) leave() {
 	f.query.text.Blur()
 }
 
+// shows reports whether the filter's box is drawn: while the filter is on,
+// or all the time where the place keeps it shown.
+func (f *searchFilter) shows(kept bool) bool { return kept || f.on() }
+
 // filterRows is how many rows the filter's box takes.
 const filterRows = 3
 
-// lines draws the filter's box cells wide while it is on, nil otherwise: the
+// lines draws the filter's box cells wide while it shows, nil otherwise: the
 // query, with the caret while it is typed in, and how many items it lets
-// through, where that leaves room for the text. The box is heavy while the
-// caret is in it.
-func (f *searchFilter) lines(cells int) []string {
-	if !f.on() {
+// through while it is on, where that leaves room for the text. The box is
+// heavy while the caret is in it.
+func (f *searchFilter) lines(cells int, kept bool) []string {
+	if !f.shows(kept) {
 		return nil
 	}
 	bx := lightBox
@@ -340,12 +344,15 @@ func (f *searchFilter) lines(cells int) []string {
 	}
 	inner := cells - 4
 	text := inner - 3 // after the magnifier
-	count := fmt.Sprintf("%d matches", f.matches)
-	if f.matches == 1 {
-		count = "1 match"
-	}
-	if text-ansi.StringWidth(count)-1 <= ansi.StringWidth(f.query.Value) {
-		count = ""
+	count := ""
+	if f.on() {
+		count = fmt.Sprintf("%d matches", f.matches)
+		if f.matches == 1 {
+			count = "1 match"
+		}
+		if text-ansi.StringWidth(count)-1 <= ansi.StringWidth(f.query.Value) {
+			count = ""
+		}
 	}
 	if count != "" {
 		text -= ansi.StringWidth(count) + 1

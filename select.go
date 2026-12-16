@@ -34,6 +34,9 @@ type Select struct {
 	InputHint string
 	// Filter lets / call the search filter.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 
 	blank
 	listState
@@ -48,7 +51,7 @@ func Move(cursor, delta, n int) int {
 
 func (s *Select) list() list {
 	return list{listState: &s.listState, options: s.Options, after: s.After, cursor: &s.Cursor,
-		depth: s.JumpDepth, input: s.Input, one: true, filters: s.Filter}
+		depth: s.JumpDepth, input: s.Input, one: true, filters: s.Filter || s.FilterShown, kept: s.FilterShown}
 }
 
 func (s *Select) start() {

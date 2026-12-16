@@ -62,6 +62,9 @@ type Tabs struct {
 	Hint string
 	// Filter lets / call the tabs' search filter.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 
 	deck
 }
@@ -93,6 +96,9 @@ type LeftTabs struct {
 	Hint string
 	// Filter lets / call the column's search filter, as in Tabs.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 
 	deck
 }
@@ -125,17 +131,18 @@ type shelf struct {
 	left    bool
 	frame   bool
 	filters bool // / calls its search filter
+	kept    bool // the filter's box shows while the filter is off
 	active  *int
 }
 
 func (t *Tabs) shelf() shelf {
 	return shelf{deck: &t.deck, title: t.Title, body: t.Body, hint: t.Hint, tabs: actionPages(t.Tabs),
-		filters: t.Filter, active: &t.Active}
+		filters: t.Filter || t.FilterShown, kept: t.FilterShown, active: &t.Active}
 }
 
 func (l *LeftTabs) shelf() shelf {
 	s := shelf{deck: &l.deck, title: l.Title, body: l.Body, hint: l.Hint, left: true, frame: l.Frame,
-		filters: l.Filter, active: &l.Active,
+		filters: l.Filter || l.FilterShown, kept: l.FilterShown, active: &l.Active,
 		starred: l.Favorites}
 	var at [][2]int
 	for k, section := range l.Sections {

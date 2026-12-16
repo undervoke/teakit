@@ -41,7 +41,7 @@ type level struct {
 	indent     int // a row of tabs' indentation
 	cells      int // a column's width
 	head, foot int // rows above and below what it holds
-	filter     int // the rows of the filter's box above it, while that is on
+	filter     int // the rows of the filter's box above it, while that shows
 }
 
 // layout fits the active path in a box. Columns give way to rows of tabs from
@@ -103,7 +103,7 @@ func (l *layout) fit(width, room int) bool {
 	for k := range l.levels {
 		v := &l.levels[k]
 		v.width, v.filter = w, 0
-		if v.shelf.filter.on() {
+		if v.shelf.filter.shows(v.shelf.kept) {
 			v.filter = filterRows
 		}
 		switch {
@@ -232,7 +232,7 @@ func (l layout) draw() []string {
 			block = v.column(block, l.capacity(k))
 		}
 		var top []string
-		for _, row := range v.shelf.filter.lines(v.width - v.indent) {
+		for _, row := range v.shelf.filter.lines(v.width-v.indent, v.shelf.kept) {
 			top = append(top, spaces(v.indent)+row)
 		}
 		block = append(top, block...)

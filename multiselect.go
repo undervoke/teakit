@@ -39,6 +39,9 @@ type MultiSelect struct {
 	Hint   string
 	// Filter lets / call the search filter.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 
 	blank
 	listState
@@ -47,7 +50,7 @@ type MultiSelect struct {
 
 func (m *MultiSelect) list() list {
 	return list{listState: &m.listState, options: m.Options, after: m.After, cursor: &m.Cursor,
-		depth: m.JumpDepth, filters: m.Filter,
+		depth: m.JumpDepth, filters: m.Filter || m.FilterShown, kept: m.FilterShown,
 		checks: &checkList{checked: m.Checked, origins: &m.Origins, lock: m.LockDependencies, accept: m.Accept}}
 }
 

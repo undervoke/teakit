@@ -65,6 +65,9 @@ type Rows struct {
 	TextHint string
 	// Filter lets / call the search filter.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 
 	blank
 	own       []string // the value each row took anew, in place of its value at ownAt
@@ -120,7 +123,7 @@ func (c *Rows) grow() {
 
 func (c *Rows) entering() bool { return c.editor() >= 0 || c.filter.caret }
 func (c *Rows) filterAt() *searchFilter {
-	if !c.Filter {
+	if !c.Filter && !c.FilterShown {
 		return nil
 	}
 	return &c.filter.searchFilter
@@ -322,7 +325,7 @@ func (c *Rows) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, te
 	case key == "esc" && c.filter.on():
 		c.filter.release()
 		return kept, nil
-	case key == "/" && c.Filter:
+	case key == "/" && (c.Filter || c.FilterShown):
 		c.filter.callAt(c.Cursor)
 		return kept, nil
 	}
@@ -545,7 +548,7 @@ func (c *Rows) chrome() chrome {
 // the rows, where they stay as the rows scroll.
 func (c *Rows) items(width int, focus bool) paneRows {
 	r := c.rows(width, focus)
-	top := c.filter.lines(width)
+	top := c.filter.lines(width, c.FilterShown)
 	if head := c.head(width); head != "" {
 		top = append(top, head)
 	}

@@ -32,6 +32,7 @@ type list struct {
 	text    *string
 	checks  *checkList // nil for a list that takes one pick
 	filters bool       // / calls the search filter
+	kept    bool       // the filter's box shows while the filter is off
 }
 
 // checkList is what a list that checks its options holds.
@@ -441,7 +442,7 @@ func (l list) optionList(focus bool) optionList {
 func (l list) items(width int, focus bool) paneRows {
 	r := l.optionList(focus).rows(width)
 	options := paneRows{r.items, r.window}
-	line := l.filter.lines(width)
+	line := l.filter.lines(width, l.kept)
 	if line != nil && len(options.all) == 0 {
 		none := []string{Muted.Render("No matches")}
 		options = paneRows{all: none, window: func(int) []string { return none }}

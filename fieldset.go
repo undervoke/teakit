@@ -510,14 +510,15 @@ func drawUnder(role Role, text string, width int) []string {
 	return strings.Split(role.Render(indented(strings.Repeat(" ", answerIndent), text, width)), "\n")
 }
 
-// drawItems draws a field's items below lines, under its filter's box, and
-// returns the row of the cursor: on the box's text while the caret is in it.
-func drawItems(lines []string, filter *searchFilter, r rows, width int, here bool) ([]string, int) {
+// drawItems draws a field's items below lines, under its filter's box, which
+// kept shows while the filter is off, and returns the row of the cursor: on
+// the box's text while the caret is in it.
+func drawItems(lines []string, filter *searchFilter, kept bool, r rows, width int, here bool) ([]string, int) {
 	cursor := 0
 	if here && filter.caret {
 		cursor = len(lines) + 1
 	}
-	for _, line := range filter.lines(width - 2) {
+	for _, line := range filter.lines(width-2, kept) {
 		lines = append(lines, "  "+line)
 	}
 	if here && !filter.caret {
@@ -642,6 +643,9 @@ type SelectField struct {
 	Offers func(i int) bool
 	// Filter lets / call the search filter.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 	// Typed, when set, notes a last row that holds the filter's text while it
 	// has any, for a value the options do not offer, and lets / call the
 	// filter without Filter. Picking it sets Text.
@@ -661,7 +665,7 @@ type SelectField struct {
 // or enter picks, and / calls its filter.
 func (f *SelectField) list() list {
 	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.at,
-		typed: f.Typed, one: true, pick: &f.Pick, text: &f.Text, filters: f.Filter || f.Typed != ""}
+		typed: f.Typed, one: true, pick: &f.Pick, text: &f.Text, filters: f.Filter || f.FilterShown || f.Typed != "", kept: f.FilterShown}
 }
 
 func (f *SelectField) start() {
@@ -790,7 +794,7 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		}
 		return strings.Split(drawn, "\n"), 0
 	})
-	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, r, width, here)
+	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, f.FilterShown, r, width, here)
 	// A typed pick shows below the options once its row is gone.
 	if f.Pick < 0 && f.Text != "" && l.typedText() == "" {
 		lines = append(lines, Chosen.Render(indented("    "+numbered(-1, len(v.numbers)), f.Text, width))+"  "+Muted.Render(f.Typed))
@@ -838,13 +842,16 @@ type CheckField struct {
 	Order []int
 	// Filter lets / call the search filter.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 
 	listState
 	cursor int
 }
 
 func (f *CheckField) list() list {
-	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor, filters: f.Filter,
+	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor, filters: f.Filter || f.FilterShown, kept: f.FilterShown,
 		checks: &checkList{checked: f.Checked, origins: &f.Origins, order: &f.Order, lock: f.LockDependencies, accept: f.Accept}}
 }
 
@@ -920,7 +927,7 @@ func (f *CheckField) linked() Page                 { return nil }
 
 func (f *CheckField) draw(width int, here bool) ([]string, int) {
 	r := f.list().optionList(here).rows(width - 2)
-	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, r, width, here)
+	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, f.FilterShown, r, width, here)
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
 
@@ -1015,7 +1022,7 @@ func (f *OrderField) draw(width int, here bool) ([]string, int) {
 		lines = append(lines, Muted.Render("    None checked"))
 	} else {
 		r := optionList{options: options, cursor: f.cursor, blurred: !here}.rows(width - 2)
-		lines, cursor = drawItems(lines, &searchFilter{}, r, width, here)
+		lines, cursor = drawItems(lines, &searchFilter{}, false, r, width, here)
 	}
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
@@ -1037,6 +1044,9 @@ type ToggleField struct {
 	Picked []string
 	// Filter lets / call the search filter.
 	Filter bool
+	// FilterShown keeps the search filter's box shown while it is off, and lets
+	// / call it as Filter does.
+	FilterShown bool
 
 	c Rows
 }
@@ -1045,7 +1055,7 @@ type ToggleField struct {
 func (f *ToggleField) Result() []string { return f.c.Result() }
 
 func (f *ToggleField) start() {
-	f.c = Rows{Rows: f.Rows, Picked: f.Picked, Filter: f.Filter}
+	f.c = Rows{Rows: f.Rows, Picked: f.Picked, Filter: f.Filter, FilterShown: f.FilterShown}
 	f.c.start()
 	f.Picked = f.c.Picked
 }
@@ -1097,7 +1107,7 @@ func (f *ToggleField) reviewed(g *Group) []reviewPage {
 
 func (f *ToggleField) draw(width int, here bool) ([]string, int) {
 	r := f.c.rows(width-2, here)
-	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.c.filter.searchFilter, r, width, here)
+	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.c.filter.searchFilter, f.FilterShown, r, width, here)
 	// What a key row's typed entry holds so far.
 	if field := f.c.chrome().field; field != "" {
 		lines = append(lines, "  "+field)
