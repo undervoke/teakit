@@ -433,7 +433,7 @@ func (l list) optionList(focus bool) optionList {
 // stays as they scroll.
 func (l list) items(width int, focus bool) paneRows {
 	r := l.optionList(focus).rows(width)
-	options := paneRows{r.items, r.window}
+	options := paneRows{all: r.items, window: r.window}
 	line := l.filter.lines(width, l.kept)
 	if line != nil && len(options.all) == 0 {
 		none := []string{Muted.Render("No matches")}

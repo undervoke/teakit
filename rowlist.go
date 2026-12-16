@@ -552,7 +552,7 @@ func (c *Rows) items(width int, focus bool) paneRows {
 	if head := c.head(width); head != "" {
 		top = append(top, head)
 	}
-	return paneRows{r.items, r.window}.under(top)
+	return paneRows{all: r.items, window: r.window}.under(top)
 }
 
 // head returns the column heads at width, or "" without them.

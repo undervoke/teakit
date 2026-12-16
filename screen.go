@@ -203,7 +203,7 @@ func (c chrome) draw(width int, items func(int) paneRows) frame {
 	if items != nil {
 		f.items = items(width)
 		f.room = len(f.items.all)
-		if len(f.above) > 0 && f.room > 0 {
+		if len(f.above) > 0 && f.room > 0 && !f.items.apart {
 			f.above = append(f.above, "")
 		}
 	}

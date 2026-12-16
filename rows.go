@@ -10,6 +10,7 @@ import (
 type paneRows struct {
 	all    []string
 	window func(room int) []string
+	apart  bool // the first row sets the rows apart from the text above
 }
 
 func (r paneRows) draw(room int) []string {

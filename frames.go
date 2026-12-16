@@ -523,6 +523,10 @@ func (v level) column(block []string, capacity int) []string {
 	lines, active := v.columnLines()
 	limit := len(lines)
 	if capacity >= 0 {
+		if bare {
+			// The rows kept for the panel's top and bottom borders.
+			capacity += 2
+		}
 		limit = min(limit, capacity)
 	}
 	for len(block) < limit {
@@ -533,12 +537,10 @@ func (v level) column(block []string, capacity int) []string {
 		span, side = 1, " "
 	}
 	off := max(active+span-len(block), 0)
-	top, bottom := spaces(width+4), spaces(width+4)
+	var rows []string
 	if !bare {
-		top = b.cap(v.tabs[*v.active].Label, width+4, Muted)
-		bottom = b.bl + b.rule(width+2) + b.br
+		rows = append(rows, spaces(cells)+b.cap(v.tabs[*v.active].Label, width+4, Muted))
 	}
-	rows := []string{spaces(cells) + top}
 	for r, row := range block {
 		line := columnLine{kind: columnBlank}
 		if off+r < len(lines) {
@@ -552,7 +554,10 @@ func (v level) column(block []string, capacity int) []string {
 		}
 		rows = append(rows, v.columnCell(line, bare)+padTo(row, width)+" "+side)
 	}
-	return append(rows, spaces(cells)+bottom)
+	if bare {
+		return rows
+	}
+	return append(rows, spaces(cells)+b.bl+b.rule(width+2)+b.br)
 }
 
 // columnCell draws a column row with the panel's wall beside it, if there is

@@ -484,7 +484,7 @@ func (f *Fieldset) items(width int, focus bool) paneRows {
 	r := v.rows(width, func(i, _, width int) ([]string, int) {
 		return f.Fields[i].Field.draw(width, i == f.at && focus)
 	})
-	return paneRows{r.items, r.window}
+	return paneRows{all: r.items, window: r.window}
 }
 
 // indented wraps text that does not fit in what is left of width after prefix,

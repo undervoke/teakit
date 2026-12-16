@@ -518,7 +518,13 @@ func (s shelf) resize(width int, root bool) {
 }
 
 func (s shelf) items(width int, focus bool) paneRows {
-	return laid(func(room int) []string { return s.layout(width, room, focus).draw() })
+	r := laid(func(room int) []string { return s.layout(width, room, focus).draw() })
+	// A panel's top border opens the rows, and stands for the blank row
+	// above them.
+	l := s.layout(width, -1, focus)
+	root := l.levels[0]
+	r.apart = !l.outer && !l.titled && root.left && !root.barred && root.filter == 0 && root.panel()
+	return r
 }
 
 // reviewPages lists the lists of the pages in order, each under a group

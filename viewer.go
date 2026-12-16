@@ -187,5 +187,5 @@ func (v *ScrollViewer) items(width int, _ bool) paneRows {
 	if v.width != width {
 		v.resize(width)
 	}
-	return paneRows{v.rows, v.window}
+	return paneRows{all: v.rows, window: v.window}
 }
