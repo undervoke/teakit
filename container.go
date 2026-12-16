@@ -213,13 +213,13 @@ func (l *LeftTabs) start() {
 func (t *Tabs) nested() (shelf, bool)     { return t.shelf(), true }
 func (l *LeftTabs) nested() (shelf, bool) { return l.shelf(), true }
 
-func (d *deck) resize(width int)                 { d.build().resize(width, true) }
-func (d *deck) chrome() chrome                   { return d.build().chrome() }
-func (d *deck) items(width int, _ bool) paneRows { return d.build().items(width) }
-func (d *deck) edit(msg tea.Msg) tea.Cmd         { return d.build().editRoot(msg) }
-func (d *deck) entering() bool                   { return d.build().entering() }
-func (d *deck) loses() bool                      { return d.build().loses() }
-func (d *deck) land(last bool)                   { d.build().land(last) }
+func (d *deck) resize(width int)                     { d.build().resize(width, true) }
+func (d *deck) chrome() chrome                       { return d.build().chrome() }
+func (d *deck) items(width int, focus bool) paneRows { return d.build().items(width, focus) }
+func (d *deck) edit(msg tea.Msg) tea.Cmd             { return d.build().editRoot(msg) }
+func (d *deck) entering() bool                       { return d.build().entering() }
+func (d *deck) loses() bool                          { return d.build().loses() }
+func (d *deck) land(last bool)                       { d.build().land(last) }
 func (d *deck) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
 	return d.build().pressRoot(msg, e, room)
 }
@@ -231,6 +231,7 @@ func (d *deck) tally(widest bool) tally            { return d.build().tally(wide
 func (d *deck) narrow(qs []query) (int, bool)      { return d.build().narrowPages(qs) }
 func (d *deck) held() string                       { return d.build().held() }
 func (d *deck) scrolls() bool                      { return d.build().focusedPage().scrolls() }
+func (d *deck) linked() Page                       { return d.build().focusedPage().linked() }
 func (d *deck) filterAt() *searchFilter            { return d.build().focusedPage().filterAt() }
 func (d *deck) open(p Page) bool                   { return d.build().open(p) }
 func (d *deck) callFilter() bool                   { return d.build().callFilter() }
@@ -241,7 +242,7 @@ func (d *deck) switchNearest(left, back bool) bool { return d.build().switchNear
 // which narrows the rows below after each key and edit. A container inside another is
 // reached through its shelf, never through these.
 func (s shelf) pressRoot(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
-	out, cmd := s.press(msg, e.form, room, true)
+	out, cmd := s.press(msg, e, room, true)
 	s.refilter(nil)
 	return out, cmd
 }
@@ -509,8 +510,8 @@ func (s shelf) resize(width int, root bool) {
 	}
 }
 
-func (s shelf) items(width int) paneRows {
-	return laid(func(room int) []string { return s.layout(width, room).draw() })
+func (s shelf) items(width int, focus bool) paneRows {
+	return laid(func(room int) []string { return s.layout(width, room, focus).draw() })
 }
 
 // reviewPages lists the lists of the pages in order, each under a group
@@ -594,29 +595,31 @@ func (s shelf) land(last bool) {
 	}
 }
 
-func (s shelf) press(msg tea.KeyPressMsg, form bool, room func() int, root bool) (outcome, tea.Cmd) {
-	key := msg.String()
-	if root {
+// press handles a key. entry is set where s is not inside another container
+// directly, so that it lays out the path.
+func (s shelf) press(msg tea.KeyPressMsg, e edges, room func() int, entry bool) (outcome, tea.Cmd) {
+	key, root := msg.String(), !e.level
+	if entry {
 		for _, level := range s.path() {
 			level.message = message{}
 		}
 		pageRoom := room
-		room = func() int { return s.layout(s.width, pageRoom()).page.room }
-		for _, v := range s.layout(s.width, pageRoom()).levels {
+		room = func() int { return s.layout(s.width, pageRoom(), true).page.room }
+		for _, v := range s.layout(s.width, pageRoom(), true).levels {
 			v.shelf.barred = v.barred
 		}
+	}
+	if root && !s.entering() {
 		// / calls, and esc releases, the filter of the page at the focus
 		// where it has one on, and otherwise a container's.
-		if !s.entering() {
-			at := s.focusedPage().filterAt()
-			switch {
-			case key == "/" && at == nil && s.callFilter():
-				return kept, nil
-			case key == "esc" && (at == nil || !at.on()) && s.releaseFilter():
-				return kept, nil
-			case s.switchContainer(containerKey(msg)):
-				return kept, nil
-			}
+		at := s.focusedPage().filterAt()
+		switch {
+		case key == "/" && at == nil && s.callFilter():
+			return kept, nil
+		case key == "esc" && (at == nil || !at.on()) && s.releaseFilter():
+			return kept, nil
+		case s.switchContainer(containerKey(msg)):
+			return kept, nil
 		}
 	}
 	if s.filter.caret {
@@ -629,11 +632,11 @@ func (s shelf) press(msg tea.KeyPressMsg, form bool, room func() int, root bool)
 	if p == nil {
 		return kept, nil
 	}
-	in := edges{level: true, up: !s.left, down: !s.left, left: s.left, form: form}
+	in := edges{level: true, up: !s.left, down: !s.left, left: s.left, form: e.form}
 	var out outcome
 	var cmd tea.Cmd
 	if c, ok := p.nested(); ok {
-		out, cmd = c.press(msg, form, room, false)
+		out, cmd = c.press(msg, in, room, false)
 	} else {
 		out, cmd = p.press(msg, in, room)
 	}
@@ -651,22 +654,11 @@ func (s shelf) press(msg tea.KeyPressMsg, form bool, room func() int, root bool)
 		// What completes in a page goes no further than the container.
 		return kept, cmd
 	case outLink:
-		if root {
-			s.follow()
+		if s.open(p.linked()) {
 			return kept, cmd
 		}
 	}
 	return out, cmd
-}
-
-// follow opens the page that the link the focused page followed names.
-func (s shelf) follow() {
-	path := s.path()
-	if p := path[len(path)-1].page(); p != nil {
-		if to := p.linked(); to != nil {
-			s.open(to)
-		}
-	}
 }
 
 func (s shelf) toTop(root bool) outcome {
@@ -886,7 +878,7 @@ func (s shelf) chrome() chrome {
 	c := chrome{title: s.title, body: s.body, field: f.field, message: f.message, hint: f.hint, keepEmpty: true}
 	if note := f.note; note != nil {
 		// The page measures its rows at the width it is drawn at.
-		c.note = func(width int) string { return note(s.layout(width, -1).inner) }
+		c.note = func(width int) string { return note(s.layout(width, -1, true).inner) }
 	}
 	// A container's refusal shows over its pages'; an inner one's over an
 	// outer one's.

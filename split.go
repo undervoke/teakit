@@ -104,16 +104,21 @@ func (s *Split) narrow(qs []query) (int, bool) {
 	return n + m, stays || also
 }
 
-func (s *Split) linked() Page             { return s.focused().linked() }
-func (s *Split) opened() (Screen, func()) { return s.focused().opened() }
+func (s *Split) filterAt() *searchFilter            { return s.focused().filterAt() }
+func (s *Split) linked() Page                       { return s.focused().linked() }
+func (s *Split) opened() (Screen, func())           { return s.focused().opened() }
+func (s *Split) callFilter() bool                   { return s.focused().callFilter() }
+func (s *Split) releaseFilter() bool                { return s.focused().releaseFilter() }
+func (s *Split) switchNearest(left, back bool) bool { return s.focused().switchNearest(left, back) }
 
-// filterAt leaves out the filters in a container, which handles their keys
-// itself.
-func (s *Split) filterAt() *searchFilter {
-	if _, nested := s.focused().nested(); nested {
-		return nil
+func (s *Split) open(p Page) bool {
+	for k, q := range s.pages() {
+		if q == p || q.open(p) {
+			s.at = k
+			return true
+		}
 	}
-	return s.focused().filterAt()
+	return false
 }
 
 // accepted checks both pages again, and gives the focus to the first that
@@ -150,7 +155,7 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 		return pageFrame(s.focused(), width, height, true).room
 	})
 	s.changed(before)
-	if out == completed {
+	if out == completed || out == outLink && s.open(s.linked()) {
 		// What completes in a page goes no further than the split.
 		return kept, cmd
 	}

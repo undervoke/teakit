@@ -57,10 +57,10 @@ type layout struct {
 	page   frame
 }
 
-func (s shelf) layout(width, room int) layout {
+func (s shelf) layout(width, room int, focus bool) layout {
 	path := s.path()
 	l := layout{levels: make([]level, len(path)), total: room}
-	outside := false // a level outside has the focus
+	outside := !focus // what is outside has the focus
 	for k, p := range path {
 		// A column inside keeps bar set while the tabs around it have the
 		// focus, but shows no cursor.
@@ -92,8 +92,7 @@ func (s shelf) layout(width, room int) layout {
 			return l
 		}
 	}
-	focus := !slices.ContainsFunc(path, shelf.holds)
-	l.page = l.levels[len(l.levels)-1].block(l.inner, l.room, focus)
+	l.page = l.levels[len(l.levels)-1].block(l.inner, l.room, !outside)
 	return l
 }
 
