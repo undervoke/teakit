@@ -320,7 +320,9 @@ func (l listView) rows(width int, draw func(i, rank, width int) ([]string, int))
 					v := totals[g]
 					title += "  " + Muted.Render(fmt.Sprintf("%d/%d", v.checked, v.total))
 				}
-				r.header(g, strings.Split(Subhead.Render(indented(pad, title, width)), "\n"))
+				// A head stands over the cursor's column of its items, as
+				// a section head does in a column of tabs.
+				r.header(g, strings.Split(Subhead.Render(indented(pad+groupIndent, title, width)), "\n"))
 			}
 			pad += groupIndent
 		}
