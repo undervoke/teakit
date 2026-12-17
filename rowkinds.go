@@ -397,7 +397,7 @@ func (r *TextRow) show(v string) string {
 func (r *TextRow) act(string, string) rowAction { return rowAction{kind: actEnter, enter: r.begin} }
 
 func (r *TextRow) begin(at rowAt) tea.Cmd {
-	r.typing = &Input{Value: at.value(), Placeholder: r.Placeholder, Unit: r.Unit, Mask: r.Mask, Accept: r.Accept}
+	r.typing = &Input{Value: at.value(), Placeholder: r.Placeholder, Unit: r.Unit, Mask: r.Mask, Reveal: r.Reveal, Accept: r.Accept}
 	r.typing.start()
 	r.typing.text.CursorEnd()
 	r.typing.text.Focus()

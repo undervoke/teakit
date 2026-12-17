@@ -64,6 +64,9 @@ type Input struct {
 	// Mask, when set, is drawn for each column of the text in its place, as
 	// for a password; Value keeps the text itself.
 	Mask rune
+	// Reveal, with Mask set, is how many characters at the start of the text
+	// are drawn as typed.
+	Reveal int
 	// Accept, when set, checks the text when the user enters or submits it.
 	// Its error is shown under the text until the next key.
 	Accept func(text string) error
@@ -116,12 +119,15 @@ func (in *Input) fit() {
 	in.text.SetCursor(at)
 }
 
-// shown is v as the input draws it: masked when Mask is set.
+// shown is v as the input draws it: masked past its first Reveal characters
+// when Mask is set.
 func (in *Input) shown(v string) string {
 	if in.Mask == 0 {
 		return v
 	}
-	return strings.Repeat(string(in.Mask), lipgloss.Width(v))
+	r := []rune(v)
+	n := min(max(in.Reveal, 0), len(r))
+	return string(r[:n]) + strings.Repeat(string(in.Mask), lipgloss.Width(string(r[n:])))
 }
 
 func (in *Input) check() bool { return in.text.check(in.Accept, in.Value) }
@@ -135,12 +141,26 @@ func (in *Input) edit(msg tea.Msg) tea.Cmd {
 
 func (in *Input) view() string {
 	if in.Unit == "" {
-		return in.text.View()
+		return in.drawn()
 	}
 	unit := in.Unit
 	// At the end, the cursor's cell already separates the unit.
 	if in.text.Position() < len([]rune(in.text.Value())) {
 		unit = " " + unit
 	}
-	return in.text.View() + Muted.Render(unit)
+	return in.drawn() + Muted.Render(unit)
+}
+
+// drawn is the text's view, masked as shown says. textinput masks all of the
+// text or none, so a masked text is drawn from a copy holding what is shown.
+func (in *Input) drawn() string {
+	if in.Mask == 0 {
+		return in.text.View()
+	}
+	t := in.text.Model
+	t.EchoMode = textinput.EchoNormal
+	v, at := []rune(t.Value()), t.Position()
+	t.SetValue(in.shown(string(v)))
+	t.SetCursor(len([]rune(in.shown(string(v[:at])))))
+	return t.View()
 }
