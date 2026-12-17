@@ -631,7 +631,7 @@ func (f *InputField) draw(width int, here bool) ([]string, int) {
 
 // answer draws the text while the cursor is elsewhere.
 func (f *InputField) answer() string {
-	text := "  > " + ansi.Truncate(f.Value, f.room, "…")
+	text := "  > " + ansi.Truncate(f.shown(f.Value), f.room, "…")
 	if f.text.invalid == "" {
 		text = Chosen.Render(text)
 	}

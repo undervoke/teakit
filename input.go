@@ -61,6 +61,9 @@ type Input struct {
 	// Placeholder is the help shown in the text's place until there is any.
 	Placeholder string
 	Unit        string
+	// Mask, when set, is drawn for each column of the text in its place, as
+	// for a password; Value keeps the text itself.
+	Mask rune
 	// Accept, when set, checks the text when the user enters or submits it.
 	// Its error is shown under the text until the next key.
 	Accept func(text string) error
@@ -73,6 +76,10 @@ type Input struct {
 func (in *Input) start() {
 	in.Value = in.trimUnit(in.Value)
 	in.text = newTypedText(in.Value, in.Placeholder)
+	if in.Mask != 0 {
+		in.text.EchoMode = textinput.EchoPassword
+		in.text.EchoCharacter = in.Mask
+	}
 	in.fit()
 }
 
@@ -95,7 +102,7 @@ func (in *Input) fit() {
 	if in.text.Value() == "" {
 		w = lipgloss.Width(in.Placeholder)
 	}
-	if in.room > 0 && max(w, lipgloss.Width(in.text.Value())) > in.room {
+	if in.room > 0 && max(w, lipgloss.Width(in.shown(in.text.Value()))) > in.room {
 		w = in.room
 	}
 	if w == in.text.Width() {
@@ -107,6 +114,14 @@ func (in *Input) fit() {
 	at := in.text.Position()
 	in.text.CursorEnd()
 	in.text.SetCursor(at)
+}
+
+// shown is v as the input draws it: masked when Mask is set.
+func (in *Input) shown(v string) string {
+	if in.Mask == 0 {
+		return v
+	}
+	return strings.Repeat(string(in.Mask), lipgloss.Width(v))
 }
 
 func (in *Input) check() bool { return in.text.check(in.Accept, in.Value) }
