@@ -776,7 +776,14 @@ func (c *Rows) line(i int, l rowLayout, pad, room int) (string, string) {
 	if len(c.clash[i]) > 0 {
 		notes = strings.TrimSuffix("same key as "+c.keyNames(i)+"; "+notes, "; ")
 	}
-	row := lead + fit(o.Label, l.value-pad-2)
+	label := fit(o.Label, l.value-pad-2)
+	row := lead + label
+	pressed := focused && o.Form == Submit && c.marked(i) == "" && len(r.spec().cells) == 0
+	if pressed {
+		// The fill takes a cell on each side, and the label stays in place.
+		name := strings.TrimRight(label, " ")
+		row = Focus.Render("❯") + drawButton(" "+name+" ") + label[len(name)+1:]
+	}
 	value, stuck := l.valueText(c.marked(i)), c.stuck(i)
 	switch {
 	case r.editing():
@@ -793,6 +800,7 @@ func (c *Rows) line(i int, l rowLayout, pad, room int) (string, string) {
 	}
 	row = clip(row, room)
 	switch {
+	case pressed:
 	case focused:
 		row = Focus.Render(row)
 	case stuck:

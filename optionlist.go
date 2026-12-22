@@ -1,6 +1,7 @@
 package teakit
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -119,6 +120,15 @@ func (l optionList) option(i, pos, total, pad, width int) string {
 			return Muted.Render(input)
 		}
 		return input
+	}
+	if focused && o.Form == Submit && l.checked == nil && l.values == nil {
+		// The fill takes a cell on each side where the line has room for it,
+		// and the label and its notes stay in place.
+		name, notes := o.Label, strings.TrimPrefix(o.annotated(o.Label, why), o.Label)
+		if ansi.StringWidth("❯ "+number+name+cmp.Or(notes, " ")) <= width {
+			name, notes = name+" ", strings.TrimPrefix(notes, " ")
+		}
+		return indented(Focus.Render("❯")+drawButton(" "+number), drawButton(name)+notes, width)
 	}
 	label := o.annotated(o.Label, why)
 	if l.values != nil {

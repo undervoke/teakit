@@ -19,6 +19,8 @@ const (
 	Success             // what worked
 	Warning             // what to check first
 	Error               // what failed
+
+	button // a submit item at the cursor, by drawButton
 )
 
 // The ANSI colors leave the shades to the terminal's theme.
@@ -31,6 +33,7 @@ var roleStyles = [...]lipgloss.Style{
 	Success: lipgloss.NewStyle().Foreground(lipgloss.Green),
 	Warning: lipgloss.NewStyle().Foreground(lipgloss.Yellow),
 	Error:   lipgloss.NewStyle().Foreground(lipgloss.Red),
+	button:  lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan).Reverse(true),
 }
 
 // roleCodes holds what each role writes around a text: the codes that turn
@@ -62,4 +65,12 @@ func (r Role) Render(text string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// drawButton fills the background behind text, one line, spaces included. It
+// is the label of a submit item at the cursor that holds no value, so that it
+// stands out over the answers picked above it.
+func drawButton(text string) string {
+	c := roleCodes[button]
+	return c.on + c.resume.Replace(text) + c.off
 }
