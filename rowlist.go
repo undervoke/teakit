@@ -308,6 +308,8 @@ func (c *Rows) stuck(i int) bool {
 		return true
 	case !s.gated, s.owns != nil && len(c.missing[i]) == 0:
 		return false
+	case len(s.values) == 0 && o.Form != 0 && len(c.missing[i]) == 0:
+		return false // a button, which has no value to change
 	}
 	_, ok := c.next(i)
 	return !ok
