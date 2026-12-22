@@ -19,13 +19,13 @@ import (
 // the field does with it, and a field that takes the answer, by enter or a
 // number, goes on to the next field, and the last completes the fieldset. A
 // field gone to this way, or opened on, starts on its pick, and one without
-// a pick on its first item. Esc goes back to the field before,
-// on the item its cursor was on, and from the first field out of the
-// fieldset. / calls a field's search filter to narrow its options or rows; the
-// enter that takes the answer releases it, whether the field takes the
-// answer or not, and esc releases it before going back. Use a fieldset as a
-// ScreenStack's or a Form's Screen; after it closes, each field holds its
-// answer.
+// a pick on its first item. Esc goes out of the fieldset; in one that is a
+// Form's step, it goes back to the field before, on the item its cursor was
+// on, and out from the first field. / calls a field's search filter to
+// narrow its options or rows; the enter that takes the answer releases it,
+// whether the field takes the answer or not, and esc releases it before
+// going out or back. Use a fieldset as a ScreenStack's or a Form's Screen;
+// after it closes, each field holds its answer.
 type Fieldset struct {
 	Title string
 	// Body is the explanation under the title; nil for none.
@@ -387,6 +387,9 @@ func (f *Fieldset) key(msg tea.KeyPressMsg, e edges) (outcome, tea.Cmd) {
 	case "esc":
 		if at := f.filterAt(); at != nil && at.on() {
 			return f.update(msg, e.form)
+		}
+		if !e.step {
+			return outEsc, nil
 		}
 		return f.back(), nil
 	case "backspace":

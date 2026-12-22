@@ -179,7 +179,7 @@ func (f *Form) deliver(msg tea.Msg) (outcome, tea.Cmd, bool) {
 
 func (f *Form) press(msg tea.KeyPressMsg, _ edges, room func() int) (outcome, tea.Cmd) {
 	f.message = message{}
-	out, cmd := f.step().press(msg, edges{form: true}, room)
+	out, cmd := f.step().press(msg, edges{form: true, step: true}, room)
 	out, moved := f.move(out)
 	return out, tea.Batch(cmd, moved)
 }

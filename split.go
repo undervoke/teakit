@@ -192,6 +192,7 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 		}
 	}
 	before := s.holds()
+	e.step = false
 	// A page leaves only on the sides where no other page is.
 	e.left = e.left && s.at != 1
 	e.up = e.up && s.at != below

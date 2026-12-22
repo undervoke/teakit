@@ -120,6 +120,7 @@ type edges struct {
 	down  bool // down on the last item goes to the outermost tabs
 	left  bool // left on the top item goes to the column of tabs on the left
 	form  bool // a declared item's Enter goes to the enclosing Form
+	step  bool // the pane is a Form's step itself, not a page inside one
 }
 
 type outcome int

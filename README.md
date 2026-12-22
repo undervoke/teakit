@@ -66,7 +66,7 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | In a fieldset | Left/Right, h/l | Move as in a list inside the set, then to the set before or after as Tab does, stopping at the ends; fields laid across stay in their column |
 | In a fieldset | Tab / Shift+Tab | Go to the set after or before, stopping at the ends, from text too: onto a select field's pick, and elsewhere onto the first item |
 | In a fieldset | Enter | Do what the set does with it. Once a set takes its answer, by Enter or a number, go on to the next set as Tab does, and from the last set complete the fieldset |
-| In a fieldset | Esc, or q/Q | Go to the set before, on the item its cursor was on; from the first set, as anywhere |
+| In a fieldset that is a form's step | Esc, or q/Q | Go to the set before, on the item its cursor was on; from the first set, as anywhere. In any other fieldset, one in tabs or a `Split` included, go out from any set |
 | In a fieldset's text field | Typing | Goes into the text, letters and / included; elsewhere in a fieldset they act as keys |
 | In an order field | Shift+Up/Down | Move the option at the cursor up or down, stopping at the ends |
 | In an order field | d or Delete | Remove the option at the cursor, which unchecks it in its check field |

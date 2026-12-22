@@ -74,7 +74,7 @@ A row list (`Rows`) shows values that already exist, such as settings, each on o
 
 Declare what Enter does in the enclosing form on the items the tool already draws: `teakit.Option{Label: "Create", Form: teakit.Submit}` or `teakit.Option{Label: "Back · edit", Form: teakit.Back}`. For a review tab with several submit options, read `Select.Cursor` to tell which was used. The [form's key policy](../README.md#keys) applies through nested pages; other keys and items outside a form keep their usual behavior.
 
-A fieldset (`Fieldset`), the questions of a form, takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the fieldset goes on to the next set, and Esc comes back the same way:
+A fieldset (`Fieldset`), the questions of a form, takes values, one set after another, each under its title. Up and Down move through the items of every set as through one list, Left and Right go from set to set, Enter does what the set does with it, and once a set takes its answer, by Enter or a number, the fieldset goes on to the next set. In a form's step, Esc comes back the same way; in any other fieldset, it goes out from any set:
 
 ```
   Name
