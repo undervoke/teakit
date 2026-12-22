@@ -15,10 +15,11 @@ import (
 // Fieldset is a set of fields, the questions of a form, one after another.
 // The cursor is on one item of one field: up and down move item by item
 // through every field as through one list, and left and right go to the
-// first item of the group or the field before or after, stopping at the
-// ends. Enter does what the field does with it, and a field that takes the
-// answer, by enter or a number, goes on to the first item of the next field,
-// and the last completes the fieldset. Esc goes back to the field before,
+// group or the field before or after, stopping at the ends. Enter does what
+// the field does with it, and a field that takes the answer, by enter or a
+// number, goes on to the next field, and the last completes the fieldset. A
+// field gone to this way, or opened on, starts on its pick, and one without
+// a pick on its first item. Esc goes back to the field before,
 // on the item its cursor was on, and from the first field out of the
 // fieldset. / calls a field's search filter to narrow its options or rows; the
 // enter that takes the answer releases it, whether the field takes the
@@ -76,6 +77,9 @@ type Field interface {
 	// stops returns the item at the cursor and how many items the field
 	// has.
 	stops() (at, n int)
+	// home returns the item the cursor starts on when the focus goes to the
+	// field: a SelectField's pick, and the first item elsewhere.
+	home() int
 	// point puts the cursor on item pos, and blur takes it away.
 	point(pos int)
 	blur()
@@ -139,7 +143,7 @@ func (f *Fieldset) loses() bool {
 }
 
 // start readies the fieldset for a showing: shown again, the cursor starts on
-// the place it was on where that still shows, and otherwise at the top.
+// the place it was on where that still shows, and otherwise in the first field.
 func (f *Fieldset) start() {
 	last, again := place{field: f.at}, f.shown && f.at < len(f.Fields)
 	if again {
@@ -162,7 +166,9 @@ func (f *Fieldset) start() {
 	if order := f.tree().order; len(order) > 0 {
 		f.at = order[0]
 	}
-	f.land(false)
+	if units := f.fields(); len(units) > 0 {
+		f.enter(units[0])
+	}
 }
 
 func (f *Fieldset) linked() Page {
@@ -276,6 +282,9 @@ func (f *Fieldset) goTo(s place) {
 	}
 }
 
+// enter moves the cursor to field i, on the item it starts on.
+func (f *Fieldset) enter(i int) { f.goTo(place{i, f.Fields[i].Field.home()}) }
+
 // walk moves the cursor to the item before or after, as in a list: out at
 // the ends where the edges allow, around them otherwise. Fields laid across
 // are each a list of their own.
@@ -335,8 +344,7 @@ func (f *Fieldset) fields() []int {
 	return units
 }
 
-// jump goes to the first item of the field dir from the cursor, stopping at
-// the ends.
+// jump enters the field dir from the cursor, stopping at the ends.
 func (f *Fieldset) jump(dir int) {
 	units := f.fields()
 	if len(units) == 0 {
@@ -344,7 +352,7 @@ func (f *Fieldset) jump(dir int) {
 	}
 	pos := max(slices.Index(units, f.at), 0)
 	if to := units[min(max(pos+dir, 0), len(units)-1)]; to != f.at {
-		f.goTo(place{to, 0})
+		f.enter(to)
 	}
 }
 
@@ -467,7 +475,7 @@ func (f *Fieldset) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 func (f *Fieldset) accepted() bool {
 	for _, i := range f.tree().order {
 		if !f.Fields[i].Field.accepted() {
-			f.goTo(place{i, 0})
+			f.enter(i)
 			return false
 		}
 	}
@@ -583,6 +591,7 @@ func (f *InputField) point(int) {
 
 func (f *InputField) types() bool       { return true }
 func (f *InputField) stops() (int, int) { return 0, 1 }
+func (f *InputField) home() int         { return 0 }
 func (f *InputField) blur()             { f.text.Blur() }
 
 func (f *InputField) editing() bool                { return false }
@@ -704,10 +713,27 @@ func (f *SelectField) start() {
 		f.Text = ""
 	}
 	f.entry = Input{Value: f.Text}
+	if at := f.pickedRow(); at >= 0 {
+		f.at = at
+	}
 	f.list().start()
 }
 
 func (f *SelectField) stops() (int, int) { return f.list().tree().at(f.at) }
+
+func (f *SelectField) home() int {
+	pos, _ := f.list().tree().at(f.pickedRow())
+	return pos
+}
+
+// pickedRow returns the option picked, or the Typed row where Text came from
+// it, or -1 for none.
+func (f *SelectField) pickedRow() int {
+	if f.Pick < 0 && f.Text != "" && f.Typed != "" {
+		return len(f.Options)
+	}
+	return f.Pick
+}
 
 func (f *SelectField) point(pos int) {
 	l := f.list()
@@ -901,6 +927,7 @@ func (f *CheckField) start() {
 }
 
 func (f *CheckField) stops() (int, int) { return f.list().tree().at(f.cursor) }
+func (f *CheckField) home() int         { return 0 }
 func (f *CheckField) point(pos int)     { f.cursor = f.list().tree().stops[pos] }
 func (f *CheckField) jump(dir int) bool { return f.list().tree().step(&f.cursor, dir) }
 
@@ -989,6 +1016,7 @@ type OrderField struct {
 
 func (f *OrderField) start()                       { f.message = message{} }
 func (f *OrderField) stops() (int, int)            { return f.cursor, len(f.Pool.Order) }
+func (f *OrderField) home() int                    { return 0 }
 func (f *OrderField) point(pos int)                { f.cursor = pos }
 func (f *OrderField) blur()                        { f.message = message{} }
 func (f *OrderField) types() bool                  { return false }
@@ -1105,6 +1133,7 @@ func (f *ToggleField) start() {
 }
 
 func (f *ToggleField) stops() (int, int) { return f.c.tree().at(f.c.Cursor) }
+func (f *ToggleField) home() int         { return 0 }
 func (f *ToggleField) point(pos int)     { f.c.Cursor = f.c.tree().stops[pos] }
 func (f *ToggleField) jump(dir int) bool { return f.c.tree().step(&f.c.Cursor, dir) }
 
