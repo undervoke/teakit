@@ -36,7 +36,8 @@ type Fieldset struct {
 	// Across lays the fields side by side, each in a column that scrolls on
 	// its own below its first row, where every column is at least 20 cells
 	// wide inside its Border; elsewhere the fields stack. Groups, Before, and
-	// After show only while the fields stack.
+	// After show only while the fields stack. Up and down move within
+	// each field as in a list of its own.
 	Across bool
 	// Border frames the columns laid across; the zero value draws a line
 	// between them.
@@ -276,9 +277,16 @@ func (f *Fieldset) goTo(s place) {
 }
 
 // walk moves the cursor to the item before or after, as in a list: out at
-// the ends where the edges allow, around them otherwise.
+// the ends where the edges allow, around them otherwise. Fields laid across
+// are each a list of their own.
 func (f *Fieldset) walk(key string, e edges) outcome {
 	all := f.places()
+	if f.Across {
+		col := slices.DeleteFunc(slices.Clone(all), func(s place) bool { return s.field != f.at })
+		if len(col) > 0 {
+			all = col
+		}
+	}
 	if len(all) == 0 {
 		return kept
 	}
