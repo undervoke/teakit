@@ -931,15 +931,18 @@ func (f *CheckField) home() int         { return 0 }
 func (f *CheckField) point(pos int)     { f.cursor = f.list().tree().stops[pos] }
 func (f *CheckField) jump(dir int) bool { return f.list().tree().step(&f.cursor, dir) }
 
-// settle readies options added since the last call, unchecked, offers the
-// options for what the other fields hold, and undoes the checks no longer
-// offered.
+// settle readies options added since the last call, unchecked where Checked
+// lacks them, offers the options for what the other fields hold, and undoes
+// the checks no longer offered.
 func (f *CheckField) settle() bool {
 	for len(f.Checked) < len(f.Options) {
 		f.Checked = append(f.Checked, false)
 	}
-	for len(f.Origins) < len(f.Options) {
-		f.Origins = append(f.Origins, CheckOrigin{})
+	if len(f.Origins) < len(f.Options) {
+		for i := len(f.Origins); i < len(f.Options); i++ {
+			f.Origins = append(f.Origins, CheckOrigin{Direct: f.Checked[i]})
+		}
+		f.list().checks.keepOrder()
 	}
 	if f.Offers == nil {
 		return false
