@@ -32,6 +32,7 @@ type list struct {
 	checks  *checkList // nil for a list that takes one pick
 	filters bool       // / calls the search filter
 	kept    bool       // the filter's box shows while the filter is off
+	add     *AddRow    // the row past the options, at addRow; nil for none
 }
 
 // checkList is what a list that checks its options holds.
@@ -115,7 +116,13 @@ func (l list) entered(j int) bool {
 	return l.input != nil && l.pick != nil && j == len(l.options)-1
 }
 
-func (l list) tree() groupTree { return optionsTree(l.shown(), l.input != nil) }
+func (l list) tree() groupTree {
+	t := optionsTree(l.shown(), l.input != nil)
+	if l.add != nil {
+		t.stops = append(t.stops, addRow)
+	}
+	return t
+}
 
 // keepCursor moves the cursor to the first option shown when what it was on
 // is hidden.
@@ -419,7 +426,7 @@ func (l list) why(i int) string {
 
 // optionList returns the options as shown, focused or not.
 func (l list) optionList(focus bool) optionList {
-	o := optionList{options: l.shown(), after: l.after, input: l.input, cursor: *l.cursor, blurred: !focus || l.filter.caret}
+	o := optionList{options: l.shown(), after: l.after, input: l.input, add: l.add, cursor: *l.cursor, blurred: !focus || l.filter.caret}
 	if l.checks != nil {
 		o.checked = l.checks.checked
 		if checkOrder(l.options) == nil {

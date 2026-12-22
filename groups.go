@@ -234,11 +234,11 @@ func (t groupTree) jump(item, dir, depth int) int {
 	}
 	depth = max(depth, 1)
 	ref := func(pos int) *Group {
-		path := t.paths[t.stops[pos]]
-		if len(path) < depth {
+		item := t.stops[pos]
+		if item == addRow || len(t.paths[item]) < depth {
 			return nil
 		}
-		return path[depth-1]
+		return t.paths[item][depth-1]
 	}
 	to := min(max(pos+dir*jumpSpan, 0), len(t.stops)-1)
 	for i := pos + dir; i*dir <= to*dir; i += dir {

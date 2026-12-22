@@ -909,13 +909,18 @@ type CheckField struct {
 	// FilterShown keeps the search filter's box shown while it is off, and lets
 	// / call it as Filter does.
 	FilterShown bool
+	// Add, when set, is a last row that opens a screen to add an option. The
+	// search filter does not narrow it, and is released once that screen
+	// answers, so that the option shows.
+	Add *AddRow
 
 	listState
-	cursor int
+	cursor  int      // an option, or addRow
+	opening *opening // the screen the Add row asks to show
 }
 
 func (f *CheckField) list() list {
-	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor, filters: f.Filter || f.FilterShown, kept: f.FilterShown,
+	return list{listState: &f.listState, options: f.Options, after: f.After, cursor: &f.cursor, filters: f.Filter || f.FilterShown, kept: f.FilterShown, add: f.Add,
 		checks: &checkList{checked: f.Checked, origins: &f.Origins, order: &f.Order, lock: f.LockDependencies, accept: f.Accept}}
 }
 
@@ -965,7 +970,15 @@ func (f *CheckField) update(msg tea.Msg, form bool) (outcome, tea.Cmd) {
 	case f.filter.caret:
 		return kept, f.list().press(m, edges{}).cmd
 	}
-	switch m.String() {
+	key := m.String()
+	if f.cursor == addRow && (key == "enter" || key == "space" || key == "e" || key == "x") {
+		f.message = message{}
+		if f.opening = f.Add.ask(key); f.opening != nil {
+			return outOpen, nil
+		}
+		return kept, nil
+	}
+	switch key {
 	case "enter":
 		l := f.list()
 		out := kept
@@ -990,8 +1003,18 @@ func (f *CheckField) types() bool                  { return false }
 func (f *CheckField) editing() bool                { return f.filter.caret }
 func (f *CheckField) reviewed(*Group) []reviewPage { return nil }
 func (f *CheckField) resize(int)                   {}
-func (f *CheckField) opened() (Screen, func())     { return nil, nil }
 func (f *CheckField) linked() Page                 { return nil }
+
+func (f *CheckField) opened() (Screen, func()) {
+	o := f.opening
+	f.opening = nil
+	return o.screen, func() {
+		if o.answered != nil {
+			o.answered()
+		}
+		f.list().release()
+	}
+}
 
 func (f *CheckField) draw(width int, here bool) ([]string, int) {
 	r := f.list().optionList(here).rows(width - 2)
@@ -999,86 +1022,235 @@ func (f *CheckField) draw(width int, here bool) ([]string, int) {
 	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
 }
 
+// AddRow is a last row of an OrderField's or a CheckField's list, whose
+// enter, space, and e show the screen Opens returns in place of the whole
+// view, as an OpenRow does; esc there comes back with the field as it was.
+// Answered runs when that screen answers, and may append an option, which
+// shows above the row while the cursor stays on it. The row directly follows the
+// options, without a number, and shows › after Label. It is no option:
+// nothing checks, counts, moves, or removes it, and it stays while the field
+// has no option to show.
+type AddRow struct {
+	Label    string
+	Opens    func() Screen
+	Answered func()
+}
+
+// addRow is the cursor on the AddRow. It is no index, so it stays on the row
+// as options are added.
+const addRow = -1
+
+// ask returns the screen key asks to show on the row; nil for none.
+func (a *AddRow) ask(key string) *opening {
+	if key != "enter" && key != "space" && key != "e" || a.Opens == nil {
+		return nil
+	}
+	screen := a.Opens()
+	if screen == nil {
+		return nil
+	}
+	return &opening{row: addRow, screen: screen, answered: a.Answered}
+}
+
+func (a *AddRow) draw(width int, focused bool) []string {
+	text := a.Label + "  ›"
+	if focused {
+		return strings.Split(Focus.Render(indented("❯ ", text, width)), "\n")
+	}
+	return strings.Split(indented("  ", text, width), "\n")
+}
+
 // OrderField is a Fieldset's field that holds the options checked in Pool, in
 // its Order, which it rearranges: shift+up and shift+down move the option at
 // the cursor, stopping at the ends, and d or delete unchecks it in Pool.
-// Enter takes the order.
+// Enter takes the order, or with Opens shows the screen of the option at the
+// cursor.
 type OrderField struct {
 	Title string
 	Help  string
-	Pool  *CheckField
+	// Pool holds the options. It need not be a field of the fieldset itself,
+	// where the user has nothing to check.
+	Pool *CheckField
 	// Heads head positions of the order: each is drawn over the position of
 	// its index, and the last over every position from its own on, such as
 	// "Primary" and "Fallback". They keep their positions as the options
 	// move, and the numbers run on across them.
 	Heads []string
+	// Value returns what option i of Pool shows in a column beside the
+	// options, under ValueHead, which stands on the line of Title. It runs on
+	// every draw. Nil for no values.
+	Value     func(i int) string
+	ValueHead string
+	// Opens returns the screen that enter, space, and e show for option i of
+	// Pool in place of the whole view, as an OpenRow does; esc there comes
+	// back with the field as it was. Answered runs when that screen answers,
+	// and may change the option. Each option shows › after its value.
+	// Without a screen from Opens, the keys leave the option as it is.
+	Opens    func(i int) Screen
+	Answered func(i int)
+	// OnChange runs after a key here moves or removes an option, with Pool
+	// already changed. Its error undoes the change, and is shown under the
+	// options until the next key.
+	OnChange func() error
+	// Add, when set, is a last row that opens a screen to add an option,
+	// under none of the Heads.
+	Add *AddRow
 
-	cursor  int // in Pool.Order
+	cursor  int // in Pool.Order, or addRow
 	message message
+	refused string   // why the last key was refused
+	opening *opening // the screen the option at the cursor asks to show
 }
 
-func (f *OrderField) start()                       { f.message = message{} }
-func (f *OrderField) stops() (int, int)            { return f.cursor, len(f.Pool.Order) }
 func (f *OrderField) home() int                    { return 0 }
-func (f *OrderField) point(pos int)                { f.cursor = pos }
-func (f *OrderField) blur()                        { f.message = message{} }
+func (f *OrderField) blur()                        { f.message, f.refused = message{}, "" }
 func (f *OrderField) types() bool                  { return false }
 func (f *OrderField) editing() bool                { return false }
 func (f *OrderField) reviewed(*Group) []reviewPage { return nil }
 func (f *OrderField) resize(int)                   {}
-func (f *OrderField) opened() (Screen, func())     { return nil, nil }
 func (f *OrderField) linked() Page                 { return nil }
 func (f *OrderField) tally(bool) tally             { return tally{} }
 func (f *OrderField) filterAt() *searchFilter      { return nil }
 func (f *OrderField) accepted() bool               { return true }
 func (f *OrderField) held() string                 { return fmt.Sprint(f.Pool.Order) }
 
+func (f *OrderField) start() {
+	f.message, f.refused, f.opening = message{}, "", nil
+	f.Pool.start()
+}
+
+// stops counts the Add row past the options.
+func (f *OrderField) stops() (at, n int) {
+	at, n = f.cursor, len(f.Pool.Order)
+	if f.Add != nil {
+		if at == addRow {
+			at = n
+		}
+		n++
+	}
+	return at, n
+}
+
+func (f *OrderField) point(pos int) {
+	f.cursor, f.refused = pos, ""
+	if f.Add != nil && pos >= len(f.Pool.Order) {
+		f.cursor = addRow
+	}
+}
+
 func (f *OrderField) jump(dir int) bool {
-	to := min(max(f.cursor+dir*jumpSpan, 0), max(len(f.Pool.Order)-1, 0))
-	moved := to != f.cursor
-	f.cursor = to
-	return moved
+	at, n := f.stops()
+	to := min(max(at+dir*jumpSpan, 0), max(n-1, 0))
+	f.point(to)
+	return to != at
 }
 
-// settle keeps the cursor on an option the pool still holds.
+func (f *OrderField) opened() (Screen, func()) {
+	o := f.opening
+	f.opening = nil
+	return o.screen, o.answered
+}
+
+// settle settles the pool, which may be no field of the fieldset, and keeps
+// the cursor on an option it still holds.
 func (f *OrderField) settle() bool {
-	f.cursor = max(min(f.cursor, len(f.Pool.Order)-1), 0)
-	return false
+	undone := f.Pool.settle()
+	switch n := len(f.Pool.Order); {
+	case f.Add != nil && (n == 0 || f.cursor == addRow):
+		f.cursor = addRow
+	default:
+		f.cursor = max(min(f.cursor, n-1), 0)
+	}
+	return undone
 }
 
-// update moves or unchecks the option at the cursor, or takes the order on
-// enter.
+// update moves or unchecks the option at the cursor, opens its screen, or
+// takes the order on enter.
 func (f *OrderField) update(msg tea.Msg, _ bool) (outcome, tea.Cmd) {
 	m, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return kept, nil
 	}
-	f.message = message{}
+	f.message, f.refused = message{}, ""
 	order, k := f.Pool.Order, f.cursor
-	switch key := m.String(); key {
-	case "enter":
-		return completed, nil
+	key := m.String()
+	if k == addRow {
+		if f.opening = f.Add.ask(key); f.opening != nil {
+			return outOpen, nil
+		}
+		return kept, nil
+	}
+	switch key {
+	case "enter", "space", "e":
+		if f.Opens != nil && k < len(order) {
+			return f.show(order[k]), nil
+		}
+		if key == "enter" {
+			return completed, nil
+		}
 	case "shift+up", "shift+down":
 		to := k - 1
 		if key == "shift+down" {
 			to = k + 1
 		}
 		if to >= 0 && to < len(order) {
-			order[k], order[to] = order[to], order[k]
-			f.cursor = to
+			f.change(func() {
+				order[k], order[to] = order[to], order[k]
+				f.cursor = to
+			})
 		}
 	case "d", "delete":
 		if k < len(order) {
-			pool := f.Pool.list()
-			pool.changeChecks("space", order[k])
-			f.message, pool.message = pool.message, message{}
+			f.change(func() {
+				pool := f.Pool.list()
+				pool.changeChecks("space", order[k])
+				f.message, pool.message = pool.message, message{}
+			})
 		}
 	}
 	return kept, nil
 }
 
-func (f *OrderField) draw(width int, here bool) ([]string, int) {
-	lines := drawField(f.Title, f.Help, width, here)
+// show asks to show option i's screen, unless the option is read-only or has
+// none.
+func (f *OrderField) show(i int) outcome {
+	if f.refused = f.Pool.Options[i].ReadOnly; f.refused != "" {
+		return kept
+	}
+	screen := f.Opens(i)
+	if screen == nil {
+		return kept
+	}
+	f.opening = &opening{row: i, screen: screen, answered: func() {
+		if f.Answered != nil {
+			f.Answered(i)
+		}
+	}}
+	return outOpen
+}
+
+// change runs do, then OnChange where do changed the order, and puts back
+// what the pool held when OnChange refuses it.
+func (f *OrderField) change(do func()) {
+	pool, order, cursor := f.Pool, f.Pool.Order, f.cursor
+	before, checked, origins := slices.Clone(order), slices.Clone(pool.Checked), slices.Clone(pool.Origins)
+	do()
+	if f.OnChange == nil || slices.Equal(pool.Order, before) {
+		return
+	}
+	err := f.OnChange()
+	if err == nil {
+		return
+	}
+	copy(order, before)
+	copy(pool.Checked, checked)
+	copy(pool.Origins, origins)
+	pool.Order, f.cursor = order, cursor
+	f.message, f.refused = message{}, err.Error()
+}
+
+// options returns the options in their order, under their heads.
+func (f *OrderField) options() []Option {
 	heads := make([]*Group, len(f.Heads))
 	for i, label := range f.Heads {
 		heads[i] = &Group{Label: label}
@@ -1092,14 +1264,50 @@ func (f *OrderField) draw(width int, here bool) ([]string, int) {
 		}
 		options = append(options, option)
 	}
-	cursor := 0
-	if len(options) == 0 {
-		lines = append(lines, Muted.Render("    None checked"))
-	} else {
-		r := optionList{options: options, cursor: f.cursor, blurred: !here}.rows(width - 2)
-		lines, cursor = drawItems(lines, &searchFilter{}, false, r, width, here)
+	return options
+}
+
+// values returns what each option shows beside it, in their order; nil for
+// nothing.
+func (f *OrderField) values() []string {
+	if f.Value == nil && f.Opens == nil {
+		return nil
 	}
-	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
+	values := make([]string, len(f.Pool.Order))
+	for pos, k := range f.Pool.Order {
+		var parts []string
+		if f.Value != nil {
+			parts = append(parts, f.Value(k))
+		}
+		if f.Opens != nil {
+			parts = append(parts, "›")
+		}
+		values[pos] = strings.TrimLeft(strings.Join(parts, " "), " ")
+	}
+	return values
+}
+
+func (f *OrderField) draw(width int, here bool) ([]string, int) {
+	l := optionList{options: f.options(), add: f.Add, cursor: f.cursor, blurred: !here}
+	var lines []string
+	if values := f.values(); len(values) > 0 {
+		l.values = newValueColumn(l.options, values, f.Title, f.ValueHead, width-2)
+		lines = drawField(l.values.head(f.Title, f.ValueHead), f.Help, width, here)
+	} else {
+		lines = drawField(f.Title, f.Help, width, here)
+	}
+	cursor := 0
+	if len(l.options) == 0 {
+		lines = append(lines, Muted.Render("    None checked"))
+	}
+	if len(l.options) > 0 || f.Add != nil {
+		lines, cursor = drawItems(lines, &searchFilter{}, false, l.rows(width-2), width, here)
+	}
+	lines = append(lines, drawUnder(f.message.role, f.message.text, width)...)
+	if here {
+		lines = append(lines, drawUnder(Error, f.refused, width)...)
+	}
+	return lines, cursor
 }
 
 // ToggleField is a Fieldset's field that is a Rows: space and e act on the row

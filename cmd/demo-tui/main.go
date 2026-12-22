@@ -64,6 +64,7 @@ var targets = []target{
 	{sets, "AcrossBoxes", "the same fields, each in a box of its own", across(teakit.BorderBoxes), "across.go"},
 	{sets, "AcrossChecks", "a select field beside a check field it narrows", demoAcrossChecks, "acrosschecks.go"},
 	{sets, "Ordered", "check presets and set the order they are tried in", demoOrdered, "ordered.go"},
+	{sets, "EditOrder", "add, reorder, edit, and remove sources, each change kept at once", demoEditOrder, "editorder.go"},
 	{layouts, "Groups", "jump through nested options", demoGroups, "groups.go"},
 	{layouts, "Tabs", "move between pages in a row of tabs, filter them, and apply them all", demoTabs, "tabs.go"},
 	{layouts, "LeftTabs", "show pages beside a column of tabs, in sections and favorites", demoLeftTabs, "lefttabs.go"},

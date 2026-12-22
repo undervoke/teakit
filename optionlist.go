@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // optionList draws the items of a numbered question.
@@ -14,25 +15,82 @@ type optionList struct {
 	after   []string
 	checked []bool // nil when the options cannot be checked
 	input   *Input // drawn in the last option's place
+	add     *AddRow
 	cursor  int
 	blurred bool // the cursor is drawn like the other options
 	why     func(i int) string
+	values  *valueColumn // drawn beside the options; nil for none
+}
+
+// valueColumn is a column of values, one beside each option.
+type valueColumn struct {
+	texts []string
+	at    int // the column they start at
+	room  int // the cells they take at most
+}
+
+// newValueColumn places values, one per option, past the options, their title,
+// and two cells more. Options too wide for that wrap, down to a third of the
+// width, and past it the values are shortened.
+func newValueColumn(options []Option, values []string, title, head string, width int) *valueColumn {
+	lead := ansi.StringWidth("  " + numbered(0, len(options)))
+	at, widest := ansi.StringWidth(title), ansi.StringWidth(head)
+	for i, o := range options {
+		at = max(at, o.Group.indent()+lead+ansi.StringWidth(o.annotated(o.Label, "")))
+		widest = max(widest, ansi.StringWidth(values[i]))
+	}
+	at = min(at, max(width-2-widest, width/3)) + 2
+	c := &valueColumn{at: at, room: max(width-at, 0)}
+	for _, v := range values {
+		c.texts = append(c.texts, clip(v, c.room))
+	}
+	return c
+}
+
+// beside draws value past text, which starts at column from and wraps before
+// the values.
+func (c *valueColumn) beside(text, value string, from int) string {
+	room := max(c.at-2-from, 1)
+	if ansi.StringWidth(text) > room {
+		text = Wrap(text, room)
+	}
+	first, rest, wrapped := strings.Cut(text, "\n")
+	if value != "" {
+		first = padTo(first, room) + "  " + value
+	}
+	if wrapped {
+		first += "\n" + rest
+	}
+	return first
+}
+
+// head draws the column's head on the line of title.
+func (c *valueColumn) head(title, head string) string {
+	return c.beside(title, Muted.Render(clip(head, c.room)), 0)
 }
 
 func (l optionList) rows(width int) rows {
 	v := listView{
 		groupTree: optionsTree(l.options, l.input != nil),
-		cursor:    l.cursor, checked: l.checked, after: l.after,
+		cursor:    l.cursor, checked: l.checked,
 		before: func(i int) []string { return l.options[i].Before },
 	}
-	return v.rows(width, func(i, rank, width int) ([]string, int) {
-		return strings.Split(l.option(i, rank, len(v.numbers), width), "\n"), 0
+	r := v.rows(width, func(i, rank, room int) ([]string, int) {
+		return strings.Split(l.option(i, rank, len(v.numbers), width-room, room), "\n"), 0
 	})
+	if l.add != nil {
+		if l.cursor == addRow {
+			r.row = len(r.items)
+		}
+		r.addLines(nil, l.add.draw(width, l.cursor == addRow && !l.blurred)...)
+	}
+	r.separator(nil, l.after, width)
+	return r
 }
 
-// option draws option i at position pos among the numbered options; one
-// without a number has pos -1.
-func (l optionList) option(i, pos, total, width int) string {
+// option draws option i at position pos among the numbered options, indented
+// by pad, in width cells; one without a number has pos -1.
+func (l optionList) option(i, pos, total, pad, width int) string {
 	number := numbered(pos, total)
 	switch {
 	case l.checked == nil:
@@ -63,6 +121,9 @@ func (l optionList) option(i, pos, total, width int) string {
 		return input
 	}
 	label := o.annotated(o.Label, why)
+	if l.values != nil {
+		label = l.values.beside(label, l.values.texts[i], pad+2+len(number))
+	}
 	if focused {
 		return Focus.Render(indented("❯ "+number, label, width))
 	}
