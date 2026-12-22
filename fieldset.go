@@ -1095,6 +1095,9 @@ type OrderField struct {
 	// Add, when set, is a last row that opens a screen to add an option,
 	// under none of the Heads.
 	Add *AddRow
+	// Empty is shown in place of the options while there are none; unset, it
+	// is "None checked".
+	Empty string
 
 	cursor  int // in Pool.Order, or addRow
 	message message
@@ -1298,7 +1301,8 @@ func (f *OrderField) draw(width int, here bool) ([]string, int) {
 	}
 	cursor := 0
 	if len(l.options) == 0 {
-		lines = append(lines, Muted.Render("    None checked"))
+		empty := Muted.Render(indented("    ", cmp.Or(f.Empty, "None checked"), width))
+		lines = append(lines, strings.Split(empty, "\n")...)
 	}
 	if len(l.options) > 0 || f.Add != nil {
 		lines, cursor = drawItems(lines, &searchFilter{}, false, l.rows(width-2), width, here)
