@@ -14,7 +14,7 @@ func demoSplit(ctx context.Context, border teakit.Border) (string, error) {
 	rows := make([]teakit.Row, len(tools))
 	options := make([]teakit.Option, len(tools))
 	for i, tool := range tools {
-		rules[i] = &teakit.ToggleRow{Option: teakit.Option{Label: tool, Form: teakit.Submit}, Values: teakit.Texts("ask", "allow", "deny")}
+		rules[i] = &teakit.ToggleRow{Option: teakit.Option{Label: tool}, Values: teakit.Texts("ask", "allow", "deny")}
 		rows[i] = rules[i]
 		options[i] = teakit.Option{Label: tool}
 	}
@@ -32,19 +32,22 @@ func demoSplit(ctx context.Context, border teakit.Border) (string, error) {
 	}
 	disable()
 	s := &teakit.Split{
-		Title:  "Agent tools",
-		Left:   enabled,
-		Right:  permissions,
+		Title: "Agent tools",
+		Left:  enabled,
+		Right: permissions,
+		Below: &teakit.Select{
+			Options: []teakit.Option{{Label: "Save", Form: teakit.Submit}},
+			Hint:    "enter save · tab tools · esc back",
+		},
 		Border: border,
 		OnChange: func(page int) {
 			if page == 0 {
 				disable()
 			}
 		},
-		Hint: "tab other page · ↑/↓ move · space change · esc back",
 	}
 	enabled.Hint = "tab permissions · ↑/↓ move · space/x check · esc back"
-	permissions.Hint = "tab tools · ↑/↓ move · space next value · enter save · esc back"
+	permissions.Hint = "tab save · ↑/↓ move · space next value · esc back"
 	if err := (&teakit.ScreenStack{Screen: form(s), Home: hasHome}).Run(ctx); err != nil {
 		return "", err
 	}

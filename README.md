@@ -26,7 +26,7 @@ teakit fixes what must behave the same in every tool, and each tool supplies wha
 | Questions with numbered options that take one option (`Select`) or any number of them (`MultiSelect`), fieldsets (`Fieldset`) of text, select, check, and toggle fields, all of which scroll on a short terminal; cancellable waits; and text wrapping | What its screens show, and which answers it accepts |
 | Nested group order, pinned headers, and separators for options, rows, and fieldset fields | Group labels and membership, item input order, jump depth, and separator wording |
 | Option notes, read-only rows, rows the cursor passes over, and checkbox prerequisite closure | Notes, reasons, which rows the cursor passes over, prerequisites, and whether removal cascades or is locked |
-| Two pages side by side (`Split`) within one of four borders (`Border`), each showing only itself where the terminal is too narrow | The pages, the border, and what a change in one does to the other |
+| Two pages side by side (`Split`) within one of four borders (`Border`), each showing only itself where the terminal is too narrow, and a third that stays under both (`Split.Below`) | The pages, the border, and what a change in one does to the others |
 | Containers that show those screens one at a time: tabs (`Tabs`) and columns of tabs (`LeftTabs`) nested in any order, with favorites and tabs that open another screen | The pages and how they nest, and their labels and descriptions |
 | Fieldset fields side by side (`Fieldset.Across`), each column scrolling on its own within one of four borders (`Border`), stacked where the terminal is too narrow; options a field offers narrowed by what the others hold; a typed value in a select field; and the order of a check field's checks (`OrderField`) | The fields, the border, how one narrows the others, and whether a typed value is offered |
 | A search filter in a box above what it narrows, hidden until the user calls it with /, that narrows a list of options or rows, or on tabs the rows of every page below | Which lists and tabs offer one (`Filter`), which of those keep its box shown while it is off (`FilterShown`), and the keywords an option or a row matches besides its label, note, and groups |
@@ -87,7 +87,7 @@ A letter (k/j, h/l, g/G, q/Q, a/n, d) acts only where it is not typed as text. M
 | On the top item of a page beside a column | Left, h | Go to the column |
 | In a column of tabs or its pages, outside text | PgUp/PgDn, { / } | Switch the column of tabs (`LeftTabs`) nearest the focus to the tab before or after, tabs there included. From a page, the focus goes onto that column, which keeps the new tab's page shown beside it |
 | In a container | Esc or Backspace | Go out one level: from a page to its tabs, from tabs to the container around. On the outermost tabs, Esc does what it does anywhere and Backspace nothing |
-| In two pages side by side (`Split`), outside text | Tab / Shift+Tab | Move to the other page |
+| In two pages side by side (`Split`), outside text | Tab / Shift+Tab | Move to the next page or the one before: left, right, and the one below them if there is one |
 | In a scroll viewer | Up/Down, k/j | Scroll a row |
 | In a scroll viewer | Left/Right, h/l | Jump between anchors, such as file heads in a diff |
 | In a scroll viewer | Home/End, g/G, PgUp/PgDn | Go to the top or bottom, or scroll a page; the focused viewer takes these keys before its tabs do |
