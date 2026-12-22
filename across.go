@@ -118,7 +118,7 @@ func (f *Fieldset) columns(width int) []fieldColumn {
 		}
 		field := f.Fields[i].Field
 		field.resize(avail)
-		rows, _ := field.draw(avail, false)
+		rows, _, _ := field.draw(avail, false)
 		need[k] = minColumn
 		for _, row := range rows {
 			need[k] = max(need[k], ansi.StringWidth(row))
@@ -165,9 +165,9 @@ func shareWidths(need []int, avail int) []int {
 // across lays the columns side by side.
 func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 	type drawn struct {
-		rows   []string
-		cursor int
-		here   bool
+		rows         []string
+		cursor, head int
+		here         bool
 	}
 	fields := make([]drawn, len(cols))
 	height := 0
@@ -175,8 +175,8 @@ func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 		field := f.Fields[c.field].Field
 		field.resize(c.width)
 		here := focus && c.field == f.at
-		rows, cursor := field.draw(c.width, here)
-		fields[k] = drawn{rows, cursor, here}
+		rows, cursor, head := field.draw(c.width, here)
+		fields[k] = drawn{rows, cursor, head, here}
 		height = max(height, len(rows))
 	}
 	focused := slices.IndexFunc(fields, func(d drawn) bool { return d.here })
@@ -196,7 +196,7 @@ func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 		cells := make([][]string, len(cols))
 		for k, c := range cols {
 			d := fields[k]
-			for _, row := range f.window(c.field, d.rows, d.cursor, d.here, inner) {
+			for _, row := range f.window(c.field, d.rows, d.head, d.cursor, d.here, inner) {
 				cells[k] = append(cells[k], padTo(row, c.width))
 			}
 		}
@@ -208,10 +208,12 @@ func (f *Fieldset) across(cols []fieldColumn, focus bool) paneRows {
 	return paneRows{all: lay(height), window: lay}
 }
 
-// window returns height rows of a field's column: its first row, then the
-// rows below from where the column last showed them, moved as little as
-// keeps the cursor in view where the field has it.
-func (f *Fieldset) window(field int, rows []string, cursor int, here bool, height int) []string {
+// window returns height rows of a field's column: its first head rows, then
+// the rows below from where the column last showed them, moved as little as
+// keeps the cursor in view where the field has it. With the cursor in the
+// head, the rows below show from the first one. Where the head would leave
+// less than three rows, only its first row stays.
+func (f *Fieldset) window(field int, rows []string, head, cursor int, here bool, height int) []string {
 	if len(rows) <= height {
 		return append(rows, make([]string, height-len(rows))...)
 	}
@@ -221,13 +223,20 @@ func (f *Fieldset) window(field int, rows []string, cursor int, here bool, heigh
 	if f.tops == nil {
 		f.tops = map[int]int{}
 	}
-	body, room := rows[1:], height-1
+	lead := 0
+	if height-head < 3 {
+		if cursor < head {
+			lead = 1 // the top of the filter's box
+		}
+		head = 1
+	}
+	body, room := rows[head:], height-head
 	top := f.tops[field]
-	if at := cursor - 1; here && at >= 0 {
-		top = min(top, at)
-		top = max(top, at-room+1)
+	if here {
+		at := cursor - head
+		top = max(min(top, at-lead), at-room+1)
 	}
 	top = max(min(top, len(body)-room), 0)
 	f.tops[field] = top
-	return append([]string{rows[0]}, body[top:top+room]...)
+	return slices.Concat(rows[:head], body[top:top+room])
 }

@@ -74,6 +74,7 @@ type rows struct {
 	from, to []int
 	cursor   int      // the item the cursor is on
 	row      int      // the row of items the cursor is on
+	lead     int      // how many rows above row show with it where they fit
 	groups   []*Group // the context of each row, including headers and separators
 	heads    map[*Group]span
 }
@@ -122,7 +123,7 @@ func (r rows) window(room int) []string {
 		count = 1
 	}
 	top := (r.from[r.cursor] + r.to[r.cursor] - room) / 2
-	top = max(min(top, r.row-count), r.row-room+1+count)
+	top = max(min(top, r.row-r.lead-count), r.row-room+1+count)
 	top = max(min(top, len(r.items)-room), 0)
 	if len(r.heads) > 0 {
 		return r.groupWindow(top, room, count)

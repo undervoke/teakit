@@ -103,9 +103,10 @@ type Field interface {
 	accepted() bool
 	// held returns the answer as it stands, to tell whether it changed.
 	held() string
-	// draw returns the field's rows, with the cursor in it when here, and
-	// which of them the cursor is on.
-	draw(width int, here bool) (rows []string, cursor int)
+	// draw returns the field's rows, with the cursor in it when here, which
+	// of them the cursor is on, and how many from the first one stay as the
+	// rest scroll in a column.
+	draw(width int, here bool) (rows []string, cursor, head int)
 	// settle offers the field's options for what the other fields hold,
 	// undoes a pick or check no longer offered, and reports whether it undid
 	// one.
@@ -501,8 +502,12 @@ func (f *Fieldset) items(width int, focus bool) paneRows {
 		before: func(i int) []string { return f.Fields[i].Before },
 	}
 	r := v.rows(width, func(i, _, width int) ([]string, int) {
-		return f.Fields[i].Field.draw(width, i == f.at && focus)
+		rows, cursor, _ := f.Fields[i].Field.draw(width, i == f.at && focus)
+		return rows, cursor
 	})
+	if filter := f.filterAt(); filter != nil && filter.caret {
+		r.lead = 1 // the top of the filter's box
+	}
 	return paneRows{all: r.items, window: r.window}
 }
 
@@ -547,14 +552,18 @@ func drawUnder(role Role, text string, width int) []string {
 
 // drawItems draws a field's items below lines, under its filter's box, which
 // kept shows while the filter is off, and returns the row of the cursor: on
-// the box's text while the caret is in it.
-func drawItems(lines []string, filter *searchFilter, kept bool, r rows, width int, here bool) ([]string, int) {
-	cursor := 0
+// the box's text while the caret is in it. The rows down to the box stay as
+// the items scroll, or the first one where no box shows.
+func drawItems(lines []string, filter *searchFilter, kept bool, r rows, width int, here bool) ([]string, int, int) {
+	cursor, head := 0, 1
 	if here && filter.caret {
 		cursor = len(lines) + 1
 	}
-	for _, line := range filter.lines(width-2, kept) {
-		lines = append(lines, "  "+line)
+	if box := filter.lines(width-2, kept); box != nil {
+		for _, line := range box {
+			lines = append(lines, "  "+line)
+		}
+		head = len(lines)
 	}
 	if here && !filter.caret {
 		cursor = len(lines) + r.row
@@ -562,7 +571,7 @@ func drawItems(lines []string, filter *searchFilter, kept bool, r rows, width in
 	for _, line := range r.items {
 		lines = append(lines, "  "+line)
 	}
-	return lines, cursor
+	return lines, cursor, head
 }
 
 // InputField is a Fieldset's field for typing text.
@@ -633,7 +642,7 @@ func (f *InputField) accepted() bool { return f.check() }
 
 func (f *InputField) held() string { return f.Value }
 
-func (f *InputField) draw(width int, here bool) ([]string, int) {
+func (f *InputField) draw(width int, here bool) ([]string, int, int) {
 	rows := drawField(f.Title, "", width, here)
 	cursor := 0
 	switch {
@@ -646,7 +655,7 @@ func (f *InputField) draw(width int, here bool) ([]string, int) {
 		rows = append(rows, f.answer())
 	}
 	rows = append(rows, drawUnder(Error, f.text.invalid, width)...)
-	return append(rows, drawUnder(Muted, f.note, width)...), cursor
+	return append(rows, drawUnder(Muted, f.note, width)...), cursor, 1
 }
 
 // answer draws the text while the cursor is elsewhere.
@@ -835,7 +844,7 @@ func (f *SelectField) pickable() bool {
 	return false
 }
 
-func (f *SelectField) draw(width int, here bool) ([]string, int) {
+func (f *SelectField) draw(width int, here bool) ([]string, int, int) {
 	l := f.list()
 	shown := l.shown()
 	v := listView{
@@ -865,8 +874,8 @@ func (f *SelectField) draw(width int, here bool) ([]string, int) {
 		}
 		return strings.Split(drawn, "\n"), 0
 	})
-	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, f.FilterShown, r, width, here)
-	return append(lines, drawUnder(Error, cmp.Or(f.message.text, f.invalid), width)...), cursor
+	lines, cursor, head := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, f.FilterShown, r, width, here)
+	return append(lines, drawUnder(Error, cmp.Or(f.message.text, f.invalid), width)...), cursor, head
 }
 
 // withheld returns which options offers leaves out, the Excluded ones
@@ -1019,10 +1028,10 @@ func (f *CheckField) opened() (Screen, func()) {
 	}
 }
 
-func (f *CheckField) draw(width int, here bool) ([]string, int) {
+func (f *CheckField) draw(width int, here bool) ([]string, int, int) {
 	r := f.list().optionList(here).rows(width - 2)
-	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, f.FilterShown, r, width, here)
-	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor
+	lines, cursor, head := drawItems(drawField(f.Title, f.Help, width, here), &f.filter.searchFilter, f.FilterShown, r, width, here)
+	return append(lines, drawUnder(f.message.role, f.message.text, width)...), cursor, head
 }
 
 // AddRow is a last row of an OrderField's or a CheckField's list, whose
@@ -1293,7 +1302,7 @@ func (f *OrderField) values() []string {
 	return values
 }
 
-func (f *OrderField) draw(width int, here bool) ([]string, int) {
+func (f *OrderField) draw(width int, here bool) ([]string, int, int) {
 	l := optionList{options: f.options(), add: f.Add, cursor: f.cursor, blurred: !here}
 	var lines []string
 	if values := f.values(); len(values) > 0 {
@@ -1308,13 +1317,13 @@ func (f *OrderField) draw(width int, here bool) ([]string, int) {
 		lines = append(lines, strings.Split(empty, "\n")...)
 	}
 	if len(l.options) > 0 || f.Add != nil {
-		lines, cursor = drawItems(lines, &searchFilter{}, false, l.rows(width-2), width, here)
+		lines, cursor, _ = drawItems(lines, &searchFilter{}, false, l.rows(width-2), width, here)
 	}
 	lines = append(lines, drawUnder(f.message.role, f.message.text, width)...)
 	if here {
 		lines = append(lines, drawUnder(Error, f.refused, width)...)
 	}
-	return lines, cursor
+	return lines, cursor, 1
 }
 
 // ToggleField is a Fieldset's field that is a Rows: space and e act on the row
@@ -1396,12 +1405,12 @@ func (f *ToggleField) reviewed(g *Group) []reviewPage {
 	return []reviewPage{{&Group{Label: f.Title, parent: g}, &f.c}}
 }
 
-func (f *ToggleField) draw(width int, here bool) ([]string, int) {
+func (f *ToggleField) draw(width int, here bool) ([]string, int, int) {
 	r := f.c.rows(width-2, here)
-	lines, cursor := drawItems(drawField(f.Title, f.Help, width, here), &f.c.filter.searchFilter, f.FilterShown, r, width, here)
+	lines, cursor, head := drawItems(drawField(f.Title, f.Help, width, here), &f.c.filter.searchFilter, f.FilterShown, r, width, here)
 	// What a key row's typed entry holds so far.
 	if field := f.c.chrome().field; field != "" {
 		lines = append(lines, "  "+field)
 	}
-	return append(lines, drawUnder(f.c.message.role, f.c.message.text, width)...), cursor
+	return append(lines, drawUnder(f.c.message.role, f.c.message.text, width)...), cursor, head
 }
