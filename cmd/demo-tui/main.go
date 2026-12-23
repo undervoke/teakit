@@ -73,6 +73,10 @@ var targets = []target{
 	{layouts, "Split", "two pages side by side, one acting on the other", split(teakit.BorderDivider), "split.go"},
 	{layouts, "SplitGrid", "the same pages in one frame joined by the line between them", split(teakit.BorderGrid), "split.go"},
 	{layouts, "SplitBoxes", "the same pages, each in a box of its own", split(teakit.BorderBoxes), "split.go"},
+	{layouts, "Sequence", "read a diff, then choose below it what to do with it", sequence(teakit.BorderDivider), "sequence.go"},
+	{layouts, "SequenceFrame", "the same pages in one frame", sequence(teakit.BorderFrame), "sequence.go"},
+	{layouts, "SequenceGrid", "the same pages in one frame joined by the line between them", sequence(teakit.BorderGrid), "sequence.go"},
+	{layouts, "SequenceBoxes", "the same pages, each in a box of its own", sequence(teakit.BorderBoxes), "sequence.go"},
 	{display, "Wait", "show work in progress", demoWait, "wait.go"},
 	{display, "WaitStep", "wait for work as a form's step, with its error shown in place", demoWaitStep, "waitstep.go"},
 	{display, "Diff", "review changes", demoDiff, "diff.go"},
@@ -87,6 +91,11 @@ func across(border teakit.Border) func(context.Context) (string, error) {
 // split runs the Split demo with border.
 func split(border teakit.Border) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) { return demoSplit(ctx, border) }
+}
+
+// sequence runs the Sequence demo with border.
+func sequence(border teakit.Border) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) { return demoSequence(ctx, border) }
 }
 
 // altScreen names the alternate screen in the list and as an argument.

@@ -10,7 +10,8 @@ import (
 // minColumn is the narrowest a field is drawn beside the others.
 const minColumn = 20
 
-// Border is how a fieldset frames the columns of its fields laid across.
+// Border is how pages or fields shown together are framed. The columns are
+// the two pages one above the other in a Sequence.
 type Border int
 
 const (
@@ -75,6 +76,42 @@ func (b Border) join(cols [][]string, widths []int, focus int) []string {
 	}
 	out = append([]string{squareBox.tl + top + squareBox.tr}, out...)
 	return append(out, squareBox.bl+bottom+squareBox.br)
+}
+
+// rows returns the rows the border takes with two pages one above the other.
+func (b Border) rows() int {
+	switch b {
+	case BorderDivider:
+		return 1
+	case BorderBoxes:
+		return 4
+	}
+	return 3
+}
+
+// stack lays two pages one above the other within the border; focus is the
+// page with the cursor, or -1.
+func (b Border) stack(pages [2][]string, width, focus int) []string {
+	if b.frames() {
+		for _, rows := range pages {
+			for y := range rows {
+				rows[y] = padTo(rows[y], width)
+			}
+		}
+	}
+	widths := []int{width}
+	if b == BorderBoxes {
+		return slices.Concat(boxes([][]string{pages[0]}, widths, focus), boxes([][]string{pages[1]}, widths, focus-1))
+	}
+	out := slices.Concat(pages[0], []string{squareBox.rule(width)}, pages[1])
+	if !b.frames() {
+		return out
+	}
+	out = b.join([][]string{out}, widths, -1)
+	if b == BorderGrid {
+		out[len(pages[0])+1] = "├" + squareBox.rule(width+2) + "┤"
+	}
+	return out
 }
 
 // boxes frames each column of rows in a box of its own.

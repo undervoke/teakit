@@ -13,7 +13,8 @@ type Screen interface {
 }
 
 // Page is what a tab of a container shows: a *Select, *MultiSelect, *Rows,
-// *Fieldset, *ScrollViewer, or another container, a *Tabs, *LeftTabs, or *Split.
+// *Fieldset, *ScrollViewer, or another container, a *Tabs, *LeftTabs, *Split,
+// or *Sequence.
 // A container reaches its pages only through these methods.
 type Page interface {
 	pane
