@@ -45,11 +45,11 @@ type Split struct {
 // below is the position of Below among the pages.
 const below = 2
 
-func (s *Split) pages() []Page {
+func (s *Split) pages() pageSet {
 	if s.Below == nil {
-		return []Page{s.Left, s.Right}
+		return pageSet{s.Left, s.Right}
 	}
-	return []Page{s.Left, s.Right, s.Below}
+	return pageSet{s.Left, s.Right, s.Below}
 }
 
 // focus gives page k the focus.
@@ -65,21 +65,12 @@ func (s *Split) focused() Page { return s.pages()[s.at] }
 
 func (s *Split) start() {
 	s.focus(0)
-	for _, p := range s.pages() {
-		p.start()
-	}
-	shareKeys(s.reviewed(nil))
+	s.pages().start()
 }
 
 // returned passes on that a screen closed over the split, as a container that
 // is the screen learns it.
-func (s *Split) returned() tea.Cmd {
-	var cmds []tea.Cmd
-	for _, p := range s.pages() {
-		cmds = append(cmds, p.returned())
-	}
-	return tea.Batch(cmds...)
-}
+func (s *Split) returned() tea.Cmd { return s.pages().returned() }
 
 // resize gives Left and Right their widths side by side, or the whole width
 // where they show one at a time, as Below has.
@@ -113,43 +104,11 @@ func (s *Split) entering() bool { return s.focused().entering() }
 
 func (s *Split) scrolls() bool { return s.focused().scrolls() }
 
-func (s *Split) loses() bool {
-	return slices.ContainsFunc(s.pages(), Page.loses)
-}
-
-func (s *Split) held() string { return strings.Join(s.holds(), "\x1e") }
-
-// holds returns what each page holds.
-func (s *Split) holds() []string {
-	var each []string
-	for _, p := range s.pages() {
-		each = append(each, p.held())
-	}
-	return each
-}
-
-func (s *Split) reviewed(g *Group) []reviewPage {
-	var all []reviewPage
-	for _, p := range s.pages() {
-		all = append(all, p.reviewed(g)...)
-	}
-	return all
-}
-
-func (s *Split) tally(widest bool) tally {
-	var t tally
-	for _, p := range s.pages() {
-		t.add(p.tally(widest))
-	}
-	return t
-}
-
-func (s *Split) narrow(qs []query) (int, bool) {
-	n, stays := s.Left.narrow(qs)
-	m, also := s.Right.narrow(qs)
-	return n + m, stays || also
-}
-
+func (s *Split) loses() bool                        { return s.pages().loses() }
+func (s *Split) held() string                       { return strings.Join(s.pages().holds(), "\x1e") }
+func (s *Split) reviewed(g *Group) []reviewPage     { return s.pages().reviewed(g) }
+func (s *Split) tally(widest bool) tally            { return s.pages().tally(widest) }
+func (s *Split) narrow(qs []query) (int, bool)      { return pageSet{s.Left, s.Right}.narrow(qs) }
 func (s *Split) filterAt() *searchFilter            { return s.focused().filterAt() }
 func (s *Split) linked() Page                       { return s.focused().linked() }
 func (s *Split) opened() (Screen, func())           { return s.focused().opened() }
@@ -158,25 +117,21 @@ func (s *Split) releaseFilter() bool                { return s.focused().release
 func (s *Split) switchNearest(left, back bool) bool { return s.focused().switchNearest(left, back) }
 
 func (s *Split) open(p Page) bool {
-	for k, q := range s.pages() {
-		if q == p || q.open(p) {
-			s.focus(k)
-			return true
-		}
+	k := s.pages().find(p)
+	if k >= 0 {
+		s.focus(k)
 	}
-	return false
+	return k >= 0
 }
 
 // accepted checks every page again, and gives the focus to the first that
 // does not pass.
 func (s *Split) accepted() bool {
-	for k, p := range s.pages() {
-		if !p.accepted() {
-			s.focus(k)
-			return false
-		}
+	k := s.pages().refused()
+	if k >= 0 {
+		s.focus(k)
 	}
-	return true
+	return k < 0
 }
 
 func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, tea.Cmd) {
@@ -191,7 +146,7 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 			return kept, nil
 		}
 	}
-	before := s.holds()
+	before := s.pages().holds()
 	e.step = false
 	// A page leaves only on the sides where no other page is.
 	e.left = e.left && s.at != 1
@@ -219,7 +174,7 @@ func (s *Split) press(msg tea.KeyPressMsg, e edges, room func() int) (outcome, t
 }
 
 func (s *Split) edit(msg tea.Msg) tea.Cmd {
-	before := s.holds()
+	before := s.pages().holds()
 	cmd := s.focused().edit(msg)
 	s.changed(before)
 	return cmd
